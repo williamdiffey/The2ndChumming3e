@@ -370,6 +370,9 @@ separate ruleset with different schemas and different game mechanics.
 - **Sustained spells**: `system.sustainedSpells` (Magic-tab "Spells Sustained") adds +2 TN each to
   every `rollPool` (SR3 p.178), except Spell Resistance. Opt out with `options.skipSustainMod`.
 - Initiative never explodes interactively — resolved silently as a sum
+- **Opposed tests** (melee, astral, cybercombat, contested) roll each side with
+  `actor._rollResolved(pool, tn)`: every explosion is rolled at once, because both sides must be
+  finished before they are compared. Their per-side cards therefore never show a 💥 button.
 
 ### Defaulting (SR3 Default Table) — interactive
 

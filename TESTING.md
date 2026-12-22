@@ -114,6 +114,7 @@ Shooter fires the Predator (9M) at Target. Use physical dice (shift-click) where
 - [ ] **9b.** Make Target a troll (metatype "Troll"), both unarmed. **Out:** Target gets the −1 reach.
 - [ ] **9c.** Ties: **2 vs 2** hits. **Out:** the **attacker** wins and deals the base damage.
 - [ ] **9d.** **0 vs 0**. **Out:** nobody hits.
+- [ ] **9d2.** Rule of Six in melee: set the attacker's TN to **8**. Roll a few times. **Out:** dice that rolled a 6 show their full total (hover: "6 + 3 = 9"), count as successes when the total reaches 8, and the per-side cards have **no** 💥 button. The result card counts those successes. Same check for astral combat, cybercombat and a contested roll.
 - [ ] **9e.** Combat Pool above the skill rating on either side. **Out:** a warning; the roll still happens.
 
 ## 10. Initiative

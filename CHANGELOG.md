@@ -121,16 +121,19 @@ bump, new world setting, data-model change).
     knowledge skill matching an Active skill's name (e.g. "Computer Theory") could be picked up.
 44. The **Use Karma Pool** checkbox in roll dialogs did nothing: no Karma was spent and the roll was
     unchanged. Replaced by #8.
-45. Explosion waves lost card context on later waves.
-46. Spirits summoned mid-combat had their initiative flags in the wrong scope.
-47. Summoned spirits had a wrong token image path.
-48. Driving Test modifiers didn't update the pool and TN live.
-49. The soak card's armour-type dropdown didn't recompute the TN.
-50. The dumpshock card's typed Power was ignored in favour of the host dropdown.
-51. The ramming passenger resist button stayed disabled if its dialog was cancelled.
+45. **Opposed tests ignored the Rule of Six.** Melee, astral combat, cybercombat and contested rolls
+    compared the dice before any 6s exploded, so at TN 7+ a 6 counted as a failure. Both sides'
+    explosions are now rolled before the comparison.
+46. Explosion waves lost card context on later waves.
+47. Spirits summoned mid-combat had their initiative flags in the wrong scope.
+48. Summoned spirits had a wrong token image path.
+49. Driving Test modifiers didn't update the pool and TN live.
+50. The soak card's armour-type dropdown didn't recompute the TN.
+51. The dumpshock card's typed Power was ignored in favour of the host dropdown.
+52. The ramming passenger resist button stayed disabled if its dialog was cancelled.
 
 ### Documentation
-52. `CLAUDE.md` updated for every change, with a note not to revert the book-checked rules.
-53. `TESTING.md` replaced with a new test plan (22 sections).
-54. Rules summary: Driving Test VCR row corrected.
-55. Book text extracted to `rules pdfs/text/` (read with `pg.py`).
+53. `CLAUDE.md` updated for every change, with a note not to revert the book-checked rules.
+54. `TESTING.md` replaced with a new test plan (22 sections).
+55. Rules summary: Driving Test VCR row corrected.
+56. Book text extracted to `rules pdfs/text/` (read with `pg.py`).

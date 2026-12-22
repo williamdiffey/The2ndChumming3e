@@ -524,9 +524,9 @@ export class SR3EActor extends Actor {
       }
     }
 
-    // Roll both sides
-    const atkDice = atkActor._rollWave(atkPool, atkTN, true);
-    const defDice = defActor._rollWave(defPool, defTN, true);
+    // Roll both sides — Rule of Six resolved before comparing (SR3 p.38)
+    const atkDice = atkActor._rollResolved(atkPool, atkTN);
+    const defDice = defActor._rollResolved(defPool, defTN);
 
     const atkOnes   = atkDice.filter(d => d.isOne).length;
     const defOnes   = defDice.filter(d => d.isOne).length;
@@ -2065,6 +2065,20 @@ _prepareCharacter(sys, attr) {
     return dice;
   }
 
+  /**
+   * A complete roll with every Rule-of-Six explosion rolled at once (no chat buttons). Opposed
+   * tests use this: both sides must be finished before they are compared.
+   */
+  _rollResolved(count, tn) {
+    let dice = this._rollWave(count, tn, true);
+    for (let guard = 0; guard < 50; guard++) {
+      const idx = dice.flatMap((d, i) => d.needsExplosion ? [i] : []);
+      if (!idx.length) break;
+      dice = this._rollWave(count, tn, false, dice, idx);
+    }
+    return dice;
+  }
+
   static async _promptPhysicalSuccesses(pool, tn, label, baseTN = tn, woundPenalty = 0) {
     const woundNote = woundPenalty > 0
       ? `<div style="font-size:11px;color:var(--sr-amber);margin-bottom:8px">⚡ TN modifiers: Wound +${woundPenalty} (base ${baseTN} → ${tn})</div>`
@@ -3546,11 +3560,8 @@ _prepareCharacter(sys, attr) {
 
   /** One freshly rolled die (a Karma re-roll). `explode` resolves the Rule of Six silently. */
   _freshKarmaDie(tn, index, explode = false) {
-    let d = { ...this._rollWave(1, tn, true)[0], index };
-    if (explode) {
-      while (d.needsExplosion) d = { ...this._rollWave(1, tn, false, [{ ...d, index: 0 }], [0])[0], index };
-    }
-    return d;
+    const d = explode ? this._rollResolved(1, tn)[0] : this._rollWave(1, tn, true)[0];
+    return { ...d, index };
   }
 
   /**
@@ -3938,8 +3949,9 @@ _prepareCharacter(sys, attr) {
       atkDice = SR3EActor._buildPhysicalDice(atkPool, atkSuccesses);
       defDice = SR3EActor._buildPhysicalDice(defPool, defSuccesses);
     } else {
-      atkDice = atk._rollWave(atkPool, atkTN, true);
-      defDice = def._rollWave(defPool, defTN, true);
+      // Rule of Six resolved before the two sides are compared (SR3 p.38)
+      atkDice = atk._rollResolved(atkPool, atkTN);
+      defDice = def._rollResolved(defPool, defTN);
     }
 
     const atkOnes   = atkDice.filter(d => d.isOne).length;
@@ -6104,8 +6116,9 @@ _prepareCharacter(sys, attr) {
       atkDice = SR3EActor._buildPhysicalDice(atkPool, atkSuccesses);
       defDice = SR3EActor._buildPhysicalDice(defPool, defSuccesses);
     } else {
-      atkDice = atk._rollWave(atkPool, atkTN, true);
-      defDice = def._rollWave(defPool, defTN, true);
+      // Rule of Six resolved before the two sides are compared (SR3 p.38)
+      atkDice = atk._rollResolved(atkPool, atkTN);
+      defDice = def._rollResolved(defPool, defTN);
     }
 
     const atkOnes   = atkDice.filter(d => d.isOne).length;
@@ -6820,8 +6833,9 @@ _prepareCharacter(sys, attr) {
       atkDice = SR3EActor._buildPhysicalDice(atkPool, atkSuccesses);
       oppDice = SR3EActor._buildPhysicalDice(oppPool, oppSuccesses);
     } else {
-      atkDice = atkActor._rollWave(atkPool, atkTN, true);
-      oppDice = atkActor._rollWave(oppPool, oppTN, true);
+      // Rule of Six resolved before the two sides are compared (SR3 p.38)
+      atkDice = atkActor._rollResolved(atkPool, atkTN);
+      oppDice = atkActor._rollResolved(oppPool, oppTN);
     }
 
     const updatedCtx = { ...ctx, atkPool, oppPool, atkTN, oppTN, atkDamage, oppDamage };
