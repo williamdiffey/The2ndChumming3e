@@ -100,6 +100,7 @@ export const PAGE_REFS = [
   { sel: A('summonSpirit'),       ref: 'CR 184' },
   { sel: A('banishSpirit'),       ref: 'CR 189' },
   { sel: A('resetAllPools'),      ref: 'CR 43' },
+  { sel: A('refreshKarmaPool'),   ref: 'CR 246' },
   { sel: A('rollAstralCombat'),   ref: 'CR 174' },
   { sel: A('toggleFocus'),        ref: 'CR 189–190' },
   { sel: A('toggleFocusActive'),  ref: 'CR 190' },
@@ -143,6 +144,8 @@ export const PAGE_REFS = [
 
   // ── Chat-card buttons ────────────────────────────────────────────────────────
   { sel: '.sr-explode-btn',              ref: 'CR 38' },
+  { sel: '.sr-karma-btn',                ref: 'CR 246' },
+  { sel: '.sr-opposed-karma-btn',        ref: 'CR 246' },
   { sel: '.sr-defend-btn',               ref: 'CR 113 (Full Defense CR 124)' },
   { sel: '.sr-dodge-roll-btn',           ref: 'CR 113' },
   { sel: '.sr-soak-btn, .sr-soak-roll-btn', ref: 'CR 113' },

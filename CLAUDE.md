@@ -404,6 +404,27 @@ or `null` if cancelled). SR3 pp.84–87:
   Attribute tier suppresses the Control Pool; the +2/+3 TN modifiers don't apply (GM raises the
   threshold by hand).
 
+### Karma Pool (CR 246)
+- `system.karmaPool` = the pool's size; `system.karmaPoolSpent` = used since the last refresh
+  (both on characters and NPCs). Available = pool − spent (`actor.availableKarma`,
+  `derived.availableKarmaPool`). `spendKarma(cost)` raises spent; `burnKarma(n)` lowers the pool for
+  good; `refreshKarmaPool()` (sheet ↺ next to Karma Pool) sets spent to 0. All warn, never block.
+- **Before the roll — extra dice**: `options.karmaDice` (+ `options.karmaCap`, default = the pool
+  passed in) is spent centrally in `rollPool`: cost 1 + 2 + … + n (`SR3EActor.karmaTriangle`), max =
+  the skill/attribute dice. The field is in the skill, attribute, weapon and grenade dialogs, and per
+  side on the melee boxing card (spent in `handleMeleeRoll`).
+- **After the roll — 🍀 button**: on every final `_postWaveCard` (character/npc with Karma left)
+  `.sr-karma-btn` → `handleKarmaClick`: re-roll all failed dice (cost = re-rolls so far + 1),
+  avoid a Rule of One (1, glitch → false), or buy successes (burned; `state.karmaSuccesses` is added
+  to the success count). The card is re-posted with the new state; the old message gets the flag
+  `superseded`, and a `renderChatMessageHTML` hook in sr3e.js disables its buttons (except 🧹 Clear).
+  Side effects the old card already caused (Overwatch, statuses, blast markers) are not undone.
+- **Opposed tests** (melee, astral, cybercombat, contested): the per-side wave cards get no Karma
+  button; the result card has one per side (`.sr-opposed-karma-btn` → `handleOpposedKarmaClick`,
+  `SR3EActor._OPPOSED` maps each kind to its result function). Re-rolled dice resolve the Rule of
+  Six silently; bought successes are appended as synthetic dice (`karma: true`).
+- `state.karmaLog` / `ctx.karmaLog` carry the "🍀 Karma Pool: …" note through re-posts.
+
 ### Initiative
 Two modes selectable in game settings:
 - **SR3 mode**: Pass-based. Everyone acts once per pass in init order. Subtract 10 after each pass. Repeat until all initiatives ≤ 0.
@@ -492,9 +513,12 @@ Only one state active at a time; clicking the active button deactivates it.
 1. Attacker clicks weapon on sheet → target (canvas target or dialog)
 2. (Firearms) loaded ammo read from the weapon; Explosive/EX/Gel power/stun mods applied
 3. (Firearms) fire-mode dialog (see **Firearms**)
-4. Roll-options dialog: TN, damage code, editable range dropdown, modifier breakdown
-5. Attacker allocates Combat Pool, **capped at the skill dice** (SR3 p.43; ½ rating when defaulting,
-   p.85). Over-cap is warned, not blocked (`SR3EItem._buildAttackPool` / `_promptCombatPool`)
+4. Skill dice resolved first (`SR3EItem._resolveAttackSkill`: skill + spec, or the Default dialog),
+   so the roll-options dialog knows the pool caps. Defaulting's TN modifier goes into the dialog's TN.
+5. Roll-options dialog: TN, damage code, editable range dropdown, modifier breakdown, **Combat Pool
+   dice** (capped at the skill dice, SR3 p.43; ½ rating when defaulting, p.85; over-cap warns) and
+   **extra Karma dice** — both from the shared `SR3EItem._poolRowsHtml` / `_readPoolRows` /
+   `_wirePoolRows` rows. There is no separate Combat Pool pop-up any more.
 6. Attack rolls. 0 hits = miss. Otherwise the card shows the **base** damage (not pre-staged) and a
    **🛡 Defend** button (`.sr-defend-btn` → `SR3EActor.handleDefendClick`)
 7. **Defend** (the defender, after the attack roll): dodge dice from Combat Pool, TN 4 + wounds +
@@ -733,7 +757,8 @@ system.combatPoolSpent             ← persisted, tracks pool usage mid-combat
 system.spellPoolSpent              ← persisted, tracks spell pool usage mid-combat
 system.equippedArmor               ← item ID string
 system.equippedMelee               ← item ID string
-system.karmaPool                   ← persisted
+system.karmaPool                   ← persisted, Karma Pool size (burning lowers it)
+system.karmaPoolSpent              ← persisted, Karma used since the last refresh
 system.astralMode                  ← persisted: '' | 'physical' | 'dual' | 'astral'
 system.matrixUserMode              ← persisted: '' | 'TRM' | 'AR' | 'VR-Cold' | 'VR-Hot'
 system.recoilCompensation          ← persisted, cyber/body recoil comp (edited on Cyber tab)

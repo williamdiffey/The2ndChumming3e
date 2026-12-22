@@ -684,13 +684,16 @@ export class SR3EItem extends Item {
       catch { throwDistance = null; }
     }
 
-    // Step 2: Roll options (TN auto range mod by grenade type, damage code, type, chunky)
-    const weaponOpts = await SR3EItem._promptWeaponRollOptionsAoE(rawDamage, actor, { throwDistance });
+    // Step 2: throwing skill (or the SR3 Default dialog), so the options dialog can offer
+    // Combat Pool and Karma dice with the right maximums.
+    const sk = await this._resolveAttackSkill(actor, 4);
+    if (!sk) return null;
+
+    // Step 3: Roll options (TN auto range mod by grenade type, damage code, type, chunky, pools)
+    const weaponOpts = await SR3EItem._promptWeaponRollOptionsAoE(rawDamage, actor, { throwDistance, skill: sk });
     if (!weaponOpts) return null;
 
-    let   tn                 = weaponOpts.tn;
-    options.useKarma         = weaponOpts.useKarma;
-    options.karmaReroll      = weaponOpts.karmaReroll;
+    const tn                 = weaponOpts.tn;    // includes any defaulting modifier
     const effectiveRawDamage = weaponOpts.damageCode;
     const damageBase         = SR3EItem.parseDamageCode(effectiveRawDamage, actor);
     if (!damageBase) {
@@ -698,13 +701,16 @@ export class SR3EItem extends Item {
       return null;
     }
 
-    // Step 3: Build attacker (throwing) pool — skill/spec or SR3 default, + Combat Pool.
-    const wp = await this._buildAttackPool(actor, `${this.name} [${effectiveRawDamage}] — Throw`, tn);
-    if (!wp) return null;
-    let { pool, label, defTnMod } = wp;
-
-    pool  = Math.max(1, pool);
-    tn    = tn + defTnMod;   // bake defaulting TN modifier
+    let pool  = sk.pool;
+    let label = `${this.name} [${effectiveRawDamage}] — Throw${sk.labelSuffix}`;
+    if (weaponOpts.combatDice > 0) {
+      const spent = await actor.spendCombatPool(weaponOpts.combatDice);
+      pool  += spent;
+      label += ` + ${spent} Combat Pool`;
+    }
+    pool = Math.max(1, pool);
+    options.karmaDice = weaponOpts.karmaDice;   // spent in rollPool (SR3 p.246)
+    options.karmaCap  = sk.pool;
 
     options.weaponItemId     = this.id;
     options.actorId          = actor.id;
@@ -841,11 +847,20 @@ export class SR3EItem extends Item {
     }
   }
 
-  // --- Step 3: Roll options dialog (TN + damage code + range + vehicle modifier) ---
+  // --- Step 3: Roll options dialog (TN + damage code + range + vehicle modifier + pools) ---
   const recoilTNMod  = fireModeResult?.recoilTN ?? 0;
   const woundPenalty = -(actor.system.woundMod ?? 0);
-  const extraTNMod   = recoilTNMod + (fireModeResult?.additionalTNPenalty ?? 0) + woundPenalty;
+  let   extraTNMod   = recoilTNMod + (fireModeResult?.additionalTNPenalty ?? 0) + woundPenalty;
+
+  // Attacker's skill dice (or the SR3 Default dialog) first, so the options dialog can offer
+  // Combat Pool and Karma dice with the right maximums. Defaulting's TN modifier goes into the
+  // dialog's TN.
+  const _estTN = 4 + extraTNMod + (rangeInfo ? ((game.sr3e.SR3E.rangeTN ?? [0, 1, 2, 5])[rangeInfo.bandIdx] ?? 0) : 0);
+  const sk = await this._resolveAttackSkill(actor, _estTN);
+  if (!sk) return null;
+  extraTNMod += sk.defTnMod;
   const tnBreakdownParts = [];
+  if (sk.defTnMod)                           tnBreakdownParts.push(`Defaulting +${sk.defTnMod}`);
   if (recoilTNMod)                           tnBreakdownParts.push(`Recoil +${recoilTNMod}`);
   if (fireModeResult?.additionalTNPenalty)   tnBreakdownParts.push(`Multi-target +${fireModeResult.additionalTNPenalty}`);
   if (woundPenalty > 0)                      tnBreakdownParts.push(`Wound +${woundPenalty}`);
@@ -860,15 +875,13 @@ export class SR3EItem extends Item {
   // for melee/thrown/projectile single-target attacks.
   const calledShotAllowed = !(this.type === 'firearm' && fireModeResult?.mode === 'FA');
   const weaponOpts = await SR3EItem._promptWeaponRollOptions(targetActor, rawDamage, actor, extraTNMod,
-    tnBreakdownParts.length ? tnBreakdownParts.join(' | ') : null, rangeInfo, calledShotAllowed);
+    tnBreakdownParts.length ? tnBreakdownParts.join(' | ') : null, rangeInfo, calledShotAllowed, sk);
   if (!weaponOpts) return null;
 
   // Anti-Vehicle ammo bypasses the vehicle Power/2 reduction (same effect as the AV-munition checkbox)
   if (ammoType === 'antiVehicle') weaponOpts.avMunition = true;
 
-  let tn = weaponOpts.tn;
-  options.useKarma    = weaponOpts.useKarma;
-  options.karmaReroll = weaponOpts.karmaReroll;
+  const tn = weaponOpts.tn;   // includes any defaulting modifier
 
   // Resolve final damage (vehicle modifier unless AV munition)
   let effectiveRawDamage = weaponOpts.damageCode;
@@ -893,13 +906,19 @@ export class SR3EItem extends Item {
   // dodge (and with how many Combat Pool dice) AFTER seeing the attacker's successes.
   // See SR3EActor.handleDefendClick (the "Dodge / Resist" button on the attack card).
 
-  // --- Step 4: Build attacker pool (skill/spec or SR3 default, + Combat Pool) ---
+  // --- Step 4: Attacker pool = skill dice (resolved above) + the Combat Pool dice from the dialog ---
   let labelBase = `${this.name}`;
   if (damageBase) labelBase += ` [${effectiveRawDamage}]`;
   labelBase += ` vs ${targetActor.name}`;
-  const wp = await this._buildAttackPool(actor, labelBase, tn);
-  if (!wp) return null;
-  let { pool, label, defTnMod } = wp;
+  let pool  = sk.pool;
+  let label = labelBase + sk.labelSuffix;
+  if (weaponOpts.combatDice > 0) {
+    const spent = await actor.spendCombatPool(weaponOpts.combatDice);
+    pool  += spent;
+    label += ` + ${spent} Combat Pool`;
+  }
+  options.karmaDice = weaponOpts.karmaDice;   // spent in rollPool (SR3 p.246)
+  options.karmaCap  = sk.pool;
 
   // Note the called shot on the card label (the +4 TN is already baked into tn; a
   // stage-up has already been applied to effectiveRawDamage).
@@ -910,7 +929,6 @@ export class SR3EItem extends Item {
   }
 
   pool  = Math.max(1, pool);
-  tn    = tn + defTnMod;   // bake defaulting TN modifier
 
   // Store full context — including committed dodge dice
   options.weaponItemId       = this.id;
@@ -1571,11 +1589,13 @@ export class SR3EItem extends Item {
    * Roll options for a thrown / launched AoE weapon: TN (auto range mod by grenade type),
    * damage code, grenade type, and a Confined Space (Chunky Salsa) tickbox. Targets and
    * scatter are resolved AFTER the throw roll. opts.throwDistance = thrower→nominated metres.
-   * Returns { tn, damageCode, grenadeType, useSalsaGUI, useKarma, karmaReroll } or null.
+   * Returns { tn, damageCode, grenadeType, useSalsaGUI, blastFalloff, combatDice, karmaDice } or null.
    */
   static async _promptWeaponRollOptionsAoE(rawDamage, actor, opts = {}) {
     const SR3E       = game.sr3e.SR3E;
-    const karmaPool  = actor?.system.karmaPool ?? 0;
+    const sk         = opts.skill ?? {};
+    const defMod     = sk.defTnMod ?? 0;         // defaulting TN modifier, folded into the TN
+    const poolInfo   = { allowPool: sk.allowPool, poolCap: sk.poolCap, capWhy: sk.capWhy, karmaCap: sk.pool };
     const throwDist  = opts.throwDistance ?? null;
     const str        = Math.max(1, actor?.system?.attributes?.strength?.value
                               ?? actor?.system?.attributes?.strength?.base ?? 1);
@@ -1596,7 +1616,7 @@ export class SR3EItem extends Item {
     const typeOpts  = Object.entries(gTypes).map(([k, v], i) =>
       `<option value="${k}" ${i === 0 ? 'selected' : ''}>${v.label}</option>`).join('');
     const initType  = Object.keys(gTypes)[0] ?? 'standard';
-    const defaultTN = 4 + (bandFor(initType)?.tnMod ?? 0);
+    const defaultTN = 4 + defMod + (bandFor(initType)?.tnMod ?? 0);
 
     const AOE_TITLE = 'AoE Weapon Roll Options';
     let aoeHookId;
@@ -1610,15 +1630,16 @@ export class SR3EItem extends Item {
       const note = el.querySelector('#sr-range-note');
       const recompute = () => {
         const b = bandFor(sel?.value);
-        if (b && tnIn) tnIn.value = 4 + b.tnMod;
+        if (b && tnIn) tnIn.value = 4 + defMod + b.tnMod;
         if (note) note.textContent = b
-          ? `Range: ${b.label} (${Math.round(throwDist)}m) → TN ${4 + b.tnMod}${b.beyond ? ' — beyond Extreme' : ''}`
-          : '';
+          ? `Range: ${b.label} (${Math.round(throwDist)}m) → TN ${4 + defMod + b.tnMod}${defMod ? ` (incl. defaulting +${defMod})` : ''}${b.beyond ? ' — beyond Extreme' : ''}`
+          : (defMod ? `TN includes defaulting +${defMod}` : '');
       };
       sel?.addEventListener('change', recompute);
       recompute();
     });
 
+    const poolHook = SR3EItem._wirePoolRows(actor);
     let result = null;
     await foundry.applications.api.DialogV2.wait({
       window: { title: AOE_TITLE },
@@ -1635,7 +1656,7 @@ export class SR3EItem extends Item {
             <div style="font-size:11px;color:var(--sr-muted);margin-top:2px">SR3 p.119. Wound modifiers are added when you roll. AP grenades use the flechette rules (p.116).</div></div>
           <div style="margin-bottom:10px"><label>Damage Code:
             <input type="text" id="sr-damage" value="${rawDamage}" style="width:80px;margin-left:8px"/></label></div>
-          ${karmaPool > 0 ? `<div style="margin-bottom:10px"><label><input type="checkbox" id="sr-karma"/> Use Karma Pool (${karmaPool} available)</label></div>` : ''}
+          ${SR3EItem._poolRowsHtml(actor, poolInfo)}
           <div style="margin-bottom:8px;padding:6px 8px;background:var(--sr-surface);border:1px solid var(--sr-border);border-radius:var(--r)">
             <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:bold">
               <input type="checkbox" id="salsa-toggle"/> 💥 Confined Space (Chunky Salsa)?
@@ -1652,15 +1673,15 @@ export class SR3EItem extends Item {
           default: true,
           callback: (_e, _b, dialog) => {
             const el = dialog.element;
-            const useKarma = el.querySelector('#sr-karma')?.checked ?? false;
+            const pools = SR3EItem._readPoolRows(el, actor, poolInfo);
             result = {
               tn:          Math.max(2, parseInt(el.querySelector('#sr-tn')?.value) || 4),
               damageCode:  el.querySelector('#sr-damage')?.value.trim() || rawDamage,
               grenadeType: el.querySelector('#sr-grenade-type')?.value ?? initType,
               useSalsaGUI: el.querySelector('#salsa-toggle')?.checked ?? false,
               blastFalloff: SR3E.grenadeBlast?.[el.querySelector('#sr-blast')?.value]?.perMetre ?? 1,
-              useKarma,
-              karmaReroll: useKarma,
+              combatDice:  pools.combatDice,
+              karmaDice:   pools.karmaDice,
             };
           }
         },
@@ -1668,12 +1689,15 @@ export class SR3EItem extends Item {
       ]
     });
     if (aoeHookId) Hooks.off('renderDialogV2', aoeHookId);
+    if (poolHook) Hooks.off('renderDialogV2', poolHook);
     return result;
   }
 
-  static async _promptWeaponRollOptions(targetActor, rawDamage, actor, totalTNMod = 0, modBreakdown = null, rangeInfo = null, calledShotAllowed = true) {
+  static async _promptWeaponRollOptions(targetActor, rawDamage, actor, totalTNMod = 0, modBreakdown = null, rangeInfo = null, calledShotAllowed = true, skill = null) {
     const isVehicle  = targetActor.type === 'vehicle';
-    const karmaPool  = actor?.system.karmaPool ?? 0;
+    const poolInfo   = skill
+      ? { allowPool: skill.allowPool, poolCap: skill.poolCap, capWhy: skill.capWhy, karmaCap: skill.pool }
+      : { allowPool: true };
     const rangeTNarr = game.sr3e.SR3E.rangeTN ?? [0, 1, 2, 5];
     const rangeLabels = ['Short', 'Medium', 'Long', 'Extreme'];
 
@@ -1754,6 +1778,7 @@ export class SR3EItem extends Item {
       });
     }
 
+    const poolHook = SR3EItem._wirePoolRows(actor);
     let result = null;
     await foundry.applications.api.DialogV2.wait({
       window: { title: 'Weapon Roll Options' },
@@ -1774,14 +1799,10 @@ export class SR3EItem extends Item {
           ${calledRow}
           ${isVehicle ? `
             <div style="margin-bottom:10px;padding:8px;background:var(--sr-surface);border:1px solid var(--sr-accent);border-radius:var(--r)">
-              <div style="color:var(--sr-accent);font-size:11px">⚠ Vehicle target: Power ÷2 (round up), Stage −1 will be applied <span style="color:var(--sr-muted)">(load Anti-Vehicle ammo to bypass)</span></div>
+              <div style="color:var(--sr-accent);font-size:11px">⚠ Vehicle target: Power ÷2 (round down), Stage −1 will be applied (SR3 p.149) <span style="color:var(--sr-muted)">(load Anti-Vehicle ammo to bypass)</span></div>
             </div>
           ` : ''}
-          ${karmaPool > 0 ? `
-            <div style="margin-bottom:10px">
-              <label><input type="checkbox" id="sr-karma"/> Use Karma Pool (${karmaPool} available)</label>
-            </div>
-          ` : ''}
+          ${SR3EItem._poolRowsHtml(actor, poolInfo)}
           <div style="color:var(--sr-muted);font-size:11px">Rule of Six (exploding 6s) always active</div>
         </div>
       `,
@@ -1794,7 +1815,7 @@ export class SR3EItem extends Item {
             const html = dialog.element;
             const tn = Math.max(2, parseInt(html.querySelector('#sr-tn')?.value) || 4);
             let damageCode = html.querySelector('#sr-damage')?.value.trim() || rawDamage;
-            const useKarma   = html.querySelector('#sr-karma')?.checked ?? false;
+            const pools      = SR3EItem._readPoolRows(html, actor, poolInfo);
             // Called shot: the TN penalty is already folded into #sr-tn above; here we
             // apply the "stage up one level" damage option and capture the sub-target.
             const calledShot       = html.querySelector('#sr-called')?.value ?? 'none';
@@ -1809,13 +1830,14 @@ export class SR3EItem extends Item {
               }
             }
             // avMunition is now driven by Anti-Vehicle ammo type, not a manual checkbox
-            result = { tn, damageCode, avMunition: false, useKarma, karmaReroll: useKarma, calledShot, calledShotTarget };
+            result = { tn, damageCode, avMunition: false, calledShot, calledShotTarget, combatDice: pools.combatDice, karmaDice: pools.karmaDice };
           }
         },
         { label: 'Cancel', action: 'cancel' }
       ]
     });
     if (hookId) Hooks.off('renderDialogV2', hookId); // safety if the dialog never matched
+    if (poolHook) Hooks.off('renderDialogV2', poolHook);
     return result;
   }
 
@@ -2798,79 +2820,115 @@ static async _promptFireMode(availableModes, actor, weapon, isHeavy = false, isS
    * Over-cap allocations are allowed with a warning (minimal guardrails).
    * @returns {Promise<null|{pool,label,defTnMod}>}  null if the default dialog was cancelled.
    */
-  async _buildAttackPool(actor, label, baseTN = 4) {
+  /**
+   * The attacker's skill dice for this weapon: skill (+ matching specialisation), or the SR3
+   * Default dialog. Runs BEFORE the roll-options dialog so that dialog can offer Combat Pool and
+   * Karma dice with the right caps. Returns null if defaulting was cancelled.
+   * → { pool, labelSuffix, defTnMod, allowPool, poolCap, capWhy }
+   */
+  async _resolveAttackSkill(actor, baseTN = 4) {
     const skillName = this._getWeaponSkill();
     const skill = actor.items.find(i =>
       isActiveSkillItem(i) && (i.system.rating ?? 0) > 0 &&
       (i.name === skillName || i.name.includes(skillName))
     );
-    let pool = 0, defTnMod = 0, allowPool = false, poolCap = 0, capWhy = '';
     if (skill) {
       const base = skill.system.rating ?? 0;
       const sp   = SR3EItem.matchSpec(skill, this.name);
-      pool       = base + (sp?.level ?? 0);
-      label     += sp ? ` (${skill.name} ${base} (${pool}) — ${sp.name})` : ` (${skill.name} ${base})`;
-      allowPool  = true;
-      poolCap    = pool;
-      capWhy     = `skill rating ${pool} (SR3 p.43)`;
-    } else {
-      const def = await SR3EItem.promptDefaultChoice(actor, {
-        linkedAttr: this._getDefaultAttribute(),
-        message:    `No <strong>${skillName}</strong> skill — choose how to default:`,
-        baseTN,
-        skillName,
-      });
-      if (!def) return null;
-      pool      = def.pool;
-      defTnMod  = def.tnMod;
-      allowPool = def.allowPool;
-      poolCap   = def.poolCap ?? 0;
-      capWhy    = `½ the default skill = ${poolCap} (SR3 p.85)`;
-      label    += ` — ${def.label}`;
+      const pool = base + (sp?.level ?? 0);
+      return {
+        pool,
+        labelSuffix: sp ? ` (${skill.name} ${base} (${pool}) — ${sp.name})` : ` (${skill.name} ${base})`,
+        defTnMod: 0, allowPool: true, poolCap: pool, capWhy: `skill rating ${pool} (SR3 p.43)`,
+      };
     }
-    const available = actor.system.derived?.availableCombatPool ?? 0;
-    if (allowPool && available > 0) {
-      const combatDice = await this._promptCombatPool(available, poolCap, capWhy);
-      if (combatDice > 0) {
-        await actor.spendCombatPool(combatDice);
-        pool  += combatDice;
-        label += ` + ${combatDice} Combat Pool`;
-      }
-    }
-    return { pool, label, defTnMod };
+    const def = await SR3EItem.promptDefaultChoice(actor, {
+      linkedAttr: this._getDefaultAttribute(),
+      message:    `No <strong>${skillName}</strong> skill — choose how to default:`,
+      baseTN,
+      skillName,
+    });
+    if (!def) return null;
+    return {
+      pool: def.pool, labelSuffix: ` — ${def.label}`, defTnMod: def.tnMod,
+      allowPool: def.allowPool, poolCap: def.poolCap ?? 0, capWhy: `½ the default skill = ${def.poolCap ?? 0} (SR3 p.85)`,
+    };
   }
 
-  async _promptCombatPool(maxDice, cap = null, capWhy = '') {
-    if (maxDice <= 0) return 0;
-    const actorName = this.actor?.name ?? 'Attacker';
-    const capLine = cap != null
-      ? `<p style="font-size:11px;color:var(--sr-amber)">Rules maximum: <strong>${cap}</strong> dice (${capWhy}). You can go over it, but you'll get a warning.</p>`
-      : '';
-    return new Promise(resolve => {
-      new foundry.applications.api.DialogV2({
-        window: { title: `${actorName} — Combat Pool` },
-        content: `
-          <p><strong>${actorName}</strong>, how many dice from your Combat Pool would you like to add to this attack?</p>
-          <p style="font-size:11px;color:var(--sr-muted)">Available: <strong>${maxDice}</strong> dice (0 = none)</p>
-          ${capLine}
-          <input type="number" id="combat-dice" min="0" max="${maxDice}" value="0" style="width:80px"/>
-        `,
-        buttons: [
-          {
-            label: 'Confirm',
-            action: 'roll',
-            default: true,
-            callback: (_event, _button, dialog) => {
-              const dice = Math.min(parseInt(dialog.element.querySelector('#combat-dice')?.value) || 0, maxDice);
-              if (cap != null && dice > cap) {
-                SR3EItem.ruleWarn(`${actorName} is adding ${dice} Combat Pool dice; the rules maximum is ${cap} (${capWhy}).`);
-              }
-              resolve(dice);
-            }
-          },
-          { label: 'Cancel', action: 'cancel', callback: () => resolve(0) },
-        ],
-      }).render(true);
-    });
+  /* ── Shared pool rows for roll dialogs: Combat Pool dice + extra Karma Pool dice ─────── */
+
+  /**
+   * info = { allowPool, poolCap, capWhy, karmaCap, noCombat }. Combat Pool is offered when
+   * allowPool and dice are available; Karma when the actor has Karma Pool left.
+   */
+  static _poolRowsHtml(actor, info = {}) {
+    const combatAvail = info.noCombat ? 0 : (actor?.system?.derived?.availableCombatPool ?? 0);
+    const karmaAvail  = actor?.availableKarma ?? 0;
+    const showCombat  = !!info.allowPool && combatAvail > 0;
+    const rows = [];
+    if (showCombat) {
+      rows.push(`
+        <div style="margin-bottom:6px">
+          <label>⚔ Combat Pool dice:
+            <input type="number" id="sr-combat-dice" value="0" min="0" max="${combatAvail}" style="width:50px;margin-left:8px"/>
+          </label>
+          <div style="font-size:11px;color:var(--sr-muted);margin-top:2px">${combatAvail} available · rules maximum ${info.poolCap ?? combatAvail} (${info.capWhy ?? 'skill rating, SR3 p.43'}). Going over warns.</div>
+        </div>`);
+    } else if (!info.noCombat && info.allowPool === false && combatAvail > 0) {
+      rows.push(`<div style="font-size:11px;color:var(--sr-amber);margin-bottom:6px">⚔ No Combat Pool when defaulting to an attribute (SR3 p.85).</div>`);
+    }
+    if (karmaAvail > 0) {
+      rows.push(`
+        <div>
+          <label>🍀 Extra Karma dice:
+            <input type="number" id="sr-karma-dice" value="0" min="0" max="${info.karmaCap ?? 30}" data-avail="${karmaAvail}" data-cap="${info.karmaCap ?? ''}" style="width:50px;margin-left:8px"/>
+          </label>
+          <div id="sr-karma-cost" style="font-size:11px;color:var(--sr-muted);margin-top:2px">1 Karma for the first die, 2 more for the second, and so on · ${karmaAvail} Karma Pool left${info.karmaCap != null ? ` · max ${info.karmaCap} dice` : ''} (SR3 p.246).</div>
+        </div>`);
+    }
+    if (!rows.length) return '';
+    return `<div class="sr-pool-rows" style="margin-bottom:10px;padding:8px;background:var(--sr-surface);border:1px solid var(--sr-border);border-radius:var(--r)">${rows.join('')}</div>`;
   }
+
+  /**
+   * Live Karma-cost readout for _poolRowsHtml. Returns the hook id, or null when the actor has
+   * no Karma left (no field to wire). The hook removes itself once the dialog renders.
+   */
+  static _wirePoolRows(actor) {
+    if (!((actor?.availableKarma ?? 0) > 0)) return null;
+    const id = Hooks.on('renderDialogV2', (_app, html) => {
+      const el = html?.querySelector ? html : html?.[0];
+      const input = el?.querySelector?.('#sr-karma-dice');
+      if (!input) return;
+      Hooks.off('renderDialogV2', id);
+      const out   = el.querySelector('#sr-karma-cost');
+      const avail = parseInt(input.dataset.avail) || 0;
+      const cap   = input.dataset.cap === '' ? null : parseInt(input.dataset.cap);
+      const base  = out?.textContent ?? '';
+      input.addEventListener('input', () => {
+        const n = Math.max(0, parseInt(input.value) || 0);
+        if (!out) return;
+        if (!n) { out.textContent = base; out.style.color = 'var(--sr-muted)'; return; }
+        const cost = n * (n + 1) / 2;
+        const probs = [];
+        if (cost > avail)            probs.push(`only ${avail} left`);
+        if (cap != null && n > cap)  probs.push(`max ${cap} dice`);
+        out.textContent  = `${n} ${n === 1 ? 'die' : 'dice'} cost ${cost} Karma${probs.length ? ` ⚠ ${probs.join(', ')}` : ''} (SR3 p.246).`;
+        out.style.color  = probs.length ? 'var(--sr-amber)' : 'var(--sr-green)';
+      });
+    });
+    return id;
+  }
+
+  /** Read _poolRowsHtml inputs. Warns (never blocks) past the Combat Pool maximum. */
+  static _readPoolRows(el, actor, info = {}) {
+    const combatAvail = actor?.system?.derived?.availableCombatPool ?? 0;
+    let combatDice = Math.min(Math.max(0, parseInt(el.querySelector('#sr-combat-dice')?.value) || 0), combatAvail);
+    if (combatDice > 0 && info.poolCap != null && combatDice > info.poolCap) {
+      SR3EItem.ruleWarn(`${actor?.name ?? 'Attacker'} is adding ${combatDice} Combat Pool dice; the rules maximum is ${info.poolCap} (${info.capWhy ?? 'SR3 p.43'}).`);
+    }
+    const karmaDice = Math.max(0, parseInt(el.querySelector('#sr-karma-dice')?.value) || 0);
+    return { combatDice, karmaDice };
+  }
+
 }

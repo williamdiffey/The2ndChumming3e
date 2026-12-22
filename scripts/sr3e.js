@@ -2005,6 +2005,24 @@ Hooks.on('renderChatMessageHTML', (message, html, _data) => {
     });
   });
 
+  // 🍀 Karma Pool (SR3 p.246) — on single-roll cards and, one per side, on opposed result cards.
+  // Released again if the Karma dialog is cancelled.
+  for (const [cls, key, fn] of [
+    ['.sr-karma-btn',          'karma',        'handleKarmaClick'],
+    ['.sr-opposed-karma-btn',  'opposedkarma', 'handleOpposedKarmaClick'],
+  ]) {
+    html.querySelectorAll(cls).forEach((btn, i) => {
+      if (!_checkBtn(btn, mid, key, i)) return;
+      btn.addEventListener('click', async event => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!_claimBtn(btn, mid, key, i)) return;
+        const done = await SR3EActor[fn](btn.dataset.payload, message);
+        if (!done) { _usedButtons.delete(`${mid}|${key}|${i}`); btn.disabled = false; }
+      });
+    });
+  }
+
   // "Resist Damage" button — posts soak card for the identified target
   html.querySelectorAll('.sr-soak-btn').forEach((btn, i) => {
     if (!_checkBtn(btn, mid, 'soak', i)) return;
@@ -2551,6 +2569,20 @@ Hooks.on('renderChatMessageHTML', (message, html, _data) => {
       }
     });
   });
+});
+
+// A card replaced by a Karma Pool re-roll: every button on it is dead (except clearing a blast
+// marker), so nobody acts on the old result. Runs after the handlers above have wired the buttons.
+Hooks.on('renderChatMessageHTML', (message, html) => {
+  if (!message.getFlag?.('The2ndChumming3e', 'superseded')) return;
+  html.querySelectorAll('button').forEach(b => {
+    if (!b.classList.contains('sr3e-clear-blast-btn')) b.disabled = true;
+  });
+  const card = html.querySelector('.sr-roll-card');
+  if (card && !card.querySelector('.sr-superseded-note')) {
+    card.insertAdjacentHTML('afterbegin',
+      '<div class="sr-superseded-note" style="font-size:11px;color:var(--sr-green);text-align:center;margin-bottom:4px">🍀 Replaced by a Karma Pool card below</div>');
+  }
 });
 
 // ── Page-reference tooltips ───────────────────────────────────────────────────

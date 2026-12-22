@@ -643,6 +643,7 @@ export class SR3EActor extends Actor {
         <div class="sr-roll-card">
           <div class="sr-roll-header">💻 Cybercombat Result — ${atkActor?.name ?? 'Attacker'} vs ${defActor?.name ?? 'Defender'}</div>
           ${resultHtml}
+          ${SR3EActor._opposedKarmaHtml('cyber', ctx, atkDice, defDice)}
         </div>`,
       style: CONST.CHAT_MESSAGE_STYLES.ROLL,
     });
@@ -1778,6 +1779,7 @@ _prepareCharacter(sys, attr) {
     combatPool,
     availableCombatPool,
     karmaPool:          Math.max(0, sys.karmaPool ?? 0),
+    availableKarmaPool: Math.max(0, (sys.karmaPool ?? 0) - (sys.karmaPoolSpent ?? 0)),
     spellPoolBase,
     spellPool,
     availableSpellPool,
@@ -1826,6 +1828,21 @@ _prepareCharacter(sys, attr) {
       return null;
     }
 
+    // Extra Karma Pool dice (SR3 p.246): 1 Karma for the first, 2 more for the second, and so
+    // on; at most as many as the skill/attribute dice (not counting other pools' dice).
+    const karmaDice = Math.max(0, parseInt(options.karmaDice) || 0);
+    if (karmaDice > 0) {
+      const cap = options.karmaCap ?? pool;
+      if (karmaDice > cap) {
+        game.sr3e.SR3EItem.ruleWarn(`${this.name} buys ${karmaDice} Karma dice; the maximum is ${cap}, the skill or attribute dice being used (SR3 p.246).`);
+      }
+      const cost = SR3EActor.karmaTriangle(karmaDice);
+      await this.spendKarma(cost, `${karmaDice} extra dice`);
+      pool  += karmaDice;
+      label += ` + ${karmaDice} Karma ${karmaDice === 1 ? 'die' : 'dice'}`;
+      options = { ...options, karmaLog: [...(options.karmaLog ?? []), `bought ${karmaDice} extra ${karmaDice === 1 ? 'die' : 'dice'} (${cost} Karma)`] };
+    }
+
     // Simsense degradation on a VCR-jacked rigger applies to ALL their actions (wound-like).
     const signalMod    = options.skipSignalMod ? 0 : SR3EActor._jackedSignalMod(this);
     // Sustained spells: +2 TN each on all tests (SR3 p.178). Spell Resistance takes no
@@ -1865,7 +1882,6 @@ _prepareCharacter(sys, attr) {
         targetActorId:       options.targetActorId      ?? null,
         committedDodgeDice:  options.committedDodgeDice ?? 0,
         fireRounds:          options.fireRounds         ?? 0,
-      blastFalloff:        options.blastFalloff       ?? 1,
         blastFalloff:        options.blastFalloff       ?? 1,
         calledShot:          options.calledShot         ?? null,
         isSpellRoll:         options.isSpellRoll        ?? false,
@@ -1910,6 +1926,7 @@ _prepareCharacter(sys, attr) {
         escapeContext:           options.escapeContext           ?? null,
         grenadeType:             options.grenadeType             ?? 'standard',
         footerNote:              options.footerNote              ?? null,
+        karmaLog:                options.karmaLog                ?? [],
       });
       return successes;
     }
@@ -1985,6 +2002,8 @@ _prepareCharacter(sys, attr) {
       escapeContext:           options.escapeContext           ?? null,
       grenadeType:           options.grenadeType           ?? 'standard',
       footerNote:            options.footerNote            ?? null,
+      karmaLog:              options.karmaLog              ?? [],
+      blastFalloff:          options.blastFalloff          ?? 1,
     });
   }
 
@@ -2121,6 +2140,7 @@ _prepareCharacter(sys, attr) {
       needsExplosion: false,
       done:           true,
       success:        i < successes,
+      physical:       true,
     }));
   }
 
@@ -2186,7 +2206,9 @@ _prepareCharacter(sys, attr) {
    */
   async _postWaveCard(state) {
     const { actorId, label, tn, pool, wave, dice, ones, glitch } = state;
-    const successes     = state.physicalDice ? (state.physicalSuccesses ?? 0) : dice.filter(d => d.success).length;
+    // Bought Karma successes (SR3 p.246) are added on top of the dice.
+    const successes     = (state.physicalDice ? (state.physicalSuccesses ?? 0) : dice.filter(d => d.success).length)
+                        + (state.karmaSuccesses ?? 0);
     const explodingDice = state.physicalDice ? [] : dice.filter(d => d.needsExplosion);
     const allDone       = state.physicalDice || explodingDice.length === 0;
 
@@ -2808,9 +2830,9 @@ _prepareCharacter(sys, attr) {
         }
       }
 
-      const footerNoteHtml = state.footerNote
+      const footerNoteHtml = (state.footerNote
         ? `<div class="sr-roll-note">${state.footerNote.replace('{successes}', successes)}</div>`
-        : '';
+        : '') + SR3EActor._karmaLogHtml(state.karmaLog);
 
       resultHtml = `
         <div class="sr-roll-stats">
@@ -2852,6 +2874,18 @@ _prepareCharacter(sys, attr) {
           </button>
         </div>
       `;
+    }
+
+    // Karma Pool button (SR3 p.246) — once every die is resolved. Not on the per-side cards of
+    // opposed tests (melee, astral, cybercombat, contested): those get it on the result card.
+    let karmaBtn = '';
+    if (allDone && !state.isMeleeAtk && !state.isMeleeDef && ['character', 'npc'].includes(this.type) && this.availableKarma > 0) {
+      const carry = Object.fromEntries(Object.entries(state).filter(([k]) => !k.startsWith('_')));
+      const payload = JSON.stringify(carry).replace(/'/g, '&#39;');
+      karmaBtn = `
+        <div class="sr-karma-action">
+          <button class="sr-karma-btn" data-payload='${payload}'>🍀 Karma Pool (${this.availableKarma} left)</button>
+        </div>`;
     }
 
     // Dodge result announcement — shown when dodge wave fully resolves
@@ -3055,6 +3089,7 @@ _prepareCharacter(sys, attr) {
           ${vehicleSoakResultHtml}
           ${drainResultHtml}
           ${explodeBtn}
+          ${karmaBtn}
         </div>
       `,
       style: CONST.CHAT_MESSAGE_STYLES.ROLL,
@@ -3501,69 +3536,211 @@ _prepareCharacter(sys, attr) {
     return true;
   }
 
-  /**
-   * Karma reroll — available after all explosions are resolved.
-   * Replaces up to `amount` failed dice with fresh single-face rolls;
-   * any of those that show 6 and are still below TN start a new chain.
-   * Karma rerolls never contribute to the glitch count.
-   */
-  async _handleKarmaReroll(dice, tn, ones, glitch, pool, label) {
-    const failures = dice.filter(d => !d.success);
-    if (failures.length === 0) {
-      ui.notifications.info('No failures to re-roll with Karma.');
-      return;
+  /* ── Karma Pool after the roll (SR3 p.246) ──────────────────────────── */
+
+  /** "🍀 Karma: …" note lines for a card. */
+  static _karmaLogHtml(log) {
+    if (!log?.length) return '';
+    return `<div class="sr-roll-note" style="color:var(--sr-green)">🍀 Karma Pool: ${log.join(' · ')} (SR3 p.246)</div>`;
+  }
+
+  /** One freshly rolled die (a Karma re-roll). `explode` resolves the Rule of Six silently. */
+  _freshKarmaDie(tn, index, explode = false) {
+    let d = { ...this._rollWave(1, tn, true)[0], index };
+    if (explode) {
+      while (d.needsExplosion) d = { ...this._rollWave(1, tn, false, [{ ...d, index: 0 }], [0])[0], index };
     }
+    return d;
+  }
 
-    const maxKarma = Math.min(this.system.karmaPool, failures.length);
-
-    return foundry.applications.api.DialogV2.wait({
-      window: { title: 'Use Karma Pool' },
+  /**
+   * The Karma choice dialog. info = { successes, failures, glitch, rerolls, alreadyOops }.
+   * Returns { mode: 'reroll' | 'oops' | 'buy', n } or null.
+   */
+  static async _promptKarmaChoice(actor, info) {
+    const avail      = actor.availableKarma;
+    const rerollCost = (info.rerolls ?? 0) + 1;      // 1, then 2 more, then 3 more…
+    const warn = t => `<div style="font-size:11px;color:var(--sr-amber);margin:2px 0 0 22px">⚠ ${t}</div>`;
+    const row  = (val, checked, html, extra = '') => `
+      <label style="display:flex;gap:6px;align-items:flex-start;margin:6px 0;cursor:pointer">
+        <input type="radio" name="sr-karma-mode" value="${val}" ${checked ? 'checked' : ''} style="margin-top:3px"/>
+        <span>${html}</span>
+      </label>${extra}`;
+    const showOops = info.glitch && !info.alreadyOops;
+    let result = null;
+    await foundry.applications.api.DialogV2.wait({
+      window: { title: `${actor.name} — Karma Pool` },
       content: `
-        <p>You have ${this.system.karmaPool} Karma available.</p>
-        <p>${failures.length} dice failed. How many Karma points to spend?</p>
-        <input type="number" id="karma-amount" min="1" max="${maxKarma}" value="1" style="width:80px"/>
-      `,
+        <div style="padding:6px 0">
+          <p style="margin:0 0 6px"><strong>${avail}</strong> Karma Pool available · ${info.successes} success${info.successes !== 1 ? 'es' : ''}, ${info.failures} failed ${info.failures === 1 ? 'die' : 'dice'}.</p>
+          ${row('reroll', !showOops, `<strong>Re-roll the ${info.failures} failed ${info.failures === 1 ? 'die' : 'dice'}</strong> for ${rerollCost} Karma${info.rerolls ? ` (re-roll no. ${info.rerolls + 1} on this test)` : ''}. Successes are kept.`,
+               (info.failures === 0 ? warn('No failed dice to re-roll.') : '') +
+               (info.glitch ? warn("Every die rolled a 1: SR3 p.246 doesn't allow re-rolling an \"oops\". Use the option below instead.") : '') +
+               (rerollCost > avail ? warn(`Costs ${rerollCost}; only ${avail} left.`) : ''))}
+          ${showOops ? row('oops', true, `<strong>Avoid the disaster</strong> for 1 Karma: the Rule of One becomes a simple failure.`) : ''}
+          ${row('buy', false, `<strong>Buy successes</strong>: burn <input type="number" id="sr-karma-buy" value="1" min="1" max="${Math.max(1, avail)}" style="width:44px"/> Karma, 1 per success. Burned Karma is gone for good and never refreshes.`,
+               info.successes === 0 ? warn('You need at least 1 success of your own to buy more.') : '')}
+          <p style="font-size:11px;color:var(--sr-muted);margin:8px 0 0">A new card replaces this one. Anything this card already did (Overwatch, status icons, blast markers) isn't undone.</p>
+        </div>`,
       buttons: [
         {
-          label: 'Re-roll',
-          action: 'reroll',
-          default: true,
-          callback: async (_event, _button, dialog) => {
-            const amount = parseInt(dialog.element.querySelector('#karma-amount')?.value) || 0;
-            if (amount <= 0) return;
-
-            await this.update({ 'system.karmaPool': this.system.karmaPool - amount });
-
-            const newDice = [...dice];
-            let replaced  = 0;
-            for (let i = 0; i < newDice.length && replaced < amount; i++) {
-              if (!newDice[i].success) {
-                const face  = Math.floor(Math.random() * 6) + 1;
-                const total = face;
-                newDice[i] = {
-                  ...newDice[i],
-                  total,
-                  faces:          [face],
-                  isOne:          false,
-                  needsExplosion: face === 6 && total < tn,
-                  done:           !(face === 6 && total < tn),
-                  success:        total >= tn,
-                };
-                replaced++;
-              }
-            }
-            await this._postWaveCard({
-              actorId: this.id,
-              label:   `${label} (Karma re-roll)`,
-              tn, pool, wave: 0, dice: newDice, ones, glitch,
-              isWeaponRoll: false,
-            });
-          }
+          label: 'Spend Karma', action: 'ok', default: true,
+          callback: (_e, _b, dialog) => {
+            const el   = dialog.element;
+            const mode = el.querySelector('input[name="sr-karma-mode"]:checked')?.value ?? 'reroll';
+            const n    = Math.max(1, parseInt(el.querySelector('#sr-karma-buy')?.value) || 1);
+            result = { mode, n, rerollCost };
+          },
         },
         { label: 'Cancel', action: 'cancel' },
       ],
     });
+    return result;
   }
+
+  /**
+   * Apply a Karma choice to a set of dice. Returns { dice, extraSuccesses, physicalAdded, log }
+   * or null if nothing was spent. `physical` = the roll used real dice (successes typed in).
+   */
+  async _applyKarmaToDice(choice, { dice, tn, label, successes, failures, glitch, physical, explode }) {
+    const SR3EItem = game.sr3e.SR3EItem;
+    if (choice.mode === 'reroll') {
+      if (failures <= 0) { ui.notifications.info('No failed dice to re-roll.'); return null; }
+      if (glitch) SR3EItem.ruleWarn(`${this.name} re-rolls an "oops" (every die a 1). SR3 p.246 doesn't allow that; the GM decides.`);
+      let physicalAdded = 0;
+      let newDice = dice;
+      if (physical) {
+        const k = await SR3EActor._promptPhysicalSuccesses(failures, tn, `${label} — Karma re-roll of ${failures} ${failures === 1 ? 'die' : 'dice'}`);
+        if (k === null) return null;
+        physicalAdded = k;
+      } else {
+        newDice = dice.map(d => d.success ? d : this._freshKarmaDie(tn, d.index, explode));
+      }
+      await this.spendKarma(choice.rerollCost, 're-roll failures');
+      return { dice: newDice, extraSuccesses: 0, physicalAdded, log: `re-rolled ${failures} failed ${failures === 1 ? 'die' : 'dice'} (${choice.rerollCost} Karma)`, rerolled: true };
+    }
+    if (choice.mode === 'oops') {
+      await this.spendKarma(1, 'avoid the Rule of One');
+      return { dice, extraSuccesses: 0, physicalAdded: 0, log: 'Rule of One averted, a simple failure instead (1 Karma)', oops: true };
+    }
+    if (choice.mode === 'buy') {
+      if (successes === 0) SR3EItem.ruleWarn(`${this.name} buys successes without scoring one; SR3 p.246 requires at least 1. The GM decides.`);
+      await this.burnKarma(choice.n, 'buy successes');
+      return { dice, extraSuccesses: choice.n, physicalAdded: 0, log: `bought ${choice.n} success${choice.n !== 1 ? 'es' : ''} (${choice.n} Karma burned)` };
+    }
+    return null;
+  }
+
+  static async _markSuperseded(message) {
+    if (!message) return;
+    try { await message.setFlag('The2ndChumming3e', 'superseded', true); } catch { /* not the author / GM */ }
+  }
+
+  /** 🍀 button on a single-roll card: spend Karma, then re-post the card with the new result. */
+  static async handleKarmaClick(payloadJson, message) {
+    const state = JSON.parse(payloadJson);
+    const actor = game.actors.get(state.actorId);
+    if (!actor) return false;
+    if (!actor.isOwner) { ui.notifications.warn(`Only ${actor.name}'s owner or the GM can spend their Karma Pool.`); return false; }
+
+    const physical  = !!state.physicalDice;
+    const own       = physical ? (state.physicalSuccesses ?? 0) : state.dice.filter(d => d.success).length;
+    const successes = own + (state.karmaSuccesses ?? 0);
+    const failures  = physical ? Math.max(0, state.pool - (state.physicalSuccesses ?? 0)) : state.dice.filter(d => !d.success).length;
+    const choice = await SR3EActor._promptKarmaChoice(actor, {
+      successes, failures, glitch: !!state.glitch, rerolls: state.karmaRerolls ?? 0, alreadyOops: !!state.karmaOops,
+    });
+    if (!choice) return false;
+    const res = await actor._applyKarmaToDice(choice, {
+      dice: state.dice, tn: state.tn, label: state.label, successes, failures,
+      glitch: !!state.glitch, physical, explode: false,
+    });
+    if (!res) return false;
+
+    await SR3EActor._markSuperseded(message);
+    await actor._postWaveCard({
+      ...state,
+      wave:              0,
+      dice:              res.dice,
+      physicalSuccesses: physical ? (state.physicalSuccesses ?? 0) + res.physicalAdded : state.physicalSuccesses,
+      karmaSuccesses:    (state.karmaSuccesses ?? 0) + res.extraSuccesses,
+      karmaRerolls:      (state.karmaRerolls ?? 0) + (res.rerolled ? 1 : 0),
+      karmaOops:         state.karmaOops || !!res.oops,
+      glitch:            res.oops ? false : state.glitch,
+      karmaLog:          [...(state.karmaLog ?? []), res.log],
+    });
+    return true;
+  }
+
+  /* Opposed tests: the Karma buttons live on the result card, one per side. */
+  static _OPPOSED = {
+    melee:     { post: '_postMeleeResult',     atk: ['attackerActorId', 'atkTN'], def: ['defenderActorId', 'defTN'] },
+    astral:    { post: '_postAstralResult',    atk: ['attackerActorId', 'atkTN'], def: ['defenderActorId', 'defTN'] },
+    cyber:     { post: '_postCCResult',        atk: ['attackerActorId', 'atkTN'], def: ['defenderActorId', 'defTN'] },
+    contested: { post: '_postContestedResult', atk: ['atkActorId',      'atkTN'], def: ['oppActorId',      'oppTN'] },
+  };
+
+  static _opposedKarmaHtml(kind, ctx, atkDice, defDice) {
+    const spec = SR3EActor._OPPOSED[kind];
+    if (!spec) return '';
+    const btns = ['atk', 'def'].map(side => {
+      const a = game.actors.get(ctx[spec[side][0]]);
+      if (!a || !['character', 'npc'].includes(a.type) || a.availableKarma <= 0) return '';
+      const payload = JSON.stringify({ kind, side, ctx, atkDice, defDice }).replace(/'/g, '&#39;');
+      return `<button class="sr-opposed-karma-btn" data-payload='${payload}'>🍀 ${a.name}: Karma Pool (${a.availableKarma} left)</button>`;
+    }).filter(Boolean);
+    return SR3EActor._karmaLogHtml(ctx.karmaLog)
+      + (btns.length ? `<div class="sr-karma-action" style="display:flex;gap:4px;flex-wrap:wrap">${btns.join('')}</div>` : '');
+  }
+
+  static async handleOpposedKarmaClick(payloadJson, message) {
+    const p    = JSON.parse(payloadJson);
+    const spec = SR3EActor._OPPOSED[p.kind];
+    if (!spec) return false;
+    const [idKey, tnKey] = spec[p.side];
+    const actor = game.actors.get(p.ctx[idKey]);
+    if (!actor) return false;
+    if (!actor.isOwner) { ui.notifications.warn(`Only ${actor.name}'s owner or the GM can spend their Karma Pool.`); return false; }
+
+    const dice      = p.side === 'atk' ? p.atkDice : p.defDice;
+    const tn        = p.ctx[tnKey] ?? 4;
+    const physical  = dice.some(d => d.physical);
+    const rolled    = dice.filter(d => !d.karma);
+    const glitch    = !physical && rolled.length > 0 && rolled.every(d => d.isOne);
+    const successes = dice.filter(d => d.success).length;
+    const failures  = dice.filter(d => !d.success).length;
+    const rerolls   = p.ctx.karmaRerolls?.[p.side] ?? 0;
+    const oopsKey   = `karmaOops_${p.side}`;
+
+    const choice = await SR3EActor._promptKarmaChoice(actor, { successes, failures, glitch, rerolls, alreadyOops: !!p.ctx[oopsKey] });
+    if (!choice) return false;
+    const res = await actor._applyKarmaToDice(choice, {
+      dice, tn, label: actor.name, successes, failures, glitch, physical, explode: true,
+    });
+    if (!res) return false;
+
+    let newDice = res.dice;
+    if (res.physicalAdded > 0) {
+      // Real dice: mark that many failed dice as successes.
+      let left = res.physicalAdded;
+      newDice = newDice.map(d => (!d.success && left-- > 0) ? { ...d, success: true, total: tn, faces: [tn] } : d);
+    }
+    for (let i = 0; i < res.extraSuccesses; i++) {
+      newDice = [...newDice, { index: newDice.length, total: tn, faces: [], isOne: false, needsExplosion: false, done: true, success: true, karma: true }];
+    }
+    const ctx = {
+      ...p.ctx,
+      karmaRerolls: { ...(p.ctx.karmaRerolls ?? {}), [p.side]: rerolls + (res.rerolled ? 1 : 0) },
+      [oopsKey]:    p.ctx[oopsKey] || !!res.oops,
+      karmaLog:     [...(p.ctx.karmaLog ?? []), `${actor.name} ${res.log}`],
+    };
+    await SR3EActor._markSuperseded(message);
+    const atkDice = p.side === 'atk' ? newDice : p.atkDice;
+    const defDice = p.side === 'def' ? newDice : p.defDice;
+    await SR3EActor[spec.post](ctx, atkDice, defDice);
+    return true;
+  }
+
 
   // ---------------------------------------------------------------------------
   // MELEE
@@ -3583,7 +3760,7 @@ _prepareCharacter(sys, attr) {
 
     const payload = JSON.stringify(ctx).replace(/'/g, '&#39;');
 
-    const _corner = (name, info, weaponName, rawDamage, damageBase, reach, tn, poolClass, tnClass, damageClass, skillDiceClass) => {
+    const _corner = (name, info, weaponName, rawDamage, damageBase, reach, tn, poolClass, tnClass, damageClass, skillDiceClass, karmaClass = '', karmaAvail = 0) => {
       const specLine  = info?.specName
         ? `<div class="sr-melee-spec">${info.skillRating} (${info.skillRating + info.specBonus}) – ${info.specName}</div>`
         : '';
@@ -3628,6 +3805,14 @@ _prepareCharacter(sys, attr) {
               <span>/ ${availPool}</span>
             </div>
           </div>
+          ${karmaAvail > 0 ? `
+          <div class="sr-melee-field-row" title="Extra Karma Pool dice: 1 Karma for the first, 2 more for the second… max = skill dice (SR3 p.246)">
+            <span>🍀 Karma:</span>
+            <div style="display:flex;align-items:center;gap:4px">
+              <input type="number" class="${karmaClass}" value="0" min="0" max="${skillDice}" style="width:40px"/>
+              <span style="font-size:10px">dice (${karmaAvail} left)</span>
+            </div>
+          </div>` : ''}
           <div class="sr-melee-field-row">
             <span>TN:</span>
             <div style="display:flex;align-items:center;gap:4px">
@@ -3653,10 +3838,12 @@ _prepareCharacter(sys, attr) {
           <div style="font-size:11px;color:var(--sr-muted);margin:-2px 0 6px;text-align:center">Combat Pool on the attack: max = skill rating (SR3 p.43). Ties go to the attacker (SR3 p.123).</div>
           <div class="sr-melee-boxing">
             ${_corner(atk.name, ctx.atkInfo, ctx.atkWeaponName, ctx.atkRawDamage, ctx.atkDamageBase,
-                      ctx.atkReach ?? 0, ctx.atkTN, 'sr-melee-atk-pool', 'sr-melee-atk-tn', 'sr-melee-atk-damage', 'sr-melee-atk-skill-dice')}
+                      ctx.atkReach ?? 0, ctx.atkTN, 'sr-melee-atk-pool', 'sr-melee-atk-tn', 'sr-melee-atk-damage', 'sr-melee-atk-skill-dice',
+                      'sr-melee-atk-karma', atk.availableKarma ?? 0)}
             <div class="sr-melee-vs">VS</div>
             ${_corner(def.name, ctx.defInfo, ctx.defWeaponName, ctx.defRawDamage, ctx.defDamageBase,
-                      ctx.defReach ?? 0, ctx.defTN, 'sr-melee-def-pool', 'sr-melee-def-tn', 'sr-melee-def-damage', 'sr-melee-def-skill-dice')}
+                      ctx.defReach ?? 0, ctx.defTN, 'sr-melee-def-pool', 'sr-melee-def-tn', 'sr-melee-def-damage', 'sr-melee-def-skill-dice',
+                      'sr-melee-def-karma', def.availableKarma ?? 0)}
           </div>
           <label style="display:flex;gap:6px;align-items:center;justify-content:center;font-size:11px;margin:4px 0;cursor:pointer">
             <input type="checkbox" class="sr-melee-def-fulldef" ${def.system?.fullDefense ? 'checked' : ''}/>
@@ -3696,8 +3883,20 @@ _prepareCharacter(sys, attr) {
     }
     const atkSkillDice  = parseInt(card.querySelector('.sr-melee-atk-skill-dice')?.value) || ctx.atkSkillDice || 1;
     const defSkillDice  = parseInt(card.querySelector('.sr-melee-def-skill-dice')?.value) || ctx.defSkillDice || 1;
-    const atkPool = Math.max(1, atkSkillDice + atkCombatPool);
-    const defPool = Math.max(1, defSkillDice + defCombatPool);
+    // Extra Karma Pool dice (SR3 p.246): max = the skill dice; 1 + 2 + … Karma.
+    const atkKarma = Math.max(0, parseInt(card.querySelector('.sr-melee-atk-karma')?.value) || 0);
+    const defKarma = Math.max(0, parseInt(card.querySelector('.sr-melee-def-karma')?.value) || 0);
+    const karmaLog = [];
+    for (const [id, n, cap] of [[ctx.attackerActorId, atkKarma, atkSkillDice], [ctx.defenderActorId, defKarma, defSkillDice]]) {
+      const a = game.actors.get(id);
+      if (!n || !a) continue;
+      if (n > cap) game.sr3e.SR3EItem.ruleWarn(`${a.name} buys ${n} Karma dice; the maximum is ${cap}, the skill dice (SR3 p.246).`);
+      const cost = SR3EActor.karmaTriangle(n);
+      await a.spendKarma(cost, `${n} extra dice`);
+      karmaLog.push(`${a.name} bought ${n} extra ${n === 1 ? 'die' : 'dice'} (${cost} Karma)`);
+    }
+    const atkPool = Math.max(1, atkSkillDice + atkCombatPool + atkKarma);
+    const defPool = Math.max(1, defSkillDice + defCombatPool + defKarma);
     const atkTN   = Math.max(2, parseInt(card.querySelector('.sr-melee-atk-tn')?.value) || 4);
     const defTN   = Math.max(2, parseInt(card.querySelector('.sr-melee-def-tn')?.value) || 4);
 
@@ -3756,6 +3955,7 @@ _prepareCharacter(sys, attr) {
       defRawDamage, defDamageBase,
       isMeleeOpposed: true,
       fullDefense,
+      karmaLog,
     };
 
     await atk._postWaveCard({
@@ -3920,6 +4120,7 @@ _prepareCharacter(sys, attr) {
         <div class="sr-roll-card sr-melee-card">
           <div class="sr-roll-header">⚔ ${atk?.name ?? ''} vs ${def?.name ?? ''} — Result</div>
           ${resultHtml}
+          ${SR3EActor._opposedKarmaHtml('melee', ctx, atkDice, defDice)}
         </div>`,
       style: CONST.CHAT_MESSAGE_STYLES.ROLL,
     });
@@ -4493,6 +4694,43 @@ _prepareCharacter(sys, attr) {
    */
   async refreshCombatPool() {
     await this.update({ 'system.combatPoolSpent': 0 });
+  }
+
+  /* ── Karma Pool (SR3 p.246) ─────────────────────────────────────────── */
+
+  /** Karma Pool points available now (pool − spent since the last refresh). */
+  get availableKarma() {
+    return Math.max(0, (this.system.karmaPool ?? 0) - (this.system.karmaPoolSpent ?? 0));
+  }
+
+  /** Karma cost of buying n extra dice, or of re-rolling n dice on an Open Test: 1 + 2 + … + n. */
+  static karmaTriangle(n) { n = Math.max(0, n | 0); return n * (n + 1) / 2; }
+
+  /** Spend Karma Pool points (they come back at the next refresh). Warns, never blocks. */
+  async spendKarma(cost, why = '') {
+    cost = Math.max(0, cost | 0);
+    if (!cost) return 0;
+    if (cost > this.availableKarma) {
+      game.sr3e.SR3EItem.ruleWarn(`${this.name} spends ${cost} Karma Pool${why ? ` (${why})` : ''} but only has ${this.availableKarma} left (SR3 p.246).`);
+    }
+    await this.update({ 'system.karmaPoolSpent': (this.system.karmaPoolSpent ?? 0) + cost });
+    return cost;
+  }
+
+  /** Burn Karma Pool points: they are gone for good and never refresh (SR3 p.246). */
+  async burnKarma(n, why = '') {
+    n = Math.max(0, n | 0);
+    if (!n) return 0;
+    if (n > this.availableKarma) {
+      game.sr3e.SR3EItem.ruleWarn(`${this.name} burns ${n} Karma Pool${why ? ` (${why})` : ''} but only has ${this.availableKarma} left (SR3 p.246).`);
+    }
+    await this.update({ 'system.karmaPool': Math.max(0, (this.system.karmaPool ?? 0) - n) });
+    return n;
+  }
+
+  /** Refresh the Karma Pool: spent points come back, burned ones don't (SR3 p.246). */
+  async refreshKarmaPool() {
+    await this.update({ 'system.karmaPoolSpent': 0 });
   }
 
   /**
@@ -5959,6 +6197,7 @@ _prepareCharacter(sys, attr) {
         <div class="sr-roll-card sr-melee-card">
           <div class="sr-roll-header">✦ ${atk?.name ?? ''} vs ${def?.name ?? ''} — Astral Result</div>
           ${resultHtml}
+          ${SR3EActor._opposedKarmaHtml('astral', ctx, atkDice, defDice)}
         </div>`,
       style: CONST.CHAT_MESSAGE_STYLES.ROLL,
     });
@@ -6681,6 +6920,7 @@ _prepareCharacter(sys, attr) {
         <div class="sr-roll-card sr-melee-card">
           <div class="sr-roll-header">⚔ ${ctx.atkActorName} vs ${ctx.oppActorName} — Result</div>
           ${resultHtml}
+          ${SR3EActor._opposedKarmaHtml('contested', ctx, atkDice, oppDice)}
         </div>`,
       style: CONST.CHAT_MESSAGE_STYLES.ROLL,
     });

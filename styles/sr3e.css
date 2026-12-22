@@ -606,6 +606,36 @@ background-color: var(--sr-surface) !important;
   cursor: not-allowed;
 }
 
+/* Karma Pool button (SR3 p.246) */
+.sr-karma-action {
+  margin-top: 6px;
+}
+
+.sr-karma-btn,
+.sr-opposed-karma-btn {
+  flex: 1;
+  width: 100%;
+  padding: 4px 8px;
+  background: color-mix(in srgb, var(--sr-green) 10%, transparent);
+  border: 1px solid var(--sr-green);
+  border-radius: var(--r);
+  color: var(--sr-green);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sr-karma-btn:hover:not(:disabled),
+.sr-opposed-karma-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--sr-green) 22%, transparent);
+}
+
+.sr-karma-btn:disabled,
+.sr-opposed-karma-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 @keyframes explode-pulse {
   0% { transform: scale(1); }
   50% { transform: scale(1.15); }

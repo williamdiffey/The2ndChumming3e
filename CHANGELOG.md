@@ -36,87 +36,101 @@ bump, new world setting, data-model change).
 7. **Martial arts (CC pp.88, 90):** two categories. **Martial Arts** is an Active combat skill
    (Strength, Combat Pool, maneuvers as specialisations). **Martial Arts Knowledge** is a knowledge
    skill and can never be rolled in combat. Both list the book styles and accept custom style names.
+8. **Karma Pool (CR 246):**
+   - Roll dialogs (skill, attribute, weapon, grenade) and the melee card have an **Extra Karma dice**
+     box: 1 Karma for the first die, 2 more for the second, and so on, up to the skill or attribute
+     dice. The cost shows live.
+   - Every result card has a **🍀 Karma Pool** button (opposed tests: one per side on the result
+     card): re-roll all failed dice (1, then 2 more, then 3 more…), avoid a Rule of One for 1, or buy
+     successes by burning Karma. A new card replaces the old one, whose buttons are disabled.
+   - Spent Karma comes back when the pool is refreshed (↺ next to Karma Pool on the sheet); burned
+     Karma lowers the pool for good. The sheet shows Karma Pool as available / pool.
+   - NPCs now have a Karma Pool too.
 
 ### Changed — rules corrections
 
 **Dice**
 
-8. Rule of One (CR 38) replaces SR4-style glitches: only when every die shows 1.
-9. Each sustained spell adds +2 TN to all tests, including Drain, but not Damage Resistance (CR 178).
+9. Rule of One (CR 38) replaces SR4-style glitches: only when every die shows 1.
+10. Each sustained spell adds +2 TN to all tests, including Drain, but not Damage Resistance (CR 178).
 
 **Defaulting (CR 84–87)**
 
-10. Rolls the **full** rating of the skill or specialisation defaulted to; ½ that rating caps pool dice.
-11. Attribute defaulting uses the linked Attribute (+4); others are listed with a warning.
-12. VCR riggers can default Vehicle Skills to Reaction at +2 (CR 301).
-13. Warnings for base TN 8+ and for skills with no default.
+11. Rolls the **full** rating of the skill or specialisation defaulted to; ½ that rating caps pool dice.
+12. Attribute defaulting uses the linked Attribute (+4); others are listed with a warning.
+13. VCR riggers can default Vehicle Skills to Reaction at +2 (CR 301).
+14. Warnings for base TN 8+ and for skills with no default.
 
 **Ranged combat (CR 109–126, 285)**
 
-14. The defender chooses to dodge **after** the attack roll (🛡 Defend button).
-15. Dodge TN 4 + wounds + sustaining + ⌊rounds ÷ 3⌋ for bursts/autofire.
-16. Net staging: attack − dodge − soak successes in one comparison.
-17. Combat Pool dice capped at the skill dice (CR 43).
-18. Flechette, Gel, APDS and Anti-Vehicle ammo rules; short bursts; full-auto recoil.
-19. Vehicle Power halving rounds down (CR 149).
-20. Armour encumbrance reduces Combat Pool (CR 285).
-21. Stun overflows into Physical; death when overflow exceeds Body (CR 126).
+15. The defender chooses to dodge **after** the attack roll (🛡 Defend button).
+16. Dodge TN 4 + wounds + sustaining + ⌊rounds ÷ 3⌋ for bursts/autofire.
+17. Net staging: attack − dodge − soak successes in one comparison.
+18. Combat Pool dice capped at the skill dice (CR 43).
+19. Combat Pool dice for an attack are chosen in the Weapon Roll Options dialog, not a separate pop-up.
+   The skill (or the Default dialog) is settled first, so the dialog knows the maximum.
+20. Flechette, Gel, APDS and Anti-Vehicle ammo rules; short bursts; full-auto recoil.
+21. Vehicle Power halving rounds down (CR 149).
+22. Armour encumbrance reduces Combat Pool (CR 285).
+23. Stun overflows into Physical; death when overflow exceeds Body (CR 126).
 
 **Melee and initiative**
 
-22. Reach difference applied as one modifier (CR 122). Ties go to the attacker (CR 123).
-23. Initiative ties: base Initiative → Reaction → 1D6 roll-off (CR 101).
+24. Reach difference applied as one modifier (CR 122). Ties go to the attacker (CR 123).
+25. Initiative ties: base Initiative → Reaction → 1D6 roll-off (CR 101).
 
 **Grenades (CR 118)**
 
-24. Range TNs 4/5/8/9 by grenade type.
-25. Offensive −1/m and defensive −2/m falloff.
-26. Wound modifiers apply to the throw.
+26. Range TNs 4/5/8/9 by grenade type.
+27. Offensive −1/m and defensive −2/m falloff.
+28. Wound modifiers apply to the throw.
 
 **Magic**
 
-27. Elemental manipulations are ranged attacks: TN 4, dodgeable, half impact armour (CR 196).
-28. Spell Pool capped at Sorcery; Sorcery Rule of One adds +2 drain TN (CR 182).
-29. Astrally projecting casters take Physical drain.
-30. Conjuring Force above 2 × Magic warns (CR 188).
-31. Spirit stats from the CR 264–268 tables; Immunity to Normal Weapons (2 × Force).
+29. Elemental manipulations are ranged attacks: TN 4, dodgeable, half impact armour (CR 196).
+30. Spell Pool capped at Sorcery; Sorcery Rule of One adds +2 drain TN (CR 182).
+31. Astrally projecting casters take Physical drain.
+32. Conjuring Force above 2 × Magic warns (CR 188).
+33. Spirit stats from the CR 264–268 tables; Immunity to Normal Weapons (2 × Force).
 
 **Vehicles**
 
-32. VCR initiative uses unmodified Reaction (CR 301); Driving Test VCR modifier (CR 134, 324).
-33. Gunnery: sensor-enhanced (Signature TN, + ½ Sensor dice) or manual (TN 4 + range); the gunner uses
+34. VCR initiative uses unmodified Reaction (CR 301); Driving Test VCR modifier (CR 134, 324).
+35. Gunnery: sensor-enhanced (Signature TN, + ½ Sensor dice) or manual (TN 4 + range); the gunner uses
     Combat Pool; wounds raise the TN (CR 151–152).
-34. Ramming: the rammer's Power drops by its Body × successes; occupants resist only if their vehicle
+36. Ramming: the rammer's Power drops by its Body × successes; occupants resist only if their vehicle
     took damage, with seat belt and impact armour options (CR 143, 147).
 
 **Matrix**
 
-35. Defragged Hacking Pool = Intelligence + ⌊MPCP ÷ 3⌋ (MD 11).
-36. Cybercombat ties go to the defender (MD 26).
-37. Dumpshock: Defragged Serious, Power = System Rating, Tortoise/AR immune (MD 27); Orthodox level by
+37. Defragged Hacking Pool = Intelligence + ⌊MPCP ÷ 3⌋ (MD 11).
+38. Cybercombat ties go to the defender (MD 26).
+39. Dumpshock: Defragged Serious, Power = System Rating, Tortoise/AR immune (MD 27); Orthodox level by
     Security Code (CR 227). Armour never applies.
 
 **Karma (CR 244–245)**
 
-38. Costs round down.
-39. Attributes cost 3 × new rating above the racial limit; warning past the Attribute Maximum.
-40. Warnings for more specialisations than the linked Attribute, or a specialisation over 2 × base.
+40. Costs round down.
+41. Attributes cost 3 × new rating above the racial limit; warning past the Attribute Maximum.
+42. Warnings for more specialisations than the linked Attribute, or a specialisation over 2 × base.
 
 ### Fixed
-41. **Martial arts knowledge could be used in combat.** Every skill lookup that rolls a skill (combat,
+43. **Martial arts knowledge could be used in combat.** Every skill lookup that rolls a skill (combat,
     magic, Matrix, vehicles, defaulting) now checks the skill's **category** for Active vs Knowledge.
     Previously any skill named `MA:…`, including knowledge skills, counted for unarmed combat, and a
     knowledge skill matching an Active skill's name (e.g. "Computer Theory") could be picked up.
-42. Explosion waves lost card context on later waves.
-43. Spirits summoned mid-combat had their initiative flags in the wrong scope.
-44. Summoned spirits had a wrong token image path.
-45. Driving Test modifiers didn't update the pool and TN live.
-46. The soak card's armour-type dropdown didn't recompute the TN.
-47. The dumpshock card's typed Power was ignored in favour of the host dropdown.
-48. The ramming passenger resist button stayed disabled if its dialog was cancelled.
+44. The **Use Karma Pool** checkbox in roll dialogs did nothing: no Karma was spent and the roll was
+    unchanged. Replaced by #8.
+45. Explosion waves lost card context on later waves.
+46. Spirits summoned mid-combat had their initiative flags in the wrong scope.
+47. Summoned spirits had a wrong token image path.
+48. Driving Test modifiers didn't update the pool and TN live.
+49. The soak card's armour-type dropdown didn't recompute the TN.
+50. The dumpshock card's typed Power was ignored in favour of the host dropdown.
+51. The ramming passenger resist button stayed disabled if its dialog was cancelled.
 
 ### Documentation
-49. `CLAUDE.md` updated for every change, with a note not to revert the book-checked rules.
-50. `TESTING.md` replaced with a new test plan (21 sections).
-51. Rules summary: Driving Test VCR row corrected.
-52. Book text extracted to `rules pdfs/text/` (read with `pg.py`).
+52. `CLAUDE.md` updated for every change, with a note not to revert the book-checked rules.
+53. `TESTING.md` replaced with a new test plan (22 sections).
+54. Rules summary: Driving Test VCR row corrected.
+55. Book text extracted to `rules pdfs/text/` (read with `pg.py`).

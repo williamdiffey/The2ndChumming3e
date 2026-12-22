@@ -30,6 +30,10 @@ function _pools() {
     spellPoolMod:            new NumberField({ integer: true, initial: 0 }),
     // Spells currently sustained: +2 TN per spell to ALL tests incl. Drain, not Damage Resistance (SR3 p.178).
     sustainedSpells:         new NumberField({ integer: true, initial: 0, min: 0 }),
+    // Karma Pool (SR3 p.246). karmaPool = the pool's size: burning Karma lowers it for good.
+    // karmaPoolSpent = points used since the last refresh; a refresh sets it back to 0.
+    karmaPool:               new NumberField({ integer: true, initial: 0, min: 0 }),
+    karmaPoolSpent:          new NumberField({ integer: true, initial: 0, min: 0 }),
     astralPoolSpent:         new NumberField({ integer: true, initial: 0, min: 0 }),
     astralPoolMod:           new NumberField({ integer: true, initial: 0 }),
     hackingPoolSpent:        new NumberField({ integer: true, initial: 0, min: 0 }),
@@ -93,7 +97,6 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
       nuyen:                   new NumberField({ integer: true, initial: 0, min: 0 }),
       karma:                   new NumberField({ integer: true, initial: 0 }),
       totalKarma:              new NumberField({ integer: true, initial: 0 }),
-      karmaPool:               new NumberField({ integer: true, initial: 0, min: 0 }),
       hackingBonus:            new NumberField({ integer: true, initial: 0 }),
       initiativeDiceBonus:     new NumberField({ integer: true, initial: 0, min: 0 }),
       equippedArmor:           new StringField({ initial: '' }),

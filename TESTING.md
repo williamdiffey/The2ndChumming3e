@@ -46,14 +46,15 @@ The previous test guide is in git (commit `a83d972`) if you need it.
   - Pistols (Ares Predator): **5 dice, +3 TN, pool max 2**
   - Quickness (linked attribute): +4 TN, no pool
   - every other attribute, each with a ⚠ "not the linked attribute (SR3 p.85)" note
-- [ ] **3b.** Pick Pistols. **In:** Combat Pool 3. **Out:** a warning toast that the maximum is 2 (SR3 p.85); the roll still goes ahead with 4 + 3 = 7 dice at TN +2.
-- [ ] **3c.** Pick Quickness. **Out:** no Combat Pool offered; 5 dice at TN +4.
+- [ ] **3b.** Pick Pistols. **Out:** the Weapon Roll Options dialog opens next; its TN includes the +2 (modifier note says "Defaulting +2") and the Combat Pool box says max 2. **In:** Combat Pool 3. **Out:** a warning toast that the maximum is 2 (SR3 p.85); the roll still goes ahead with 4 + 3 = 7 dice.
+- [ ] **3c.** Pick Quickness. **Out:** the dialog shows "No Combat Pool when defaulting to an attribute"; 5 dice, TN includes +4.
 - [ ] **3d.** Fire the SMG at Extreme range with enough modifiers that the base TN is 8+. **Out:** the Default dialog shows the "TN 8 or more: no defaulting (SR3 p.85)" warning but still lets you continue.
 - [ ] **3e.** Delete the Rigger's **Car** skill, then open the Car's **Driving Test**. **Out:** the Default dialog has a **"Reaction (VCR) +2 TN"** option (SR3 p.301).
 
 ## 4. Combat Pool cap and armour encumbrance
 
-- [ ] **4a.** Shooter fires the Predator. **In:** Combat Pool 5. **Out:** a warning that the maximum is 4 (Pistols, SR3 p.43); 4 + 5 = 9 dice rolled; Combat Pool drops by 5.
+- [ ] **4a.** Shooter fires the Predator. **Out:** Combat Pool is a box in the **Weapon Roll Options** dialog (no separate pop-up afterwards). **In:** Combat Pool 5. **Out:** a warning that the maximum is 4 (Pistols, SR3 p.43); 4 + 5 = 9 dice rolled; Combat Pool drops by 5.
+- [ ] **4a2.** Throw a grenade. **Out:** the Combat Pool box is in the AoE Weapon Roll Options dialog too.
 - [ ] **4b.** Give Target armour 7/3. **Out:** Combat Pool tooltip shows −1 armour encumbrance ((7 − 4) ÷ 2 = 1); **Quickness stays 4**.
 - [ ] **4c.** Armour 8/3. **Out:** −2. Armour 4/3: no penalty. Put the 5/3 vest back afterwards.
 - [ ] **4d.** Give Target 3 boxes of Stun. **Out:** Combat Pool doesn't change (wounds don't reduce pools).
@@ -258,3 +259,25 @@ Set-up: two PCs (side A) and two NPCs (side B) in a combat or on the scene.
 
 - [ ] **21a.** Character sustaining 1 spell is a passenger in a ramming collision. **Out:** the passenger's resistance roll has **no** +2 TN.
 - [ ] **21b.** The same character resists drain. **Out:** +2 TN (sustaining applies to Drain Resistance).
+
+## 22. Karma Pool (CR 246)
+
+Set-up: Shooter's Karma Pool set to **10** on the sheet (shows **10 / 10**). Target Karma Pool 5.
+
+- [ ] **22a.** Fire the Predator. **Out:** the dialog has **🍀 Extra Karma dice**, max 4 (the Pistols dice). Type 2. **Out:** the note turns green: "2 dice cost 3 Karma". Type 5: amber "⚠ max 4 dice".
+- [ ] **22b.** Roll with 2 Karma dice. **Out:** the card label ends "+ 2 Karma dice", the card notes "🍀 Karma Pool: bought 2 extra dice (3 Karma)", and the sheet shows **7 / 10**.
+- [ ] **22c.** Skill roll and attribute roll from the sheet. **Out:** both dialogs have the Extra Karma dice box (no Combat Pool box); it works like 22b.
+- [ ] **22d.** A result card with some failed dice. **Out:** a **🍀 Karma Pool (7 left)** button. Click it, choose **Re-roll**. **Out:** costs 1; a new card posts with only the failed dice re-rolled (successes kept); the old card says "Replaced by a Karma Pool card below" and all its buttons (Defend etc.) are disabled.
+- [ ] **22e.** Re-roll again on the new card. **Out:** the dialog says it costs **2** (re-roll no. 2). A third re-roll costs 3.
+- [ ] **22f.** **Buy successes**: burn 2. **Out:** the success count goes up by 2; the sheet's pool drops to 8 (burned), available drops by 2. Buying with 0 successes of your own: a warning, still allowed.
+- [ ] **22g.** Get a Rule of One (lower the pool to 1 die and roll until it shows 1). **Out:** the dialog offers **Avoid the disaster** for 1 Karma, and Re-roll shows a ⚠ that SR3 doesn't allow it. Avoid it. **Out:** the new card has no Rule of One banner and notes "Rule of One averted".
+- [ ] **22h.** Re-roll a die so that it shows a 6 below the TN. **Out:** the new card shows the 💥 explosion button; after the explosions the 🍀 button returns.
+- [ ] **22i.** Physical dice (Shift-click) roll, then Karma re-roll. **Out:** you're asked how many successes the re-rolled failures scored.
+- [ ] **22j.** Melee: the boxing card has a **🍀 Karma** box per side (only for sides with Karma left). **In:** attacker 2. **Out:** 2 extra dice, 3 Karma spent, noted on the result card.
+- [ ] **22k.** Melee result card: a 🍀 button per side. Defender re-rolls. **Out:** a new result card; the winner/damage is recomputed; the old result's Resist button is disabled.
+- [ ] **22l.** Astral combat, cybercombat and a contested roll: each result card has the per-side 🍀 buttons and re-posting works.
+- [ ] **22m.** As a player, click the 🍀 button on **another** player's card. **Out:** "Only … owner or the GM can spend their Karma Pool"; the button stays usable for the owner.
+- [ ] **22n.** Cancel the Karma dialog. **Out:** nothing spent; the 🍀 button is clickable again.
+- [ ] **22o.** Sheet ↺ next to Karma Pool. **Out:** available goes back up to the pool (burned points stay gone).
+- [ ] **22p.** An NPC: set a Karma Pool on its sheet. **Out:** it saves (NPCs didn't have the field before) and the 🍀 button appears on its rolls.
+- [ ] **22q.** Hover the 🍀 buttons and the ↺. **Out:** "📖 CR 246".

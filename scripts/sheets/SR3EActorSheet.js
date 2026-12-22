@@ -56,6 +56,7 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
         banishSpirit:   SR3EActorSheet._onBanishSpirit,
         summonSpirit:   SR3EActorSheet._onSummonSpirit,
         resetAllPools:     SR3EActorSheet._onResetAllPools,
+        refreshKarmaPool:  SR3EActorSheet._onRefreshKarmaPool,
         rollAstralCombat:  SR3EActorSheet._onRollAstralCombat,
         toggleFocus:       SR3EActorSheet._onToggleFocus,
         toggleFocusActive: SR3EActorSheet._onToggleFocusActive,
@@ -747,8 +748,13 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
           d.combatPoolBase ?? 0,
           'system.combatPoolSpent', 'system.combatPoolMod',
           `floor((QUI ${qui} + INT ${intl} + WIL ${wil}) / 2) = ${d.combatPoolBase ?? 0}${(d.armorEncPenalty ?? 0) > 0 ? ` − ${d.armorEncPenalty} armour encumbrance (SR3 p.285)` : ''}`)}
-        ${this._derivedBlock('Karma Pool',
-          `<input type="number" name="system.karmaPool" value="${sys.karmaPool ?? 0}" class="pool-input" style="width:45px"/>`)}
+        ${this._poolBlock('Karma Pool',
+          d.availableKarmaPool ?? 0,
+          sys.karmaPool ?? 0,
+          0,
+          'system.karmaPoolSpent', 'system.karmaPool',
+          'Available / pool. Spending Karma lowers what is available until the pool refreshes; burning it lowers the pool for good (SR3 p.246).',
+          `<button type="button" class="btn-sm" data-action="refreshKarmaPool" title="Refresh Karma Pool (usually each session)">↺</button>`)}
         ${d.spellPool !== null && d.spellPool !== undefined
           ? this._poolBlock('Spell Pool',
               d.availableSpellPool ?? d.spellPool ?? 0,
@@ -834,7 +840,7 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
    * spentField   — system field name for "spent" counter, or null if no spent tracking
    * modField     — system field name for the pool mod / bonus
    */
-  _poolBlock(label, currentVal, totalVal, baseVal, spentField, modField, tooltip = '') {
+  _poolBlock(label, currentVal, totalVal, baseVal, spentField, modField, tooltip = '', extra = '') {
     const currentInput = spentField
       ? `<input type="number" class="pool-current-input" style="width:38px"
                data-spent-field="${spentField}"
@@ -853,6 +859,7 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
         ${currentInput}
         <span class="pool-sep"> / </span>
         ${totalInput}
+        ${extra}
       </span>
     </div>`;
   }
@@ -2934,6 +2941,12 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
     });
   }
 
+  /** Karma Pool refresh (SR3 p.246): spent points come back, burned ones don't. */
+  static async _onRefreshKarmaPool(_ev, _target) {
+    await this.actor.refreshKarmaPool();
+    ui.notifications.info(`${this.actor.name}: Karma Pool refreshed (${this.actor.system.karmaPool ?? 0}).`);
+  }
+
   static async _onRollAstralCombat(ev, _target) {
     await this.actor.rollAstralCombat({ physicalDice: ev.shiftKey ?? false });
   }
@@ -3732,7 +3745,6 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
   /* ------------------------------------------------------------------ */
 
   static async _promptRollOptions(actor, { defaultPool = null, poolNote = '', physicalDice = false, rollAttr = null } = {}) {
-    const karmaPool    = actor?.system.karmaPool ?? 0;
     const woundPenalty = -(actor?.system.woundMod ?? 0);
     const woundNote    = woundPenalty > 0
       ? `<div class="roll-opts-wound-note">⚡ Wound TN +${woundPenalty} (pre-applied)</div>`
@@ -3759,6 +3771,7 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
       `<option value="${a.key}" data-val="${a.val}"${a.key === selectedKey ? ' selected' : ''}>${a.label}</option>`
     ).join('');
 
+    game.sr3e.SR3EItem._wirePoolRows(actor);   // removes itself when the dialog renders
     return new Promise(resolve => {
       new foundry.applications.api.DialogV2({
         window: { title: 'Roll Options' },
@@ -3777,9 +3790,9 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
             <input type="number" id="sr-tn" class="roll-opts-tn" value="${4 + woundPenalty}" min="2" max="30"/>
             ${woundNote}
             <span></span>
-            ${karmaPool > 0 ? `<label class="roll-opts-karma"><input type="checkbox" id="sr-karma"/> Use Karma Pool (${karmaPool} available)</label>` : ''}
             ${physicalDice ? `<p class="roll-opts-physical">📋 Physical dice mode</p>` : ''}
           </div>
+          ${game.sr3e.SR3EItem._poolRowsHtml(actor, { noCombat: true })}
         `,
         buttons: [
           {
@@ -3789,13 +3802,11 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
             callback: (_e, _b, dialog) => {
               const html       = dialog.element;
               const tn         = parseInt(html.querySelector('#sr-tn')?.value) || 4;
-              const useKarma   = html.querySelector('#sr-karma')?.checked ?? false;
               const poolEl     = html.querySelector('#sr-pool');
               const attrEl     = html.querySelector('#sr-attr');
               resolve({
                 tn:           Math.max(2, tn),
-                useKarma,
-                karmaReroll:  useKarma,
+                karmaDice:    game.sr3e.SR3EItem._readPoolRows(html, actor).karmaDice,   // SR3 p.246
                 pool:         poolEl ? Math.max(1, parseInt(poolEl.value) || 1) : null,
                 selectedAttr: attrEl?.value ?? selectedKey,
                 physicalDice,
@@ -3816,7 +3827,6 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
   /* ------------------------------------------------------------------ */
 
   static async _promptSkillRollOptions(actor, defaultItem, { physicalDice = false } = {}) {
-    const karmaPool    = actor?.system.karmaPool ?? 0;
     const woundPenalty = -(actor?.system.woundMod ?? 0);
     const isAdept         = (actor?.system.magicType ?? '') === 'Adept';
     const improvedAbility = actor?.system.derived?.improvedAbility ?? {};
@@ -3871,6 +3881,7 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
       })(this)
     `.replace(/\s+/g, ' ');
 
+    game.sr3e.SR3EItem._wirePoolRows(actor);   // removes itself when the dialog renders
     return new Promise(resolve => {
       new foundry.applications.api.DialogV2({
         window: { title: 'Roll Skill' },
@@ -3895,13 +3906,9 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
             </div>
             ${woundPenalty > 0 ? `<div style="font-size:11px;color:var(--sr-amber);margin:4px 0 8px">⚡ Wound TN +${woundPenalty} (pre-applied)</div>` : ''}
             <div id="sr-default-note" style="font-size:11px;color:var(--sr-amber);margin:4px 0 8px;display:${defS.rating ? 'none' : 'block'}">↩ No skill — you'll <strong>choose how to default</strong> (specialization / skill / attribute) when you roll.</div>
-            ${karmaPool > 0 ? `
-              <label class="skill-opts-karma">
-                <input type="checkbox" id="sr-karma"/> Use Karma Pool (${karmaPool} available)
-              </label>
-            ` : ''}
             ${physicalDice ? `<p class="skill-opts-physical">📋 Physical dice mode</p>` : ''}
           </div>
+          ${game.sr3e.SR3EItem._poolRowsHtml(actor, { noCombat: true })}
         `,
         buttons: [
           {
@@ -3911,13 +3918,11 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
             callback: (_e, _b, dialog) => {
               const html           = dialog.element;
               const tn             = parseInt(html.querySelector('#sr-tn')?.value) || 4;
-              const useKarma       = html.querySelector('#sr-karma')?.checked ?? false;
               const poolEl         = html.querySelector('#sr-pool');
               const selectedSkillId = html.querySelector('#sr-skill')?.value ?? defaultId;
               resolve({
                 tn:            Math.max(2, tn),
-                useKarma,
-                karmaReroll:   useKarma,
+                karmaDice:     game.sr3e.SR3EItem._readPoolRows(html, actor).karmaDice,   // SR3 p.246
                 pool:          poolEl ? Math.max(1, parseInt(poolEl.value) || 1) : defPool,
                 selectedSkillId,
                 physicalDice,
