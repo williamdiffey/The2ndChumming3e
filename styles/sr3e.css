@@ -343,6 +343,108 @@ background-color: var(--sr-surface) !important;
   cursor: not-allowed;
 }
 
+/* ── Chat buttons that had no style of their own (they fell back to core's dark button) ── */
+.sr-defend-btn,
+.sr-knockdown-btn,
+.sr-matrix-decker-resist-btn,
+.sr-matrix-decker-resist-roll-btn,
+.sr3e-ward-resist-btn,
+.sr-icia-assign-btn,
+.sr-miji-degradation-btn,
+.sr-icia-roll-btn,
+.sr-miji-roll-btn,
+.sr-occ-roll-btn,
+.sr-ost-roll-btn,
+.sr3e-place-ward-btn,
+.sr-surprise-clear-btn,
+.sr-sd-declare-skip-btn {
+  width: 100%;
+  height: auto;
+  white-space: normal;
+  padding: 6px 10px;
+  border-radius: var(--r);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--sr-accent) 15%, transparent) 0%, color-mix(in srgb, var(--sr-accent) 5%, transparent) 100%);
+  border: 1px solid var(--sr-border-hi);
+  color: var(--sr-accent);
+}
+
+/* green — defend */
+.sr-defend-btn {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--sr-green) 15%, transparent) 0%, color-mix(in srgb, var(--sr-green) 5%, transparent) 100%);
+  border-color: var(--sr-green);
+  color: var(--sr-green);
+}
+
+/* gold — resist / knockdown */
+.sr-knockdown-btn,
+.sr-matrix-decker-resist-btn,
+.sr-matrix-decker-resist-roll-btn,
+.sr3e-ward-resist-btn {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--sr-gold) 15%, transparent) 0%, color-mix(in srgb, var(--sr-gold) 5%, transparent) 100%);
+  border-color: var(--sr-gold);
+  color: var(--sr-gold);
+}
+
+/* red — damage / degradation */
+.sr-icia-assign-btn,
+.sr-miji-degradation-btn {
+  background: color-mix(in srgb, var(--sr-red) 10%, transparent);
+  border-color: var(--sr-red);
+  color: var(--sr-red);
+}
+
+.sr-defend-btn:hover:not(:disabled),
+.sr-knockdown-btn:hover:not(:disabled),
+.sr-matrix-decker-resist-btn:hover:not(:disabled),
+.sr-matrix-decker-resist-roll-btn:hover:not(:disabled),
+.sr3e-ward-resist-btn:hover:not(:disabled),
+.sr-icia-assign-btn:hover:not(:disabled),
+.sr-miji-degradation-btn:hover:not(:disabled),
+.sr-icia-roll-btn:hover:not(:disabled),
+.sr-miji-roll-btn:hover:not(:disabled),
+.sr-occ-roll-btn:hover:not(:disabled),
+.sr-ost-roll-btn:hover:not(:disabled),
+.sr3e-place-ward-btn:hover:not(:disabled),
+.sr-surprise-clear-btn:hover:not(:disabled),
+.sr-sd-declare-skip-btn:hover:not(:disabled) {
+  filter: brightness(1.25);
+  box-shadow: 0 0 8px color-mix(in srgb, currentColor 30%, transparent);
+}
+
+.sr-defend-btn:disabled,
+.sr-knockdown-btn:disabled,
+.sr-matrix-decker-resist-btn:disabled,
+.sr-matrix-decker-resist-roll-btn:disabled,
+.sr3e-ward-resist-btn:disabled,
+.sr-icia-assign-btn:disabled,
+.sr-miji-degradation-btn:disabled,
+.sr-icia-roll-btn:disabled,
+.sr-miji-roll-btn:disabled,
+.sr-occ-roll-btn:disabled,
+.sr-ost-roll-btn:disabled,
+.sr3e-place-ward-btn:disabled,
+.sr-surprise-clear-btn:disabled,
+.sr-sd-declare-skip-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* 🧹 Clear blast marker — small neutral button (inline size set in SR3EActor._clearBlastButton) */
+.sr3e-clear-blast-btn {
+  width: auto;
+  height: auto;
+  background: var(--sr-surface);
+  border: 1px solid var(--sr-border-hi);
+  border-radius: var(--r);
+  color: var(--sr-text);
+  cursor: pointer;
+}
+.sr3e-clear-blast-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
 .sr-soak-fields {
   display: flex;
   flex-direction: column;

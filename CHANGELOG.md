@@ -124,16 +124,18 @@ bump, new world setting, data-model change).
 45. **Opposed tests ignored the Rule of Six.** Melee, astral combat, cybercombat and contested rolls
     compared the dice before any 6s exploded, so at TN 7+ a 6 counted as a failure. Both sides'
     explosions are now rolled before the comparison.
-46. Explosion waves lost card context on later waves.
-47. Spirits summoned mid-combat had their initiative flags in the wrong scope.
-48. Summoned spirits had a wrong token image path.
-49. Driving Test modifiers didn't update the pool and TN live.
-50. The soak card's armour-type dropdown didn't recompute the TN.
-51. The dumpshock card's typed Power was ignored in favour of the host dropdown.
-52. The ramming passenger resist button stayed disabled if its dialog was cancelled.
+46. Several chat buttons had no style and showed dark text on a dark background: Dodge / Resist,
+    Knockdown Test, Clear surprise, Clear blast marker, MIJI, ward, Orthodox Matrix and IC buttons.
+47. Explosion waves lost card context on later waves.
+48. Spirits summoned mid-combat had their initiative flags in the wrong scope.
+49. Summoned spirits had a wrong token image path.
+50. Driving Test modifiers didn't update the pool and TN live.
+51. The soak card's armour-type dropdown didn't recompute the TN.
+52. The dumpshock card's typed Power was ignored in favour of the host dropdown.
+53. The ramming passenger resist button stayed disabled if its dialog was cancelled.
 
 ### Documentation
-53. `CLAUDE.md` updated for every change, with a note not to revert the book-checked rules.
-54. `TESTING.md` replaced with a new test plan (22 sections).
-55. Rules summary: Driving Test VCR row corrected.
-56. Book text extracted to `rules pdfs/text/` (read with `pg.py`).
+54. `CLAUDE.md` updated for every change, with a note not to revert the book-checked rules.
+55. `TESTING.md` replaced with a new test plan (22 sections).
+56. Rules summary: Driving Test VCR row corrected.
+57. Book text extracted to `rules pdfs/text/` (read with `pg.py`).
