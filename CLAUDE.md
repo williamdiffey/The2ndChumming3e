@@ -308,6 +308,9 @@ sr3e/
     ├── SR3EVehicleChase.js           ← Chase scene logic
     ├── SR3EMIJI.js                   ← Electronic warfare MIJI contest + IVIS
     ├── SR3EClocks.js                 ← GM Threat Clocks (persisted shared state)
+    ├── SR3ESurprise.js               ← Surprise Test GM tool (CR 108–109), shared state in a world setting
+    ├── SR3EPageRefs.js               ← Page-reference tooltip table + render hooks (CR/CC/MD/R3)
+    ├── SR3ERulesReference.js         ← In-Foundry window for the rules-reference/ web page
     ├── data/
     │   ├── ActorDataModels.js        ← TypeDataModel subclasses: CharacterData, NpcData, VehicleData
     │   └── ItemDataModels.js         ← TypeDataModel subclasses: all item types
@@ -365,7 +368,7 @@ separate ruleset with different schemas and different game mechanics.
   There is no SR4-style glitch / critical glitch. A Rule of One on Sorcery adds +2 to the drain TN
   (p.182); on an explosive-ammo attack it notes a misfire (p.116).
 - **Sustained spells**: `system.sustainedSpells` (Magic-tab "Spells Sustained") adds +2 TN each to
-  every `rollPool` (SR3 p.180), except Spell Resistance. Opt out with `options.skipSustainMod`.
+  every `rollPool` (SR3 p.178), except Spell Resistance. Opt out with `options.skipSustainMod`.
 - Initiative never explodes interactively — resolved silently as a sum
 
 ### Defaulting (SR3 Default Table) — interactive
@@ -574,6 +577,55 @@ Two entry points besides the sheet (both fire ready weapons via `_sr3eReadyWeapo
 5. Combat Pool on each side is capped at that side's skill dice (p.43); over-cap warns
 6. Compare: 0–0 = nobody hits. Otherwise **ties go to the attacker** (p.123); net 0 = base damage
 7. Winner's damage stages up by net successes → loser gets Resist Damage
+### Skills: Active vs Knowledge — `isActiveSkillItem` (config.js)
+**Every skill lookup that rolls a skill** (combat, magic, Matrix, vehicles, defaulting) filters with
+`isActiveSkillItem(item)`: the **category** decides (`skillTypeForCategory`), the stored `skillType`
+is only the fallback for uncategorised skills. Knowledge/Language skills are never rolled as Active
+skills even when their names match (e.g. a "Computer Theory" knowledge skill vs `/computer/`).
+- **Martial Arts** (category of `MA:` styles) is an **Active Combat** category: linked to Strength,
+  uses Combat Pool (CC p.88); maneuvers (`MN:`) are its specialisations (CC p.90). The style name is
+  **free text** (custom styles, CC p.88; `FREEFORM_ACTIVE_CATEGORIES`) with the book styles as suggestions.
+- **Martial Arts Knowledge** is a separate **knowledge** category (same style names, filled in from the
+  Martial Arts list, or custom). It can never be used in combat.
+- Karma costs use the same classification (`SR3EActorSheet._isActiveSkill` → `skillTypeForCategory`).
+- Free-text skill names (knowledge topics, custom styles) also set the item's `name` (`.skill-freeform-name`).
+
+### Knockdown (CR 124)
+After damage from a ranged or melee hit is **assigned**, `handleAssignDamage` posts a Knockdown card
+(`_postKnockdownPrompt`) when the assign payload carries `knockdown` (`_knockdownCtx`: only for
+combat strikes — not dumpshock, falling, collisions or drain). Body Test vs ⌊Power ÷ 2⌋ (ranged), the
+striker's Strength (melee; `strikerActorId` = whoever won the exchange), or full Power (gel). Needs
+L 2 / M 3 / S 4 successes; Deadly always falls. 0 = prone (status toggled), fewer = staggers 1 m
+(+2 TN if blocked). `.sr-knockdown-btn` → `handleKnockdownClick` → `rollPool` with `isKnockdownRoll`.
+
+### Full Defense (CR 123–124) — melee only
+The boxing card has a defender **Full Defense** checkbox (pre-ticked when the actor's
+`system.fullDefense` is set via the sheet toggle). Ticked: the defender's skill test takes **no
+Combat Pool** (warned and zeroed) and the defender **never deals damage**. More defender successes =
+blocked. Otherwise the result card posts a 🛡 Defend button (`fullDefense: true`, attacker's net
+successes, base damage): dodge with Combat Pool at TN 4 (+ melee mods; clean miss if dodge > net),
+then the soak card stages **up by (net − dodge)** and **down by resistance ÷ 2** as two separate steps.
+
+### Surprise (CR 108–109) — `SR3ESurprise.js`
+GM tool on the Rollable Tables tab. Participants (combatants → scene tokens → actors), sides A/B,
+ambusher (−2 TN) and a TN modifier per row. Reaction vs TN 4 (+ wounds + sustaining), Rule of Six
+resolved silently (or physical dice). The card shows, per character, who they can act against,
+who surprised them, and **completely surprised** (every opponent rolled more). Pairs are stored in
+the hidden world setting `surpriseState` (GM writes, all clients read): the Defend dialog, the melee
+roll and `rollWeapon` **warn** (never block) when a surprised character acts against, or uses Combat
+Pool against, the opponent who surprised them. Cleared by the card's 🧹 button, a new test, or a new
+combat round.
+
+### Page-reference tooltips — `SR3EPageRefs.js`
+`PAGE_REFS` maps buttons (by `data-action`, chat-button class, GM tool, HUD and tracker classes) to a
+book page; `applyPageRefs(root)` appends "📖 CR 109" to the element's `data-tooltip` (keeping any
+existing hover text, removing the native `title`). Hooks: `renderApplicationV2` (sheets, dialogs,
+sidebar, HUD), plus `renderRollTableDirectory` / `renderTokenHUD` / `renderCombatTracker` /
+`renderChatMessageHTML`, registered **last** in `sr3e.js`. First match wins, so sheet-scoped entries
+(`within`) come first; Matrix entries can be `{ defragged, orthodox }`. **When you add a button, add
+its page here.** Codes: CR (core), CC (Cannon Companion), MD (Matrix Defragged), R3 (Rigger 3 Revised);
+book pages, not PDF pages.
+
 ### Called shots (SR3 p.114)
 Available on **all single-target weapons except AoE/grenades** — firearms (any mode **except Full
 Auto**), bows/crossbows, thrown, and melee. Declared before the roll; **+4 TN**, with two
@@ -686,7 +738,7 @@ system.astralMode                  ← persisted: '' | 'physical' | 'dual' | 'as
 system.matrixUserMode              ← persisted: '' | 'TRM' | 'AR' | 'VR-Cold' | 'VR-Hot'
 system.recoilCompensation          ← persisted, cyber/body recoil comp (edited on Cyber tab)
 system.roundsFiredThisPhase        ← persisted, recoil accumulator; reset each phase
-system.sustainedSpells             ← persisted, +2 TN per spell on all tests (SR3 p.180)
+system.sustainedSpells             ← persisted, +2 TN per spell on all tests (SR3 p.178)
 system.wounds.overflow.value       ← persisted, Physical damage beyond the track (dead when > Body)
 ```
 
@@ -740,7 +792,7 @@ CYB/UNA → Unarmed Combat
 - `rollMelee()` — instance: melee attack flow → calls `rollMeleeAttack(this.actor, this)`
 - `rollMeleeAttack(actor, atkWeapon)` — static: shared melee flow for a real Item OR a synthetic weapon (adjacency warn → boxing card)
 - `_unarmedWeapon()` — static: synthetic "Unarmed Combat" attacker weapon ((STR)M Stun, reach 0, UNA). Built-in, not a real item; triggered from the Cyber & Unarmed sheet row (`rollUnarmed` action → `_onRollUnarmed`) and the canvas picker (`_sr3eReadyWeapons` appends it; `_sr3eFireWeapon` routes `_unarmed` items to `rollMeleeAttack`)
-- `_buildMeleePoolInfo(actor, weapon)` — static: builds the boxing-card pool info. **Unarmed skill choice:** Unarmed Combat and Martial Arts (`MA:`-prefixed) skills are interchangeable — use the **highest-rated** among Unarmed Combat + all MA skills; default (interactive) only if none exist. The chosen skill's name is shown on the card.
+- `_buildMeleePoolInfo(actor, weapon)` — static: builds the boxing-card pool info. **Unarmed skill choice:** Unarmed Combat and **Active** martial-arts skills (`isMartialArtSkill`: category *Martial Arts* or a legacy `MA:` name) are interchangeable — use the **highest-rated**; *Martial Arts Knowledge* skills never count; default (interactive) only if none exist. The chosen skill's name is shown on the card.
 - `promptDefaultChoice(actor, opts)` — static async: the **SR3 Default Table** dialog (specialization +3 / skill +2 / attribute +4). Returns `{ mode, pool, tnMod, allowPool, label }` or `null` (cancelled). `opts = { message, linkedAttr, title }`. See the **Defaulting** section.
 - `_tokensAdjacent(aToken, tToken)` — static: true when tokens are in the same/adjacent square (melee range warn)
 - `reload()` — firearm **or** nocked bow/crossbow: prompt a compatible stockpile, swap the magazine (capacity 1 for bows), subtract from stock
@@ -1011,8 +1063,8 @@ button so the HUD never sprawls. (`runDrivingTest` warns if the vehicle has no l
   (base 1 → 3). Both are warned, not blocked. Spec `level` (dice over base) has no schema max.
 
 ## What is NOT yet implemented
-- Knockdown, Surprise, racial Reach for anything but trolls, dermal armour vs flechette (noted only)
-- Full Defense (melee/ranged defensive posture — deferred)
+- Racial Reach for anything but trolls, dermal armour vs flechette (noted only)
+- Falling damage has no book page reference (the rule isn't in the extracted books)
 - Vehicle sheets
 - Matrix/hacking combat rolls (host sheet is GM reference/tracking only for now)
 - Magic combat (spellcasting rolls exist, combat application not wired)

@@ -1,3 +1,4 @@
+import { isActiveSkillItem, isMartialArtSkill } from '../config.js';
 export class SR3EItem extends Item {
 
   /**
@@ -226,7 +227,7 @@ export class SR3EItem extends Item {
     const reachNote = diff !== 0
       ? `Reach: ${longer} is ${Math.abs(diff)} longer, applied as −${Math.abs(diff)} to their own TN. They may instead put +${Math.abs(diff)} on the opponent's TN; edit the TNs to do that (SR3 p.123).`
       : '';
-    // Wound + sustained-spell modifiers (SR3 p.126, p.180) — shown together as "wounds".
+    // Wound + sustained-spell modifiers (SR3 p.126, p.178) — shown together as "wounds".
     atkInfo.woundTN = -(actor.system.woundMod ?? 0) + game.sr3e.SR3EActor.sustainMod(actor);
     defInfo.woundTN = -(targetActor.system.woundMod ?? 0) + game.sr3e.SR3EActor.sustainMod(targetActor);
 
@@ -302,14 +303,14 @@ export class SR3EItem extends Item {
     let skill;
     if (isUnarmedContext) {
       const candidates = actor.items.filter(i =>
-        i.type === 'skill' && (i.name === skillName || i.name.includes(skillName) || /^MA:/i.test(i.name))
+        isActiveSkillItem(i) && (i.name === skillName || i.name.includes(skillName) || isMartialArtSkill(i))
       );
       skill = candidates.length
         ? candidates.reduce((best, s) => (s.system.rating ?? 0) > (best.system.rating ?? 0) ? s : best)
         : null;
     } else {
       skill = actor.items.find(i =>
-        i.type === 'skill' && (i.name === skillName || i.name.includes(skillName))
+        isActiveSkillItem(i) && (i.name === skillName || i.name.includes(skillName))
       );
     }
 
@@ -325,7 +326,7 @@ export class SR3EItem extends Item {
     // Combat Pool cap on an offensive test = skill rating used (SR3 p.43).
     const poolCap    = isDefault ? 0 : skillDice;
     // Display the actual martial-art skill name when one was used instead of "Unarmed Combat".
-    const displayName = (skill && skill.name !== skillName && /^MA:/i.test(skill.name)) ? skill.name : skillName;
+    const displayName = (skill && skill.name !== skillName && isMartialArtSkill(skill)) ? skill.name : skillName;
     return { skillName: displayName, skillRating: basePool, specName, specBonus, skillDice, availPool, poolCap, isDefault };
   }
 
@@ -349,8 +350,7 @@ export class SR3EItem extends Item {
   static async promptDefaultChoice(actor, opts = {}) {
     const half   = r => Math.floor((r ?? 0) / 2);
     const skills = actor.items
-      .filter(i => i.type === 'skill'
-        && (i.system.skillType ?? 'active') === 'active'
+      .filter(i => isActiveSkillItem(i)
         && (i.system.rating ?? 0) > 0)
       .sort((a, b) => a.name.localeCompare(b.name));
 
@@ -542,7 +542,7 @@ export class SR3EItem extends Item {
     );
 
     const skill = actor.items.find(i =>
-      i.type === 'skill' &&
+      isActiveSkillItem(i) &&
       (i.name === skillName || i.name.includes(skillName))
     );
 
@@ -737,6 +737,9 @@ export class SR3EItem extends Item {
     targetActor = await SR3EItem._promptTarget(actor);
     if (!targetActor) return null;
     targetToken = targetActor.getActiveTokens?.()[0] ?? null;
+  }
+  if (game.sr3e.SR3ESurprise?.isSurprisedBy(actor.id, targetActor.id)) {
+    SR3EItem.ruleWarn(`${actor.name} was surprised by ${targetActor.name} and can't act against them this action (SR3 p.109).`);
   }
 
   // --- Step 1.5: Loaded ammo (firearms only) ---
@@ -994,7 +997,7 @@ export class SR3EItem extends Item {
     let vcrLevel = 0;
     if (pilotActor) {
       const modeLabel  = vcrMode ? 'VCR' : 'RCD';
-      const gunnery    = pilotActor.items.find(i => i.type === 'skill' && /gunnery/i.test(i.name));
+      const gunnery    = pilotActor.items.find(i => isActiveSkillItem(i) && /gunnery/i.test(i.name));
       if (gunnery) {
         const base = gunnery.system.skillRating ?? gunnery.system.rating ?? 0;
         const sp   = SR3EItem.matchSpec(gunnery, this.name) ?? SR3EItem.matchSpec(gunnery, this.system.weaponType ?? '');
@@ -2559,7 +2562,7 @@ static async _promptFireMode(availableModes, actor, weapon, isHeavy = false, isS
     }
 
     // Find Sorcery skill
-    const sorcerySkill       = actor.items.find(i => i.type === 'skill' && /sorcery/i.test(i.name));
+    const sorcerySkill       = actor.items.find(i => isActiveSkillItem(i) && /sorcery/i.test(i.name));
     const sorceryRating      = sorcerySkill?.system?.rating ?? 0;
     const sorcerySpec        = sorcerySkill?.system?.specialisation ?? '';
     const hasSpellcastingSpec = /spellcasting/i.test(sorcerySpec);
@@ -2798,7 +2801,7 @@ static async _promptFireMode(availableModes, actor, weapon, isHeavy = false, isS
   async _buildAttackPool(actor, label, baseTN = 4) {
     const skillName = this._getWeaponSkill();
     const skill = actor.items.find(i =>
-      i.type === 'skill' && (i.system.rating ?? 0) > 0 &&
+      isActiveSkillItem(i) && (i.system.rating ?? 0) > 0 &&
       (i.name === skillName || i.name.includes(skillName))
     );
     let pool = 0, defTnMod = 0, allowPool = false, poolCap = 0, capWhy = '';

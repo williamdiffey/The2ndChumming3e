@@ -1,4 +1,5 @@
 import { SR3EItem } from './SR3EItem.js';
+import { isActiveSkillItem, isMartialArtSkill } from '../config.js';
 
 export class SR3EActor extends Actor {
 
@@ -335,7 +336,7 @@ export class SR3EActor extends Actor {
     }
 
     // character / npc (decker)
-    const ccSkill      = actor.items.find(i => i.type === 'skill' && i.name.toLowerCase().includes('cybercombat'));
+    const ccSkill      = actor.items.find(i => isActiveSkillItem(i) && i.name.toLowerCase().includes('cybercombat'));
     const isDefaulting = !ccSkill;
     const d            = sys.derived ?? {};
     const mcmPenalty   = actor._matrixTNPenalty?.() ?? 0;
@@ -655,7 +656,7 @@ export class SR3EActor extends Actor {
     const sys = this.system;
     const d   = sys.derived ?? {};
 
-    const ccSkill       = this.items.find(i => i.type === 'skill' && i.name.toLowerCase().includes('cybercombat'));
+    const ccSkill       = this.items.find(i => isActiveSkillItem(i) && i.name.toLowerCase().includes('cybercombat'));
     const isDefaulting  = !ccSkill;
     const mcmPenalty    = this._matrixTNPenalty();
 
@@ -799,7 +800,7 @@ export class SR3EActor extends Actor {
     const sys = this.system;
     const d   = sys.derived ?? {};
 
-    const hackSkill      = this.items.find(i => i.type === 'skill' && /hacking|computer/i.test(i.name));
+    const hackSkill      = this.items.find(i => isActiveSkillItem(i) && /hacking|computer/i.test(i.name));
     const isDefaulting   = !hackSkill;
     const mcmPenalty     = this._matrixTNPenalty();
     const mcmNote        = mcmPenalty > 0
@@ -962,7 +963,7 @@ export class SR3EActor extends Actor {
     }
 
     const skillName     = isHacking ? 'hacking' : 'computer';
-    const skill         = this.items.find(i => i.type === 'skill' && new RegExp(skillName, 'i').test(i.name));
+    const skill         = this.items.find(i => isActiveSkillItem(i) && new RegExp(skillName, 'i').test(i.name));
     const isDefaulting  = !skill;
     const skillLabel    = isHacking ? 'Hacking' : 'Computer';
     const mcmPenalty    = this._matrixTNPenalty?.() ?? 0;
@@ -1827,7 +1828,7 @@ _prepareCharacter(sys, attr) {
 
     // Simsense degradation on a VCR-jacked rigger applies to ALL their actions (wound-like).
     const signalMod    = options.skipSignalMod ? 0 : SR3EActor._jackedSignalMod(this);
-    // Sustained spells: +2 TN each on all tests (SR3 p.180). Spell Resistance takes no
+    // Sustained spells: +2 TN each on all tests (SR3 p.178). Spell Resistance takes no
     // target modifiers (SR3 p.183), so it opts out along with wounds.
     const sustainMod   = (options.skipSustainMod || options.isSpellResist) ? 0 : SR3EActor.sustainMod(this);
     const effectiveTN  = options.skipWoundMod
@@ -1890,6 +1891,8 @@ _prepareCharacter(sys, attr) {
         rammingContext:      options.rammingContext      ?? null,
         isCrashRoll:         options.isCrashRoll         ?? false,
         crashContext:        options.crashContext         ?? null,
+        isKnockdownRoll:     options.isKnockdownRoll     ?? false,
+        knockdownContext:    options.knockdownContext    ?? null,
         isSoakRoll:          options.isSoakRoll         ?? false,
         soakPayload:         options.soakPayload        ?? null,
         isVehicleSoakRoll:     options.isVehicleSoakRoll    ?? false,
@@ -1963,6 +1966,8 @@ _prepareCharacter(sys, attr) {
       rammingContext:        options.rammingContext        ?? null,
       isCrashRoll:           options.isCrashRoll           ?? false,
       crashContext:          options.crashContext           ?? null,
+      isKnockdownRoll:       options.isKnockdownRoll       ?? false,
+      knockdownContext:      options.knockdownContext      ?? null,
       isSoakRoll:            options.isSoakRoll            ?? false,
       soakPayload:           options.soakPayload           ?? null,
       isVehicleSoakRoll:     options.isVehicleSoakRoll     ?? false,
@@ -2092,7 +2097,7 @@ _prepareCharacter(sys, attr) {
   // For a rigger jumped into a VCR drone, the Simsense degradation acts exactly like a wound
   // modifier (R3 p.145): +N to ALL their target numbers and −N to initiative. Returns +N (0 if
   // not jacked in or no degradation). The VCR is exclusive, so at most one drone applies.
-  /** +2 TN per sustained spell (SR3 p.180). */
+  /** +2 TN per sustained spell (SR3 p.178). */
   static sustainMod(actor) {
     return 2 * Math.max(0, actor?.system?.sustainedSpells ?? 0);
   }
@@ -2916,8 +2921,16 @@ _prepareCharacter(sys, attr) {
       const D    = sp.dodgeSuccesses  ?? 0;
       const net  = A - D - successes;
       const base = { power: sp.stagedPower, level: sp.stagedLevel, isStun: sp.isStun };
-      const res  = SR3EItem.netStage(base, net);
-      const calc = `${A} attack − ${D ? `${D} dodge − ` : ''}${successes} resist = net ${net}`;
+      let res  = SR3EItem.netStage(base, net);
+      let calc = `${A} attack − ${D ? `${D} dodge − ` : ''}${successes} resist = net ${net}`;
+      if (sp.fullDefense) {
+        // Full Defense (SR3 p.124): stage UP by (net − dodge), then every 2 resistance successes
+        // stage DOWN one level, as two separate steps.
+        const up  = SR3EItem.stageDamage(base, Math.max(0, A - D));
+        const idx = ['L', 'M', 'S', 'D'].indexOf(up.level) - Math.floor(successes / 2);
+        res  = idx < 0 ? null : { ...up, level: ['L', 'M', 'S', 'D'][idx] };
+        calc = `Full Defense: ${A} net − ${D} dodge = ${Math.max(0, A - D)} to stage up (${up.power}${up.level}), then ${successes} resist`;
+      }
       const tName = game.actors.get(sp.actorId)?.name ?? 'Target';
       const isVeh = game.actors.get(sp.actorId)?.type === 'vehicle';
       if (!res) {
@@ -2928,7 +2941,7 @@ _prepareCharacter(sys, attr) {
         const track      = res.isStun ? 'stun' : 'physical';
         const assign     = isVeh
           ? JSON.stringify({ vehicleActorId: sp.actorId, boxes }).replace(/'/g, '&#39;')
-          : JSON.stringify({ actorId: sp.actorId, track, boxes }).replace(/'/g, '&#39;');
+          : JSON.stringify({ actorId: sp.actorId, track, boxes, knockdown: SR3EActor._knockdownCtx(sp, res) }).replace(/'/g, '&#39;');
         const crash = isVeh && (res.level === 'S' || res.level === 'D')
           ? `<div class="sr-roll-meta" style="color:var(--sr-amber);font-size:11px">⚠ Serious or worse damage from one attack: the driver must make a Crash Test (SR3 p.149).</div>` : '';
         soakResultHtml = `
@@ -2965,7 +2978,8 @@ _prepareCharacter(sys, attr) {
         const soakBoxes      = ({ L: 1, M: 3, S: 6, D: 10 })[finalLevel] ?? 1;
         const soakTrack      = sp.isStun ? 'stun' : 'physical';
         const soakTargetName = game.actors.get(sp.actorId)?.name ?? 'Target';
-        const soakAssignPayload = JSON.stringify({ actorId: sp.actorId, track: soakTrack, boxes: soakBoxes }).replace(/'/g, '&#39;');
+        const soakAssignPayload = JSON.stringify({ actorId: sp.actorId, track: soakTrack, boxes: soakBoxes,
+          knockdown: SR3EActor._knockdownCtx(sp, { power, level: finalLevel }) }).replace(/'/g, '&#39;');
         soakResultHtml = `
           <div class="sr-soak-result">🛡 ${resultLine}</div>
           <div class="sr-soak-action">
@@ -2984,6 +2998,22 @@ _prepareCharacter(sys, attr) {
 
     // Spell resistance result — net (caster − resister) successes stage the base damage.
     // No further soak: the resistance test IS the defence.
+    // Knockdown Test result (SR3 p.124).
+    if (allDone && state.isKnockdownRoll && state.knockdownContext) {
+      const kc = state.knockdownContext;
+      const who = game.actors.get(kc.actorId);
+      let line;
+      if (successes === 0) {
+        line = `<strong style="color:var(--sr-red)">Knocked down</strong>: ${who?.name ?? 'Target'} falls prone.`;
+        try { await who?.toggleStatusEffect('prone', { active: true }); } catch (e) { /* no permission */ }
+      } else if (successes < kc.needed) {
+        line = `<strong style="color:var(--sr-amber)">Staggered</strong>: ${who?.name ?? 'Target'} stays up but steps about 1 m away from the attack. If they can't step back, +2 TN until they move away.`;
+      } else {
+        line = `<strong style="color:var(--sr-green)">Stays standing.</strong>`;
+      }
+      soakResultHtml += `<div class="sr-soak-result">🤸 ${successes} of ${kc.needed} successes needed for a ${SR3EActor._woundName(kc.level)} wound → ${line} (SR3 p.124)</div>`;
+    }
+
     let spellResistResultHtml = '';
     if (allDone && state.isSpellResist && state.spellResistContext) {
       const rc    = state.spellResistContext;
@@ -3406,6 +3436,7 @@ _prepareCharacter(sys, attr) {
       isVehicleSoakRoll:  true,
       vehicleSoakContext: ctx,
       skipWoundMod:       true,
+      skipSustainMod:     true,   // not on Damage Resistance (SR3 p.178)
       physicalDice,
     });
   }
@@ -3464,6 +3495,7 @@ _prepareCharacter(sys, attr) {
       isSoakRoll:   true,
       soakPayload:  { stagedPower: power, stagedLevel: STAGES[lvlIdx], isStun: false },
       skipWoundMod: true,
+      skipSustainMod: true,     // not on Damage Resistance (SR3 p.178)
       physicalDice,
     });
     return true;
@@ -3626,6 +3658,10 @@ _prepareCharacter(sys, attr) {
             ${_corner(def.name, ctx.defInfo, ctx.defWeaponName, ctx.defRawDamage, ctx.defDamageBase,
                       ctx.defReach ?? 0, ctx.defTN, 'sr-melee-def-pool', 'sr-melee-def-tn', 'sr-melee-def-damage', 'sr-melee-def-skill-dice')}
           </div>
+          <label style="display:flex;gap:6px;align-items:center;justify-content:center;font-size:11px;margin:4px 0;cursor:pointer">
+            <input type="checkbox" class="sr-melee-def-fulldef" ${def.system?.fullDefense ? 'checked' : ''}/>
+            🛡 ${def.name}: Full Defense (no Combat Pool on the skill test, can't deal damage, may dodge if hit; SR3 p.123)
+          </label>
           <div class="sr-soak-action">
             <button class="sr-melee-roll-btn" data-payload='${payload}'>
               ⚔ Roll!
@@ -3650,7 +3686,14 @@ _prepareCharacter(sys, attr) {
 
     // Pool = skill dice + combat pool dice added by player
     const atkCombatPool = parseInt(card.querySelector('.sr-melee-atk-pool')?.value) || 0;
-    const defCombatPool = parseInt(card.querySelector('.sr-melee-def-pool')?.value) || 0;
+    const fullDefense   = !!card.querySelector('.sr-melee-def-fulldef')?.checked;
+    let   defCombatPool = parseInt(card.querySelector('.sr-melee-def-pool')?.value) || 0;
+    // Full Defense: the defender's Combat Skill Test takes no Combat Pool dice (SR3 p.123);
+    // the pool is saved for the Dodge Test and Damage Resistance afterwards.
+    if (fullDefense && defCombatPool > 0) {
+      game.sr3e.SR3EItem.ruleWarn(`Full Defense: no Combat Pool on the skill test (SR3 p.123). The ${defCombatPool} dice stay in the pool for the dodge.`);
+      defCombatPool = 0;
+    }
     const atkSkillDice  = parseInt(card.querySelector('.sr-melee-atk-skill-dice')?.value) || ctx.atkSkillDice || 1;
     const defSkillDice  = parseInt(card.querySelector('.sr-melee-def-skill-dice')?.value) || ctx.defSkillDice || 1;
     const atkPool = Math.max(1, atkSkillDice + atkCombatPool);
@@ -3671,6 +3714,13 @@ _prepareCharacter(sys, attr) {
       const cap = info?.poolCap;
       if (cap != null && n > cap) game.sr3e.SR3EItem.ruleWarn(`${who} adds ${n} Combat Pool dice; the rules maximum is ${cap} (skill rating, SR3 p.43; ½ the default skill when defaulting, p.85).`);
     };
+    const _sp = game.sr3e.SR3ESurprise;
+    if (_sp?.isSurprisedBy(ctx.attackerActorId, ctx.defenderActorId)) {
+      game.sr3e.SR3EItem.ruleWarn(`${atkActor?.name ?? 'Attacker'} was surprised by ${defActor?.name ?? 'the defender'} and can't act against them this action (SR3 p.109).`);
+    }
+    if (defCombatPool > 0 && _sp?.isSurprisedBy(ctx.defenderActorId, ctx.attackerActorId)) {
+      game.sr3e.SR3EItem.ruleWarn(`${defActor?.name ?? 'Defender'} was surprised by ${atkActor?.name ?? 'the attacker'} and can't use Combat Pool to defend against them (SR3 p.109).`);
+    }
     _capWarn(atkActor?.name ?? 'Attacker', atkCombatPool, ctx.atkInfo);
     _capWarn(defActor?.name ?? 'Defender', defCombatPool, ctx.defInfo);
     if (atkCombatPool > 0 && atkActor) await atkActor.spendCombatPool(atkCombatPool);
@@ -3705,6 +3755,7 @@ _prepareCharacter(sys, attr) {
       atkRawDamage, atkDamageBase,
       defRawDamage, defDamageBase,
       isMeleeOpposed: true,
+      fullDefense,
     };
 
     await atk._postWaveCard({
@@ -3762,6 +3813,38 @@ _prepareCharacter(sys, attr) {
         <div class="sr-melee-result sr-melee-tie">
           🤝 0 vs 0 — neither side lands a blow.
         </div>`;
+    } else if (ctx.fullDefense) {
+      // Full Defense (SR3 pp.123–124): the defender never deals damage. More defender successes =
+      // blocked. Otherwise the attacker's net successes carry into a Dodge Test (Combat Pool only,
+      // TN 4 + melee modifiers); dodge successes come off the net, the rest stage the damage up,
+      // then Damage Resistance stages it down (2 successes per level).
+      if (defSuccesses > atkSuccesses) {
+        resultHtml = `<div class="sr-melee-result sr-melee-tie">🛡 ${def?.name ?? 'Defender'} blocks the attack on Full Defense (${atkSuccesses} vs ${defSuccesses}). No damage either way (SR3 p.123).</div>`;
+      } else if (!ctx.atkDamageBase) {
+        resultHtml = `<div class="sr-melee-result sr-melee-win">⚔ ${atk?.name ?? 'Attacker'} gets through (${atkSuccesses} vs ${defSuccesses}), but the attack has no damage code.</div>`;
+      } else {
+        const netA   = atkSuccesses - defSuccesses;
+        const STAGES = ['L', 'M', 'S', 'D'];
+        let lvl = STAGES.indexOf(ctx.atkDamageBase.level);
+        if (ctx.calledShot === 'stage') lvl = Math.min(3, lvl + 1);
+        const defPayload = JSON.stringify({
+          attackerActorId: ctx.attackerActorId,
+          strikerActorId:  ctx.attackerActorId,
+          targetActorId:   ctx.defenderActorId,
+          isMelee:         true,
+          fullDefense:     true,
+          attackSuccesses: netA,
+          stagedPower:     ctx.atkDamageBase.power,
+          stagedLevel:     STAGES[lvl],
+          isStun:          ctx.atkDamageBase.isStun,
+          armorType:       'impact',
+          rawDamage:       ctx.atkRawDamage,
+        }).replace(/'/g, '&#39;');
+        resultHtml = `
+          <div class="sr-melee-result sr-melee-win">⚔ ${atk?.name ?? 'Attacker'} gets past the Full Defense: ${atkSuccesses} vs ${defSuccesses}, net <strong>${netA}</strong>${netA === 0 ? ' (tie goes to the attacker)' : ''}.</div>
+          <div class="sr-staging-result">Base damage <strong>${ctx.atkDamageBase.power}${STAGES[lvl]}</strong>${ctx.calledShot === 'stage' ? ' (incl. 🎯 called shot)' : ''}. ${def?.name ?? 'Defender'} may now dodge with Combat Pool dice (TN 4 + melee modifiers). A clean miss needs more dodge successes than ${netA} (SR3 p.124).</div>
+          <div class="sr-soak-action"><button class="sr-defend-btn" data-payload='${defPayload}'>🛡 ${def?.name ?? 'Defender'}: Dodge / Resist</button></div>`;
+      }
     } else {
       // Ties go to the attacker (SR3 p.122–123): net 0 = the weapon's base damage.
       const winnerIsAtk  = atkSuccesses >= defSuccesses;
@@ -3806,6 +3889,7 @@ _prepareCharacter(sys, attr) {
 
         const soakPayload = JSON.stringify({
           attackerActorId: ctx.attackerActorId,
+          strikerActorId:  winner?.id,          // whoever landed the blow (Knockdown TN, SR3 p.124)
           targetActorId:   loser?.id,
           isMelee:         true,
           stagedPower:     power,
@@ -3950,7 +4034,7 @@ _prepareCharacter(sys, attr) {
       const wound = -(target.system.woundMod ?? 0);
       if (wound > 0) { tn += wound; parts.push(`Wounds +${wound}`); }   // SR3 p.113
       const sus = SR3EActor.sustainMod(target);
-      if (sus > 0) { tn += sus; parts.push(`Sustaining +${sus}`); }     // SR3 p.180
+      if (sus > 0) { tn += sus; parts.push(`Sustaining +${sus}`); }     // SR3 p.178
       poolName  = 'Combat Pool';
       poolAvail = target.system.derived?.availableCombatPool ?? 0;
     }
@@ -3967,6 +4051,7 @@ _prepareCharacter(sys, attr) {
           <p style="margin:0 0 6px"><strong>${attackerName}</strong> hit with <strong>${A}</strong> success${A !== 1 ? 'es' : ''}.
             A clean miss needs <strong>more</strong> dodge successes than that (${A + 1}+). Otherwise dodge successes are added to your resistance (SR3 p.109–110).</p>
           ${jacked ? `<div style="${WARN_S}">⚠ ${target.name} is jacked into a vehicle and can't dodge (SR3 p.149).</div>` : ''}
+          ${game.sr3e.SR3ESurprise?.isSurprisedBy(target.id, payload.attackerActorId) ? `<div style="${WARN_S}">⚠ ${target.name} was surprised by ${attackerName}: no Combat Pool to defend against them (SR3 p.109).</div>` : ''}
           ${isVehicle && poolAvail === 0 ? `<div style="${WARN_S}">⚠ Only a rigger who is rigged in (with a VCR) can dodge for a vehicle, using Control Pool (SR3 p.149).</div>` : ''}
           <label style="display:block;margin-bottom:6px">${poolName} dice to dodge with (available ${poolAvail}, 0 = don't dodge):
             <input type="number" id="dg-dice" value="0" min="0" max="${Math.max(0, poolAvail)}" style="width:60px;margin-left:6px"/></label>
@@ -3985,6 +4070,9 @@ _prepareCharacter(sys, attr) {
     if (!choice) return false;   // closed → let the button be used again
 
     if (choice.dice > 0) {
+      if (game.sr3e.SR3ESurprise?.isSurprisedBy(target.id, payload.attackerActorId)) {
+        game.sr3e.SR3EItem.ruleWarn(`${target.name} was surprised by ${attackerName} and can't use Combat Pool to defend against them (SR3 p.109).`);
+      }
       let dice = choice.dice;
       if (!isVehicle) dice = await target.spendCombatPool(choice.dice);
       if (dice <= 0) { ui.notifications.warn(`${target.name} has no ${poolName} dice left — resisting without a dodge.`); }
@@ -4139,7 +4227,7 @@ _prepareCharacter(sys, attr) {
       poolName  = 'Control Pool';
       poolAvail = SR3EActor._controlPoolFor(this);
       const rig = SR3EActor._vehicleController(this);
-      const veh = rig?.items?.find(i => i.type === 'skill' && /car|bike|hover|rotor|wing|vector|boat|ship|sub|lta|drone|vehicle|driv/i.test(i.name));
+      const veh = rig?.items?.find(i => isActiveSkillItem(i) && /car|bike|hover|rotor|wing|vector|boat|ship|sub|lta|drone|vehicle|driv/i.test(i.name));
       if (veh) poolCapNote = ` (max ${veh.system.rating ?? 0}, ${rig.name}'s ${veh.name}; SR3 p.149)`;
     } else {
       poolAvail = this.system.derived?.availableCombatPool ?? 0;
@@ -4264,6 +4352,66 @@ _prepareCharacter(sys, attr) {
     });
   }
 
+  /**
+   * Knockdown context for a hit that landed in ranged or melee combat (SR3 p.124). Null for
+   * damage that isn't a combat strike (dumpshock, falling, collisions, drain).
+   */
+  static _knockdownCtx(sp, res) {
+    if (!sp || sp.noArmor || !sp.attackerActorId || !res) return null;
+    return {
+      power:          res.power,
+      level:          res.level,
+      isMelee:        !!sp.isMelee,
+      strikerActorId: sp.strikerActorId ?? sp.attackerActorId,
+      gel:            sp.ammoType === 'gel',
+    };
+  }
+
+  /**
+   * After damage lands: Body Test vs ½ Power (ranged, round down), the striker's Strength
+   * (melee) or the full Power (gel rounds). Successes needed by the wound taken: L 2, M 3, S 4;
+   * a Deadly wound always knocks the character down (SR3 p.124).
+   */
+  static async _postKnockdownPrompt(actor, kd) {
+    const needed = ({ L: 2, M: 3, S: 4 })[kd.level];
+    const head   = `<div class="sr-roll-header">🤸 Knockdown — ${actor.name}</div>`;
+    if (!needed) {
+      try { await actor.toggleStatusEffect('prone', { active: true }); } catch (e) { /* no permission */ }
+      await ChatMessage.create({
+        speaker: ChatMessage.getSpeaker({ actor }),
+        content: `<div class="sr-roll-card">${head}<div class="sr-soak-result">A Deadly wound always knocks the character down: ${actor.name} falls prone (SR3 p.124).</div></div>`,
+        style: CONST.CHAT_MESSAGE_STYLES.OTHER,
+      });
+      return;
+    }
+    const striker = kd.strikerActorId ? game.actors.get(kd.strikerActorId) : null;
+    const strTN   = striker?.system?.attributes?.strength?.value ?? null;
+    let tn, why;
+    if (kd.gel)                          { tn = kd.power;                 why = `full Power ${kd.power} (gel rounds, p.116)`; }
+    else if (kd.isMelee && strTN != null) { tn = strTN;                    why = `${striker.name}'s Strength ${strTN}`; }
+    else                                 { tn = Math.floor(kd.power / 2); why = `½ Power ${kd.power}, rounded down`; }
+    tn = Math.max(2, tn);
+    const payload = JSON.stringify({ actorId: actor.id, tn, needed, level: kd.level }).replace(/'/g, '&#39;');
+    await ChatMessage.create({
+      speaker: ChatMessage.getSpeaker({ actor }),
+      content: `<div class="sr-roll-card">${head}
+        <div class="sr-staging-result">Body Test vs TN <strong>${tn}</strong> (${why}). Needs <strong>${needed}</strong> successes to stay standing after a ${SR3EActor._woundName(kd.level)} wound. 0 = prone; fewer = staggers 1 m (SR3 p.124).</div>
+        <div class="sr-soak-action"><button class="sr-knockdown-btn" data-payload='${payload}'>🤸 ${actor.name}: Knockdown Test</button></div></div>`,
+      style: CONST.CHAT_MESSAGE_STYLES.OTHER,
+    });
+  }
+
+  static async handleKnockdownClick(payload, physicalDice = false) {
+    const actor = game.actors.get(payload.actorId);
+    if (!actor) return;
+    const body = actor.system.attributes?.body?.value ?? actor.system.attributes?.body?.base ?? 1;
+    await actor.rollPool(Math.max(1, body), payload.tn, `🤸 ${actor.name}: Knockdown Test (Body)`, {
+      isKnockdownRoll:  true,
+      knockdownContext: payload,
+      physicalDice,
+    });
+  }
+
   static async handleAssignDamage(btn) {
     btn.disabled    = true;
     btn.textContent = '✓ Damage Applied';
@@ -4318,6 +4466,9 @@ _prepareCharacter(sys, attr) {
         if (boxes > 0) upd['system.wounds.overflow.value'] = (w.overflow?.value ?? 0) + boxes;
       }
       await actor.update(upd);
+      if (p.knockdown && ['character', 'npc'].includes(actor.type)) {
+        await SR3EActor._postKnockdownPrompt(actor, p.knockdown);
+      }
       if (p.track === 'stun' && (upd['system.wounds.physical.value'] != null)) {
         ui.notifications.info(`${actor.name}: Stun track full. The extra damage overflows into Physical (SR3 p.125).`);
       }
@@ -4392,15 +4543,11 @@ _prepareCharacter(sys, attr) {
         style: CONST.CHAT_MESSAGE_STYLES.OTHER,
       });
     } else {
-      const avail = this.system.derived?.availableCombatPool ?? 0;
-      if (avail < 1) {
-        ui.notifications.warn('No combat pool available for Full Defense.');
-        return;
-      }
-      await this.update({ 'system.fullDefense': true, 'system.fullDefensePool': avail });
+      // Full Defense doesn't need Combat Pool: the skill test is rolled without it anyway.
+      await this.update({ 'system.fullDefense': true, 'system.fullDefensePool': 0 });
       await ChatMessage.create({
         speaker: ChatMessage.getSpeaker({ actor: this }),
-        content: `<div class="sr-roll-card"><div class="sr-roll-header">🛡 ${this.name} — Full Defense declared (${avail} dice)</div><div class="sr-roll-result">All combat pool committed to defense for this pass. Dodge declarations auto-fill.</div></div>`,
+        content: `<div class="sr-roll-card"><div class="sr-roll-header">🛡 ${this.name} — Full Defense declared</div><div class="sr-roll-result">Melee only: the Full Defense box on melee cards against ${this.name} starts ticked. No Combat Pool on the skill test, no damage dealt, and a Dodge Test if hit (SR3 p.123).</div></div>`,
         style: CONST.CHAT_MESSAGE_STYLES.OTHER,
       });
     }
@@ -4493,11 +4640,11 @@ _prepareCharacter(sys, attr) {
   static async promptSpellDefenseDeclaration(combatants) {
     const sorceryActors = combatants
       .map(c => c.actor)
-      .filter(a => a && a.items.some(i => i.type === 'skill' && /sorcery/i.test(i.name)));
+      .filter(a => a && a.items.some(i => isActiveSkillItem(i) && /sorcery/i.test(i.name)));
     if (sorceryActors.length === 0) return;
 
     const rows = sorceryActors.map(actor => {
-      const sorcery      = actor.items.find(i => i.type === 'skill' && /sorcery/i.test(i.name));
+      const sorcery      = actor.items.find(i => isActiveSkillItem(i) && /sorcery/i.test(i.name));
       const sorRating    = sorcery?.system?.rating ?? 0;
       const hasSDSpec    = /spell.?defense/i.test(sorcery?.system?.specialisation ?? '');
       const sorEffective = hasSDSpec ? sorRating + 2 : sorRating;
@@ -4886,8 +5033,8 @@ _prepareCharacter(sys, attr) {
     }
     // Rule of One on the Sorcery Test: the spell fails and the drain TN is +2 (SR3 p.182).
     const drainTNNote = (payload.drainTNMod ? ` +${payload.drainTNMod} (Rule of One on the Sorcery Test, SR3 p.182)` : '')
-      + ((this.system.sustainedSpells ?? 0) > 0 ? ` +${SR3EActor.sustainMod(this)} (sustaining, SR3 p.180)` : '');
-    const sustainTN = SR3EActor.sustainMod(this);   // sustained spells add to Drain TN too (SR3 p.180)
+      + ((this.system.sustainedSpells ?? 0) > 0 ? ` +${SR3EActor.sustainMod(this)} (sustaining, SR3 p.178)` : '');
+    const sustainTN = SR3EActor.sustainMod(this);   // sustained spells add to Drain TN too (SR3 p.178)
     drainTN = Math.max(2, drainTN + (payload.drainTNMod ?? 0) + sustainTN);
     const trackLabel = drainIsPhysical ? 'Physical' : 'Stun';
 
@@ -5290,7 +5437,7 @@ _prepareCharacter(sys, attr) {
     }
 
     // Find Sorcery skill and check Dispelling specialisation
-    const sorcerySkill  = this.items.find(i => i.type === 'skill' && /sorcery/i.test(i.name));
+    const sorcerySkill  = this.items.find(i => isActiveSkillItem(i) && /sorcery/i.test(i.name));
     const sorceryRating = sorcerySkill?.system?.rating ?? 0;
     const sorcerySpec   = sorcerySkill?.system?.specialisation ?? '';
     const hasDispelSpec = /dispel/i.test(sorcerySpec);
@@ -5442,7 +5589,7 @@ _prepareCharacter(sys, attr) {
     const effectiveMagic = Math.max(1, magicBase - tempLoss);
 
     // Conjuring skill
-    const conjSkill   = this.items.find(i => i.type === 'skill' && /conjuring/i.test(i.name));
+    const conjSkill   = this.items.find(i => isActiveSkillItem(i) && /conjuring/i.test(i.name));
     const conjRating  = conjSkill?.system?.rating ?? 0;
     const charisma    = this.system.attributes?.charisma?.base ?? 0;
 
@@ -5539,14 +5686,14 @@ _prepareCharacter(sys, attr) {
       // Unarmed: Unarmed Combat (incl. Martial Arts) OR Sorcery w/ Astral Combat specialisation
       // substitutes for it — use whichever gives more dice. Only default if the actor has neither.
       const unarmedCandidates = actor.items.filter(i =>
-        i.type === 'skill' && (i.name === 'Unarmed Combat' || /^MA:/i.test(i.name))
+        isActiveSkillItem(i) && (i.name === 'Unarmed Combat' || isMartialArtSkill(i))
       );
       const bestUnarmed = unarmedCandidates.length
         ? unarmedCandidates.reduce((best, s) => (s.system.rating ?? 0) > (best.system.rating ?? 0) ? s : best)
         : null;
       const unarmedDice = bestUnarmed ? (bestUnarmed.system.rating ?? 0) : null;
 
-      const sorcery = actor.items.find(i => i.type === 'skill' && i.name.toLowerCase() === 'sorcery');
+      const sorcery = actor.items.find(i => isActiveSkillItem(i) && i.name.toLowerCase() === 'sorcery');
       let sorceryDice = null;
       let sorceryLabel = 'Sorcery';
       if (sorcery) {
@@ -6010,7 +6157,7 @@ _prepareCharacter(sys, attr) {
     if (!actor) return;
 
     const skill = actor.items.find(i =>
-      i.type === 'skill' && i.name.toLowerCase() === 'aura reading'
+      isActiveSkillItem(i) && i.name.toLowerCase() === 'aura reading'
     );
     if (!skill) {
       ui.notifications.warn(`${actor.name} does not have the Aura Reading skill.`);
@@ -6583,7 +6730,7 @@ _prepareCharacter(sys, attr) {
     if (!secVal) ui.notifications.warn('Host has no Security Value set — counter-roll will use 0 dice.');
 
     // Computer skill
-    const compSkill     = this.items.find(i => i.type === 'skill' && /computer|decking/i.test(i.name));
+    const compSkill     = this.items.find(i => isActiveSkillItem(i) && /computer|decking/i.test(i.name));
     const compRating    = compSkill?.system?.rating ?? 0;
     const compLabel     = compSkill?.name ?? 'Computer (none)';
     const hackPool      = d.availableHackingPool ?? 0;
@@ -6925,7 +7072,7 @@ _prepareCharacter(sys, attr) {
     if (!deckers.length) return void ui.notifications.warn('No valid decker targets in world.');
 
     const deckerOpts = deckers.map(a => {
-      const ccSkill = a.items.find(i => i.type === 'skill' && /cybercombat/i.test(i.name));
+      const ccSkill = a.items.find(i => isActiveSkillItem(i) && /cybercombat/i.test(i.name));
       const hp      = a.system.derived?.availableOrthodoxHackingPool ?? 0;
       return `<option value="${a.id}" data-cc="${ccSkill?.system?.rating ?? 0}" data-hp="${hp}">${a.name}</option>`;
     }).join('');

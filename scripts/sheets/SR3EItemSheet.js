@@ -8,6 +8,7 @@ import {
   getFullSkillName,
   getSpecializationsForSkill,
   skillTypeForCategory,
+  FREEFORM_ACTIVE_CATEGORIES,
 } from '../config.js';
 import { SPIRIT_TYPES } from '../documents/SR3ESpiritSummoning.js';
 
@@ -52,6 +53,20 @@ export class SR3EItemSheet extends foundry.applications.sheets.ItemSheetV2 {
       ?.addEventListener('change', ev => SR3EItemSheet._onCategoryChange.call(this, ev));
     html.querySelector('.skill-select')
       ?.addEventListener('change', ev => SR3EItemSheet._onSkillChange.call(this, ev));
+    // Free-text skill names (knowledge/language topics, custom martial arts styles): keep the
+    // item's name in step with the typed name so lookups and lists show it.
+    html.querySelector('.skill-freeform-name')
+      ?.addEventListener('change', ev => {
+        ev.stopPropagation();
+        const name = ev.currentTarget.value.trim();
+        const cat  = this.item.system.category;
+        const upd  = { 'system.skillName': name, name: getFullSkillName(cat, name) };
+        if (FREEFORM_ACTIVE_CATEGORIES.has(cat)) {
+          const known = (SR3ESkills[cat] ?? []).some(sk => sk.name === name);
+          upd['system.linkedAttribute'] = known ? getLinkedAttributeForSkill(cat, name) : getLinkedAttributeForCategory(cat);
+        }
+        this.item.update(upd);
+      });
     html.querySelector('.grade-select')
       ?.addEventListener('change', ev => SR3EItemSheet._onGradeChange.call(this, ev));
 
@@ -419,6 +434,9 @@ export class SR3EItemSheet extends foundry.applications.sheets.ItemSheetV2 {
         // <datalist> autocomplete suggestions, never a hard gate.
         const catSkillType    = currentCat ? skillTypeForCategory(currentCat) : null;
         const isFreeformSkill = catSkillType === 'knowledge' || catSkillType === 'language';
+        // Martial Arts styles are Active skills but players may invent their own (CC p.88): free-text
+        // name with the book styles as suggestions; the linked attribute stays fixed (Strength).
+        const isFreeformName  = isFreeformSkill || FREEFORM_ACTIVE_CATEGORIES.has(currentCat);
         const skills          = currentCat ? getSkillsForCategory(currentCat) : [];
         const skillEntry      = currentCat && s.skillName
           ? (SR3ESkills[currentCat] ?? []).find(sk => sk.name === s.skillName)
@@ -432,7 +450,7 @@ export class SR3EItemSheet extends foundry.applications.sheets.ItemSheetV2 {
         const specMode          = !s.specialisation ? 'none' : isCustomValue ? 'custom' : s.specialisation;
         const linkedAttr      = isFreeformSkill
           ? (s.linkedAttribute || getLinkedAttributeForCategory(currentCat))
-          : s.skillName
+          : (s.skillName && skillEntry)
             ? getLinkedAttributeForSkill(currentCat, s.skillName)
             : getLinkedAttributeForCategory(currentCat);
         const linkedAttrLabel = linkedAttr
@@ -464,15 +482,17 @@ export class SR3EItemSheet extends foundry.applications.sheets.ItemSheetV2 {
               </select>
             </div>
 
-            ${currentCat && isFreeformSkill ? `
+            ${currentCat && isFreeformName ? `
               <div class="form-field">
-                <span class="field-label">Skill (Topic)</span>
-                <input type="text" name="system.skillName" value="${s.skillName ?? ''}" list="skill-name-suggestions"
-                       placeholder="Type a topic — the list below is just examples"/>
+                <span class="field-label">${isFreeformSkill ? 'Skill (Topic)' : 'Style'}</span>
+                <input type="text" class="skill-freeform-name" value="${s.skillName ?? ''}" list="skill-name-suggestions"
+                       placeholder="${isFreeformSkill ? 'Type a topic — the list below is just examples' : 'Pick a style or type your own'}"/>
                 <datalist id="skill-name-suggestions">
                   ${skills.map(skill => `<option value="${skill}"></option>`).join('')}
                 </datalist>
-                <small style="color:var(--sr-muted)">Knowledge/Language topics are open-ended — type anything</small>
+                <small style="color:var(--sr-muted)">${isFreeformSkill
+                  ? 'Knowledge/Language topics are open-ended — type anything'
+                  : 'Custom martial arts styles are allowed (Cannon Companion p.88). This is a combat skill.'}</small>
               </div>
             ` : currentCat ? `
               <div class="form-field">

@@ -760,7 +760,7 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
         ${d.spellPool !== null && d.spellPool !== undefined
           ? this._derivedBlock('Spells Sustained',
               `<input type="number" name="system.sustainedSpells" value="${sys.sustainedSpells ?? 0}" min="0" class="pool-input" style="width:45px"/>`,
-              '', `+2 TN per sustained spell on all tests, including Drain but not Damage Resistance (SR3 p.180)`)
+              '', `+2 TN per sustained spell on all tests, including Drain but not Damage Resistance (SR3 p.178)`)
           : ''}
         ${d.astralPool !== null && d.astralPool !== undefined
           ? this._poolBlock('Astral Pool',
@@ -3939,9 +3939,11 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
   /*  Karma                                                               */
   /* ------------------------------------------------------------------ */
 
+  // Same classification the rest of the system uses (config.skillTypeForCategory), so Karma
+  // costs match how a skill rolls. Uncategorised legacy skills count as Active.
   static _isActiveSkill(category) {
-    const c = (category ?? '').toLowerCase();
-    return !c.includes('knowledge') && !c.includes('language');
+    if (!category) return true;
+    return skillTypeForCategory(category) === 'active';
   }
 
   // SR3 p.245 Skill Improvement Cost Table: multiplier × new rating, fractions rounded DOWN.

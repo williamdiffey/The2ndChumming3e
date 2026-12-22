@@ -1,3 +1,4 @@
+import { isActiveSkillItem } from '../config.js';
 /**
  * SR3ESpiritSummoning
  *
@@ -348,7 +349,7 @@ export class SR3ESpiritSummoning {
   static _getConjuringRating(actor) {
     // Look for a skill item named "Conjuring" (case-insensitive)
     const skillItem = actor.items?.find(
-      i => i.type === 'skill' && i.name.toLowerCase() === 'conjuring'
+      i => isActiveSkillItem(i) && i.name.toLowerCase() === 'conjuring'
     );
     if (skillItem) return skillItem.system?.rating ?? 0;
     // Fallback: legacy flat field

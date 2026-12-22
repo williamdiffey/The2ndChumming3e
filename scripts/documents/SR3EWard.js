@@ -1,3 +1,4 @@
+import { isActiveSkillItem } from '../config.js';
 /**
  * SR3EWard — Wards (astral barriers, SR3 Core p.174 / MitS p.88-89).
  *
@@ -26,7 +27,7 @@ export class SR3EWard {
 
   /** Sorcery (+2 if "Astral Combat" specialisation) — same lookup astral combat already uses. */
   static _astralSkillInfo(actor) {
-    const sorcery = actor.items.find(i => i.type === 'skill' && i.name.toLowerCase() === 'sorcery');
+    const sorcery = actor.items.find(i => isActiveSkillItem(i) && i.name.toLowerCase() === 'sorcery');
     if (sorcery) {
       const rating  = sorcery.system.skillRating ?? sorcery.system.rating ?? 1;
       const hasSpec = (sorcery.system.specialisation ?? '').toLowerCase() === 'astral combat';

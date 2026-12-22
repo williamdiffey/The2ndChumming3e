@@ -32,7 +32,7 @@ The previous test guide is in git (commit `a83d972`) if you need it.
 - [ ] **1b.** Roll 2 dice; get one 1 and one other number. **Out:** no warning of any kind (the old "glitch" is gone).
 - [ ] **1c.** Roll 6 dice and get four 1s. **Out:** no warning (more than half 1s is no longer special).
 
-## 2. Sustained spells (+2 TN each, SR3 p.180)
+## 2. Sustained spells (+2 TN each, SR3 p.178)
 
 - [ ] **2a.** Mage → Magic tab → **Spells Sustained = 1**. Roll any skill at TN 4. **Out:** the roll uses TN 6.
 - [ ] **2b.** Set it to 2. **Out:** TN 8.
@@ -189,3 +189,72 @@ Shooter fires the Predator (9M) at Target. Use physical dice (shift-click) where
 
 - [ ] **15a.** Character sheet header menu → **SR3 Rules Reference**. **Out:** the reference opens inside Foundry and search works.
 - [ ] **15b.** Rigging → Driving Test table. **Out:** "Jacked-in rigger (VCR): −VCR rating; −(VCR × 2) in combat".
+
+## 16. Martial arts: Active vs Knowledge (CC pp.88, 90)
+
+Set-up: a character with Unarmed Combat 2.
+
+- [ ] **16a.** Add a skill, category **Martial Arts**, style **Karate**, rating 5. **Out:** the item sheet labels it "Style" with the combat-skill note; linked attribute is Strength.
+- [ ] **16b.** Make an unarmed attack. **Out:** the boxing card uses **Karate (5)**, not Unarmed Combat (2).
+- [ ] **16c.** Change the Karate skill's category to **Martial Arts Knowledge**. Attack unarmed again. **Out:** the card uses Unarmed Combat (2). The knowledge skill is never offered.
+- [ ] **16d.** Delete Unarmed Combat, keep only the MA Knowledge skill, attack unarmed. **Out:** the Default dialog opens; the MA Knowledge skill is **not** listed as an option.
+- [ ] **16e.** Add a Martial Arts skill with a custom style name (type "Drunken Troll Fist"). **Out:** the name saves, the item's name updates, and it's used in combat like 16b.
+- [ ] **16f.** Add a Martial Arts Knowledge skill with a custom name. **Out:** the name saves; the skill appears with knowledge skills on the sheet.
+- [ ] **16g.** Add a maneuver specialisation (e.g. `MN: Kick`) to the Martial Arts skill. **Out:** it saves as a specialisation.
+- [ ] **16h.** Karma calculator: raise the Martial Arts skill and the MA Knowledge skill by 1. **Out:** the Martial Arts skill costs as an Active skill; the knowledge skill costs as a Knowledge skill.
+- [ ] **16i.** Regression: create a **Knowledge** skill named "Computer Theory" and an Active **Computer** skill rated lower. Do a Matrix action. **Out:** the Active Computer skill is used.
+
+## 17. Knockdown (CR 124)
+
+- [ ] **17a.** Ranged hit, 8M after staging, assign it to a character. **Out:** a Knockdown card posts: Body vs TN 4 (⌊8÷2⌋), needs 3 successes.
+- [ ] **17b.** Roll it with 0 successes. **Out:** "knocked down", the prone status icon appears on the token.
+- [ ] **17c.** Roll it with 1–2 successes. **Out:** "staggers 1 m (+2 TN if blocked)", no prone status.
+- [ ] **17d.** Roll it with 3+ successes. **Out:** stays standing.
+- [ ] **17e.** Assign a Light hit. **Out:** needs 2 successes. Serious needs 4.
+- [ ] **17f.** Assign a Deadly hit. **Out:** no roll; the card says the target falls, prone status applied.
+- [ ] **17g.** Melee hit where the attacker (Strength 6) wins. **Out:** Knockdown TN = 6 (the striker's Strength), not Power ÷ 2.
+- [ ] **17h.** Melee where the **defender** wins and deals damage. **Out:** TN = the defender's Strength.
+- [ ] **17i.** Gel round hit, Power 6. **Out:** TN = 6 (full Power).
+- [ ] **17j.** Dumpshock, falling damage, a ramming collision and drain. **Out:** none of these post a Knockdown card.
+- [ ] **17k.** Assign damage to a vehicle. **Out:** no Knockdown card.
+
+## 18. Full Defense (CR 123–124) — melee
+
+- [ ] **18a.** Start a melee attack. **Out:** the boxing card has a defender **Full Defense** checkbox, unticked.
+- [ ] **18b.** Toggle Full Defense on the defender's sheet first, then start a melee attack. **Out:** the checkbox is pre-ticked. (The toggle no longer needs Combat Pool to switch on.)
+- [ ] **18c.** Tick Full Defense and give the defender Combat Pool dice. Roll. **Out:** a warning; the defender's pool dice are zeroed and not spent.
+- [ ] **18d.** Full Defense, defender rolls more successes than the attacker. **Out:** "Blocked"; no damage either way.
+- [ ] **18e.** Full Defense, attacker wins with 3 net successes. **Out:** a 🛡 Defend button; the defender never deals damage, even with high successes.
+- [ ] **18f.** Click Defend, dodge with Combat Pool, get 1 success. **Out:** TN 4 (+ wounds/sustaining). Soak card damage is staged **up** by 2 (3 net − 1 dodge), then **down** by soak successes ÷ 2 as a separate step.
+- [ ] **18g.** Dodge with 4 successes against 3 net. **Out:** clean miss.
+
+## 19. Surprise (CR 108–109)
+
+Set-up: two PCs (side A) and two NPCs (side B) in a combat or on the scene.
+
+- [ ] **19a.** Rollable Tables tab → **⚡ Surprise Test** (GM only). **Out:** a dialog listing combatants (or scene tokens) with include, side, ambusher and TN modifier columns. Player-owned actors default to side A.
+- [ ] **19b.** Tick "ambusher" on the NPCs and roll. **Out:** NPC TN 2, PC TN 4 (+ wounds and sustaining). The card shows, per character, who they can act against and who surprised them.
+- [ ] **19c.** Make one PC roll lower than **every** NPC. **Out:** that PC is marked **completely surprised**.
+- [ ] **19d.** Physical dice option: tick it and roll. **Out:** you're asked to type in each character's successes.
+- [ ] **19e.** As a **player** whose PC was surprised by NPC 1, fire at NPC 1. **Out:** a warning (CR 109); the attack still proceeds.
+- [ ] **19f.** NPC 1 attacks that PC; the PC clicks Defend and adds Combat Pool. **Out:** a warning that the PC can't use Combat Pool against the character who surprised them; the dodge still proceeds.
+- [ ] **19g.** Melee: the surprised PC attacks NPC 1, and separately defends with pool dice against NPC 1. **Out:** a warning each time.
+- [ ] **19h.** The same PC acts against NPC 2 (who did not surprise them). **Out:** no warning.
+- [ ] **19i.** Click the card's 🧹 button (GM). **Out:** the warnings stop. Run a new test; advance the combat round. **Out:** each clears the old pairs.
+
+## 20. Page-reference tooltips
+
+- [ ] **20a.** Hover a skill roll on the character sheet. **Out:** the existing hover text plus "📖 CR 91 (defaulting CR 84)". Hover a weapon roll: "📖 CR 109". A spell cast: "📖 CR 181".
+- [ ] **20b.** Hover the wound boxes, initiative button, Full Defense toggle and Karma calculator. **Out:** each shows a 📖 reference.
+- [ ] **20c.** Vehicle sheet: Driving Test shows "📖 CR 134"; Drone Comprehension "📖 CR 157"; EW buttons show R3 references.
+- [ ] **20d.** Rollable Tables tab: hover each GM tool. **Out:** Chase CR 138–145, Chunky Salsa CR 119, Barrier CR 124–125, Escape Artist CR 87, Surprise CR 108–109, Session Rewards CR 242–244. Falling has **no** reference (no source page found).
+- [ ] **20e.** Chat cards: hover Defend, Knockdown, Resist Drain, Resist Spell, Melee Roll. **Out:** each shows a 📖 reference. Check both the pop-up notification and the chat log copy.
+- [ ] **20f.** Token HUD 🎯 button and the combat-tracker Action Tracker buttons. **Out:** each shows a 📖 reference.
+- [ ] **20g.** Matrix tab with **Matrix Defragged**: hover the Hacking Pool. **Out:** "MD 11". Switch the ruleset to **Orthodox** (full restart). **Out:** Matrix buttons show CR pages instead.
+- [ ] **20h.** Open and close sheets and dialogs several times. **Out:** the reference never repeats ("📖 CR 109 — 📖 CR 109").
+- [ ] **20i.** Hover anything that had no tooltip before, e.g. a dialog button. **Out:** no errors in the console (F12).
+
+## 21. Sustaining vs Damage Resistance (CR 178)
+
+- [ ] **21a.** Character sustaining 1 spell is a passenger in a ramming collision. **Out:** the passenger's resistance roll has **no** +2 TN.
+- [ ] **21b.** The same character resists drain. **Out:** +2 TN (sustaining applies to Drain Resistance).

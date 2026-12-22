@@ -36,6 +36,9 @@ export const SR3ESkills = {
     { name: "Underwater Combat",    linkedAttribute: "strength",      specializations: ["Unarmed Attack", "Armed Attack"] },
   ],
 
+  // Martial arts styles are COMBAT Active skills linked to Strength, used with Combat Pool
+  // (Cannon Companion p.88); maneuvers are taken as their specialisations (CC p.90). Players may
+  // create their own styles (CC p.88), so the skill name is free text with these as suggestions.
   "Martial Arts": [
     { name: "MA:Aikido",        linkedAttribute: "strength", specializations: ["MN:Close Combat", "MN:Disorient", "MN:Evasion", "MN:Focus Will", "MN:Ground Fighting", "MN:Herding", "MN:Sweep", "MN:Throw", "MN:Whirling"] },
     { name: "MA:Arnis De Mano", linkedAttribute: "strength", specializations: ["MN:Close Combat", "MN:Focus Strength", "MN:Ground Fighting", "MN:Kick Attack", "MN:Kip Up", "MN:Multi-Strike", "MN:Sweep", "MN:Throw", "MN:Zoning"] },
@@ -414,6 +417,10 @@ export const SR3ESkills = {
     { name: "Vectored Thrust Aircraft", linkedAttribute: "intelligence", specializations: [] },
   ],
 
+  // Knowledge of martial arts (history, styles, lineages). A KNOWLEDGE skill: it can never be
+  // rolled as a combat skill. Same style names as the combat list (filled in below), or custom.
+  "Martial Arts Knowledge": [],
+
   "Interests": [
     { name: "20th Century Comic Books",      linkedAttribute: "intelligence", specializations: [] },
     { name: "Astrology",                     linkedAttribute: "intelligence", specializations: ["Chinese", "Mayan", "Native American", "Vedic", "Western"] },
@@ -514,17 +521,24 @@ export const SR3ESkills = {
 
 };
 
+SR3ESkills["Martial Arts Knowledge"] = SR3ESkills["Martial Arts"].map(sk => ({
+  name: sk.name, linkedAttribute: "intelligence", specializations: [],
+}));
+
 // ---------------------------------------------------------------------------
 // Skill category classification
 // ---------------------------------------------------------------------------
 
 export const ACTIVE_SKILL_CATEGORIES = new Set([
-  'Combat skills', 'Build/Repair skills', 'Magical skills', 'Physical skills',
+  'Combat skills', 'Martial Arts', 'Build/Repair skills', 'Magical skills', 'Physical skills',
   'Social skills', 'Technical skills', 'Vehicle skills',
 ]);
 
+/** Active categories whose skill name is free text (custom martial arts styles, CC p.88). */
+export const FREEFORM_ACTIVE_CATEGORIES = new Set(['Martial Arts']);
+
 export const KNOWLEDGE_SKILL_CATEGORIES = new Set([
-  'Martial Arts', 'Matrix skills', 'Survival skills', 'Otaku skills',
+  'Martial Arts Knowledge', 'Matrix skills', 'Survival skills', 'Otaku skills',
   'Street knowledge', 'Academic skills', 'System familiarity', 'Program design',
   '6th World knowledge', 'Interests', 'Area knowledge', 'Background',
 ]);
@@ -534,6 +548,25 @@ export function skillTypeForCategory(category) {
   if (category === 'Language') return 'language';
   if (ACTIVE_SKILL_CATEGORIES.has(category)) return 'active';
   return 'knowledge';
+}
+
+/**
+ * True for a skill item that may be ROLLED as an Active skill (combat, magic, vehicle, etc.).
+ * Knowledge and Language skills never qualify, even if their name matches (e.g. a Martial Arts
+ * Knowledge skill named "MA:Karate", or a knowledge skill "Computer Theory"). The category is
+ * authoritative; the stored skillType is only the fallback for uncategorised skills.
+ */
+export function isActiveSkillItem(item) {
+  if (item?.type !== 'skill') return false;
+  const cat = item.system?.category ?? '';
+  if (cat) return skillTypeForCategory(cat) === 'active';
+  return (item.system?.skillType ?? 'active') === 'active';
+}
+
+/** An Active martial-arts style skill (category Martial Arts, or a legacy "MA:" name). */
+export function isMartialArtSkill(item) {
+  if (!isActiveSkillItem(item)) return false;
+  return (item.system?.category ?? '') === 'Martial Arts' || /^MA:/i.test(item.name ?? '');
 }
 
 // ---------------------------------------------------------------------------

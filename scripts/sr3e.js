@@ -16,7 +16,7 @@ import { SR3EICSheet } from './sheets/SR3EICSheet.js';
 import { SR3EICSheetOrthodox } from './sheets/SR3EICSheetOrthodox.js';
 import { SR3EWardSheet } from './sheets/SR3EWardSheet.js';
 import { SR3EAgentSheet } from './sheets/SR3EAgentSheet.js';
-import { SR3E } from './config.js';
+import { SR3E, isActiveSkillItem } from './config.js';
 import { SR3ECombat } from './documents/SR3ECombat.js';
 import { SR3ESpiritSummoning } from './documents/SR3ESpiritSummoning.js';
 import { SR3EWard } from './documents/SR3EWard.js';
@@ -24,6 +24,8 @@ import { SR3EVehicleChase } from './SR3EVehicleChase.js';
 import { SR3EMIJI } from './SR3EMIJI.js';
 import { SR3EClocks } from './SR3EClocks.js';
 import { SR3ERulesReference } from './SR3ERulesReference.js';
+import { SR3ESurprise } from './SR3ESurprise.js';
+import { registerPageRefHooks } from './SR3EPageRefs.js';
 
 Hooks.once('init', () => {
   console.log('SR3E | Initialising');
@@ -81,7 +83,8 @@ Hooks.once('init', () => {
       : a.getFlag('The2ndChumming3e', 'isTemplate') !== true;
   }
 
-  game.sr3e = { SR3E, SR3EActor, SR3EItem, SR3ESpiritSummoning, SR3EVehicleChase, SR3EMIJI, SR3EClocks, SR3ERulesReference, SR3EWard, buildSkillsCompendium, isLiveActor };
+  game.sr3e = { SR3E, SR3EActor, SR3EItem, SR3ESpiritSummoning, SR3EVehicleChase, SR3EMIJI, SR3EClocks, SR3ERulesReference, SR3ESurprise, SR3EWard, buildSkillsCompendium, isLiveActor };
+  SR3ESurprise.registerSettings();
   game.sr3e.openChunkySalsa = _openChunkySalsaCalculator; // (function declaration, hoisted)
 
   // Data models (replace template.json defaults)
@@ -966,7 +969,7 @@ async function _openFallingDamageCalculator() {
         actor.prepareDerivedData();
         const armorItem = actor.system.equippedArmor ? actor.items.get(actor.system.equippedArmor) : null;
         impactArmor = armorItem?.system?.impact ?? 0;
-        const skill = actor.items.find(i => i.type === 'skill' && i.name.toLowerCase() === 'athletics');
+        const skill = actor.items.find(i => isActiveSkillItem(i) && i.name.toLowerCase() === 'athletics');
         if (skill) {
           athleticsPool = skill.system.rating;
         } else {
@@ -1038,7 +1041,7 @@ async function _openFallingDamageCalculator() {
           const impactArmor = armorItem?.system?.impact ?? 0;
           const netPower    = Math.max(0, Math.floor(distance / 2) - Math.floor(impactArmor / 2));
           const level       = distance >= 21 ? 'D' : distance >= 7 ? 'S' : distance >= 3 ? 'M' : 'L';
-          const skill       = actor.items.find(i => i.type === 'skill' && i.name.toLowerCase() === 'athletics');
+          const skill       = actor.items.find(i => isActiveSkillItem(i) && i.name.toLowerCase() === 'athletics');
           let pool, defaulting = false;
           if (skill) {
             pool = skill.system.rating;
@@ -1122,7 +1125,7 @@ async function _openEscapeArtistCalculator() {
       let pool = 0, hasSpec = false, isDefaulting = false;
       if (actor) {
         actor.prepareDerivedData();
-        const skill = actor.items.find(i => i.type === 'skill' && i.name.toLowerCase() === 'athletics');
+        const skill = actor.items.find(i => isActiveSkillItem(i) && i.name.toLowerCase() === 'athletics');
         if (skill) {
           hasSpec = !!(skill.system.specialisation?.toLowerCase().includes('escape'));
           pool    = skill.system.rating + (hasSpec ? 2 : 0);
@@ -1193,7 +1196,7 @@ async function _openEscapeArtistCalculator() {
           const r           = RESTRAINTS[rIdx];
 
           actor.prepareDerivedData();
-          const skill = actor.items.find(i => i.type === 'skill' && i.name.toLowerCase() === 'athletics');
+          const skill = actor.items.find(i => isActiveSkillItem(i) && i.name.toLowerCase() === 'athletics');
           let pool, defaulting = false;
           if (skill) {
             const hasSpec = !!(skill.system.specialisation?.toLowerCase().includes('escape'));
@@ -1623,6 +1626,8 @@ Hooks.on('renderCombatTracker', (_app, html) => {
 // tracker's own buttons and the default next-turn arrow).
 Hooks.on('updateCombat', (_combat, changed) => {
   if ('turn' in changed || 'round' in changed) _actionTracker.clear();
+  // Surprise limits last only into the first actions of the fight (SR3 p.109).
+  if ('round' in changed && game.user.isGM) SR3ESurprise.clear();
   // Per-combat-round upkeep (GM client only): count down infiltrations; refresh IVIS Pools.
   if ('round' in changed && game.users?.activeGM?.isSelf) {
     for (const a of game.actors) {
@@ -1669,6 +1674,7 @@ Hooks.on('renderRollTableDirectory', (_app, html) => {
   mk('sr3e-barrier-btn', '🧱 Barrier Damage',  _openBarrierDamageCalculator, true);
   mk('sr3e-falling-btn', '🪂 Falling Damage',  _openFallingDamageCalculator, true);
   mk('sr3e-escape-btn',  '🔓 Escape Artist',   _openEscapeArtistCalculator,  true);
+  mk('sr3e-surprise-btn','⚡ Surprise Test',   () => SR3ESurprise.open(),    true);
 
   if (!tools.childElementCount) return; // non-GM with nothing to show
 
@@ -2351,6 +2357,29 @@ Hooks.on('renderChatMessageHTML', (message, html, _data) => {
     });
   });
 
+  // Surprise Test card — GM clears the stored surprise results
+  html.querySelectorAll('.sr-surprise-clear-btn').forEach(btn => {
+    if (!game.user.isGM) { btn.disabled = true; return; }
+    btn.addEventListener('click', async event => {
+      event.preventDefault();
+      event.stopPropagation();
+      await SR3ESurprise.clear();
+      btn.disabled = true;
+      btn.textContent = '✓ Surprise cleared';
+    });
+  });
+
+  // Knockdown Test (SR3 p.124) — posted after damage from a ranged/melee hit is assigned
+  html.querySelectorAll('.sr-knockdown-btn').forEach((btn, i) => {
+    if (!_checkBtn(btn, mid, 'knockdown', i)) return;
+    btn.addEventListener('click', async event => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!_claimBtn(btn, mid, 'knockdown', i)) return;
+      await SR3EActor.handleKnockdownClick(JSON.parse(btn.dataset.payload), event.shiftKey);
+    });
+  });
+
   // Ramming — individual passenger resist button
   html.querySelectorAll('.sr-ram-passenger-resist-btn').forEach((btn, i) => {
     if (!_checkBtn(btn, mid, 'rampassenger', i)) return;
@@ -2523,3 +2552,7 @@ Hooks.on('renderChatMessageHTML', (message, html, _data) => {
     });
   });
 });
+
+// ── Page-reference tooltips ───────────────────────────────────────────────────
+// Registered last so these hooks run after the ones above have built their buttons.
+registerPageRefHooks();
