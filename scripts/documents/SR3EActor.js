@@ -524,9 +524,17 @@ export class SR3EActor extends Actor {
       }
     }
 
-    // Roll both sides — Rule of Six resolved before comparing (SR3 p.38)
-    const atkDice = atkActor._rollResolved(atkPool, atkTN);
-    const defDice = defActor._rollResolved(defPool, defTN);
+    // Roll both sides. Each side rolls its own 💥 explosions; the result card posts once both
+    // sides are finished (see SR3EActor._maybeResolveOpposed).
+    const atkDice = atkActor._rollWave(atkPool, atkTN, true);
+    const defDice = defActor._rollWave(defPool, defTN, true);
+    const ccCtx = {
+      ...ctx,
+      atkPool, atkTN, defPool, defTN,
+      atkDamageCode: atkDmgCode, atkDamageBase: atkDmgBase,
+      defDamageCode: defDmgCode, defDamageBase: defDmgBase,
+    };
+    const ccOpp = { kind: 'cyber', id: foundry.utils.randomID(), ctx: ccCtx };
 
     const atkOnes   = atkDice.filter(d => d.isOne).length;
     const defOnes   = defDice.filter(d => d.isOne).length;
@@ -540,6 +548,7 @@ export class SR3EActor extends Actor {
       tn: atkTN, pool: atkPool, wave: 0,
       dice: atkDice, ones: atkOnes, glitch: atkGlitch,
       isWeaponRoll: false, isMeleeAtk: true, meleeCtx: null,
+      opposed: { ...ccOpp, side: 'atk' },
     });
     await defActor._postWaveCard({
       actorId: ctx.defenderActorId,
@@ -547,15 +556,9 @@ export class SR3EActor extends Actor {
       tn: defTN, pool: defPool, wave: 0,
       dice: defDice, ones: defOnes, glitch: defGlitch,
       isWeaponRoll: false, isMeleeDef: true, meleeCtx: null,
+      opposed: { ...ccOpp, side: 'def' },
     });
-
-    // Post result
-    await SR3EActor._postCCResult({
-      ...ctx,
-      atkPool, atkTN, defPool, defTN,
-      atkDamageCode: atkDmgCode, atkDamageBase: atkDmgBase,
-      defDamageCode: defDmgCode, defDamageBase: defDmgBase,
-    }, atkDice, defDice);
+    // The result card is posted by _maybeResolveOpposed once both sides are finished.
   }
 
   static async _postCCResult(ctx, atkDice, defDice) {
@@ -3089,7 +3092,16 @@ _prepareCharacter(sys, attr) {
       ? `${pool} dice vs TN ${tn}`
       : `Wave ${wave} — ${explodingDice.length} dice exploding`;
 
-    await ChatMessage.create({
+    // Opposed tests: a side's FINAL card records its dice so the result can be worked out.
+    const opposedFlag = (allDone && state.opposed)
+      ? { The2ndChumming3e: { opposed: { id: state.opposed.id, side: state.opposed.side, dice } } }
+      : undefined;
+    if (state.opposed && !allDone) {
+      resultHtml += `<div class="sr-roll-note">⏳ Roll the explosions; the result appears when both sides are finished.</div>`;
+    }
+
+    const waveMsg = await ChatMessage.create({
+      ...(opposedFlag ? { flags: opposedFlag } : {}),
       speaker: ChatMessage.getSpeaker({ actor: this }),
       content: `
         <div class="sr-roll-card">
@@ -3108,6 +3120,8 @@ _prepareCharacter(sys, attr) {
       `,
       style: CONST.CHAT_MESSAGE_STYLES.ROLL,
     });
+
+    if (allDone && state.opposed) await SR3EActor._maybeResolveOpposed(state.opposed, dice, waveMsg);
 
     // Post the Spell Defense phase card after the wave card so messages are in order
     if (state._pendingDefenseCard) {
@@ -3683,6 +3697,33 @@ _prepareCharacter(sys, attr) {
     return true;
   }
 
+  /**
+   * Opposed tests: once BOTH sides' final cards exist, post the result. Each final side card
+   * stores its dice in flags.The2ndChumming3e.opposed. If the other side is still rolling
+   * explosions, do nothing: its final card will find this one. When both cards exist, only the
+   * client that created the later one posts, so the result never appears twice.
+   * op.otherDice (Karma re-roll of one side) = the other side's dice are already known.
+   */
+  static async _maybeResolveOpposed(op, myDice, myMsg) {
+    const spec = SR3EActor._OPPOSED[op.kind];
+    if (!spec) return;
+    let otherDice = op.otherDice ?? null;
+    if (!otherDice) {
+      const msgs  = game.messages.contents;
+      const other = msgs.find(m => {
+        const f = m.getFlag?.('The2ndChumming3e', 'opposed');
+        return f && f.id === op.id && f.side !== op.side;
+      });
+      if (!other) return;
+      const myIdx = myMsg ? msgs.findIndex(m => m.id === myMsg.id) : -1;
+      if (myIdx !== -1 && myIdx < msgs.indexOf(other)) return;   // the later card's client posts
+      otherDice = other.getFlag('The2ndChumming3e', 'opposed').dice;
+    }
+    const atkDice = op.side === 'atk' ? myDice : otherDice;
+    const defDice = op.side === 'def' ? myDice : otherDice;
+    await SR3EActor[spec.post](op.ctx, atkDice, defDice);
+  }
+
   /* Opposed tests: the Karma buttons live on the result card, one per side. */
   static _OPPOSED = {
     melee:     { post: '_postMeleeResult',     atk: ['attackerActorId', 'atkTN'], def: ['defenderActorId', 'defTN'] },
@@ -3726,7 +3767,7 @@ _prepareCharacter(sys, attr) {
     const choice = await SR3EActor._promptKarmaChoice(actor, { successes, failures, glitch, rerolls, alreadyOops: !!p.ctx[oopsKey] });
     if (!choice) return false;
     const res = await actor._applyKarmaToDice(choice, {
-      dice, tn, label: actor.name, successes, failures, glitch, physical, explode: true,
+      dice, tn, label: actor.name, successes, failures, glitch, physical, explode: false,
     });
     if (!res) return false;
 
@@ -3746,6 +3787,18 @@ _prepareCharacter(sys, attr) {
       karmaLog:     [...(p.ctx.karmaLog ?? []), `${actor.name} ${res.log}`],
     };
     await SR3EActor._markSuperseded(message);
+    // Re-rolled 6s below the TN: post the side's card with a 💥 button; the result follows once
+    // the explosions are rolled (the other side's dice are already final).
+    if (newDice.some(d => d.needsExplosion)) {
+      await actor._postWaveCard({
+        actorId: actor.id, label: `🍀 ${actor.name} — Karma re-roll`,
+        tn, pool: newDice.length, wave: 0, dice: newDice, ones: 0, glitch: false,
+        isWeaponRoll: false, isMeleeAtk: p.side === 'atk', isMeleeDef: p.side === 'def',
+        opposed: { kind: p.kind, id: foundry.utils.randomID(), side: p.side, ctx,
+                   otherDice: p.side === 'atk' ? p.defDice : p.atkDice },
+      });
+      return true;
+    }
     const atkDice = p.side === 'atk' ? newDice : p.atkDice;
     const defDice = p.side === 'def' ? newDice : p.defDice;
     await SR3EActor[spec.post](ctx, atkDice, defDice);
@@ -3949,9 +4002,9 @@ _prepareCharacter(sys, attr) {
       atkDice = SR3EActor._buildPhysicalDice(atkPool, atkSuccesses);
       defDice = SR3EActor._buildPhysicalDice(defPool, defSuccesses);
     } else {
-      // Rule of Six resolved before the two sides are compared (SR3 p.38)
-      atkDice = atk._rollResolved(atkPool, atkTN);
-      defDice = def._rollResolved(defPool, defTN);
+      // Each side rolls its own 💥 explosions; the result posts once both are finished.
+      atkDice = atk._rollWave(atkPool, atkTN, true);
+      defDice = def._rollWave(defPool, defTN, true);
     }
 
     const atkOnes   = atkDice.filter(d => d.isOne).length;
@@ -3969,6 +4022,7 @@ _prepareCharacter(sys, attr) {
       fullDefense,
       karmaLog,
     };
+    const meleeOpp = { kind: 'melee', id: foundry.utils.randomID(), ctx: meleeCtx };
 
     await atk._postWaveCard({
       actorId:          ctx.attackerActorId,
@@ -3984,6 +4038,7 @@ _prepareCharacter(sys, attr) {
       isWeaponRoll:     false,
       isMeleeAtk:       true,
       meleeCtx,
+      opposed:          { ...meleeOpp, side: 'atk' },
     });
 
     await def._postWaveCard({
@@ -4000,10 +4055,9 @@ _prepareCharacter(sys, attr) {
       isWeaponRoll:     false,
       isMeleeDef:       true,
       meleeCtx,
+      opposed:          { ...meleeOpp, side: 'def' },
     });
-
-    // Post comparison card once both are done
-    await SR3EActor._postMeleeResult(meleeCtx, atkDice, defDice);
+    // The comparison card is posted by _maybeResolveOpposed once both sides are finished.
   }
 
   /**
@@ -6116,9 +6170,9 @@ _prepareCharacter(sys, attr) {
       atkDice = SR3EActor._buildPhysicalDice(atkPool, atkSuccesses);
       defDice = SR3EActor._buildPhysicalDice(defPool, defSuccesses);
     } else {
-      // Rule of Six resolved before the two sides are compared (SR3 p.38)
-      atkDice = atk._rollResolved(atkPool, atkTN);
-      defDice = def._rollResolved(defPool, defTN);
+      // Each side rolls its own 💥 explosions; the result posts once both are finished.
+      atkDice = atk._rollWave(atkPool, atkTN, true);
+      defDice = def._rollWave(defPool, defTN, true);
     }
 
     const atkOnes   = atkDice.filter(d => d.isOne).length;
@@ -6127,6 +6181,7 @@ _prepareCharacter(sys, attr) {
     const defGlitch = (defPool > 0 && defOnes === defPool);
 
     const astralCtx = { ...ctx, atkPool, atkTN, defPool, defTN, atkRawDamage, defRawDamage, isPhysical };
+    const astralOpp = { kind: 'astral', id: foundry.utils.randomID(), ctx: astralCtx };
 
     await atk._postWaveCard({
       actorId: atk.id, label: `✦ ${atk.name} — Astral Combat`,
@@ -6134,6 +6189,7 @@ _prepareCharacter(sys, attr) {
       dice: atkDice, ones: atkOnes, glitch: atkGlitch,
       physicalDice, physicalSuccesses: physicalDice ? atkDice.filter(d => d.success).length : undefined,
       isWeaponRoll: false, isMeleeAtk: true, meleeCtx: astralCtx,
+      opposed: { ...astralOpp, side: 'atk' },
     });
 
     await def._postWaveCard({
@@ -6142,9 +6198,9 @@ _prepareCharacter(sys, attr) {
       dice: defDice, ones: defOnes, glitch: defGlitch,
       physicalDice, physicalSuccesses: physicalDice ? defDice.filter(d => d.success).length : undefined,
       isWeaponRoll: false, isMeleeDef: true, meleeCtx: astralCtx,
+      opposed: { ...astralOpp, side: 'def' },
     });
-
-    await SR3EActor._postAstralResult(astralCtx, atkDice, defDice);
+    // The result card is posted by _maybeResolveOpposed once both sides are finished.
   }
 
   static async _postAstralResult(ctx, atkDice, defDice) {
@@ -6833,12 +6889,13 @@ _prepareCharacter(sys, attr) {
       atkDice = SR3EActor._buildPhysicalDice(atkPool, atkSuccesses);
       oppDice = SR3EActor._buildPhysicalDice(oppPool, oppSuccesses);
     } else {
-      // Rule of Six resolved before the two sides are compared (SR3 p.38)
-      atkDice = atkActor._rollResolved(atkPool, atkTN);
-      oppDice = atkActor._rollResolved(oppPool, oppTN);
+      // Each side rolls its own 💥 explosions; the result posts once both are finished.
+      atkDice = atkActor._rollWave(atkPool, atkTN, true);
+      oppDice = atkActor._rollWave(oppPool, oppTN, true);
     }
 
     const updatedCtx = { ...ctx, atkPool, oppPool, atkTN, oppTN, atkDamage, oppDamage };
+    const contOpp = { kind: 'contested', id: foundry.utils.randomID(), ctx: updatedCtx };
 
     const atkOnes   = atkDice.filter(d => d.isOne).length;
     const oppOnes   = oppDice.filter(d => d.isOne).length;
@@ -6851,6 +6908,7 @@ _prepareCharacter(sys, attr) {
       dice: atkDice, ones: atkOnes, glitch: atkGlitch,
       physicalDice: usePhysical, physicalSuccesses: usePhysical ? atkDice.filter(d => d.success).length : undefined,
       isWeaponRoll: false, isMeleeAtk: true, meleeCtx: updatedCtx,
+      opposed: { ...contOpp, side: 'atk' },
     });
 
     const oppCardActorId = oppActor ? ctx.oppActorId : ctx.atkActorId;
@@ -6860,9 +6918,9 @@ _prepareCharacter(sys, attr) {
       dice: oppDice, ones: oppOnes, glitch: oppGlitch,
       physicalDice: usePhysical, physicalSuccesses: usePhysical ? oppDice.filter(d => d.success).length : undefined,
       isWeaponRoll: false, isMeleeDef: true, meleeCtx: updatedCtx,
+      opposed: { ...contOpp, side: 'def' },
     });
-
-    await SR3EActor._postContestedResult(updatedCtx, atkDice, oppDice);
+    // The result card is posted by _maybeResolveOpposed once both sides are finished.
   }
 
   static async _postContestedResult(ctx, atkDice, oppDice) {

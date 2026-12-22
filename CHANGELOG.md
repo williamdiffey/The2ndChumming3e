@@ -122,8 +122,8 @@ bump, new world setting, data-model change).
 44. The **Use Karma Pool** checkbox in roll dialogs did nothing: no Karma was spent and the roll was
     unchanged. Replaced by #8.
 45. **Opposed tests ignored the Rule of Six.** Melee, astral combat, cybercombat and contested rolls
-    compared the dice before any 6s exploded, so at TN 7+ a 6 counted as a failure. Both sides'
-    explosions are now rolled before the comparison.
+    compared the dice before any 6s exploded, so at TN 7+ a 6 counted as a failure. Each side now
+    rolls its own explosions with the 💥 button, and the result card posts once both sides are done.
 46. Several chat buttons had no style and showed dark text on a dark background: Dodge / Resist,
     Knockdown Test, Clear surprise, Clear blast marker, MIJI, ward, Orthodox Matrix and IC buttons.
 47. Explosion waves lost card context on later waves.

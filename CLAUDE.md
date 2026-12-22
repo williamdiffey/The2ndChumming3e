@@ -370,9 +370,14 @@ separate ruleset with different schemas and different game mechanics.
 - **Sustained spells**: `system.sustainedSpells` (Magic-tab "Spells Sustained") adds +2 TN each to
   every `rollPool` (SR3 p.178), except Spell Resistance. Opt out with `options.skipSustainMod`.
 - Initiative never explodes interactively — resolved silently as a sum
-- **Opposed tests** (melee, astral, cybercombat, contested) roll each side with
-  `actor._rollResolved(pool, tn)`: every explosion is rolled at once, because both sides must be
-  finished before they are compared. Their per-side cards therefore never show a 💥 button.
+- **Explosions are always rolled by the player** (the 💥 button) — the user wants that tension.
+  Never resolve them silently in a player-facing roll.
+- **Opposed tests** (melee, astral, cybercombat, contested): each side's card has its own 💥 button.
+  The state carries `opposed: { kind, id, side, ctx }`; a side's **final** card stores its dice in
+  `flags.The2ndChumming3e.opposed`, then `SR3EActor._maybeResolveOpposed` looks for the other
+  side's final card and posts the result (`_OPPOSED[kind].post`). Only the client that created the
+  later of the two cards posts, so the result appears once. A Karma re-roll on the result card
+  that leaves 6s to explode posts that side's card again with `opposed.otherDice` set.
 
 ### Defaulting (SR3 Default Table) — interactive
 
