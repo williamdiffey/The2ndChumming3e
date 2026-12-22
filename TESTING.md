@@ -303,7 +303,7 @@ Summon each with a high Conjuring skill so it succeeds. Spirits summoned before 
 
 - [ ] **24a.** Summon a Force 5 **Fire Elemental**. **Out:** the chat card lists Powers: Engulf, Flame Aura, Guard, Materialization, Innate Spell (Flamethrower), and Weaknesses: Vulnerability (Water). Sheet: B6 Q7 S3 C/I/W/E/M 5, R6.
 - [ ] **24b.** Its Notes show the stat block: Attacks 3M (+2 Power with Flame Aura), walk 7 m / run 21 m, Immunity Armor 10, Astral Combat Pool 7.
-- [ ] **24c.** Its Weapons tab has **Fire Elemental attack** (3M), equipped. Attacking with it opens the normal melee card (expect a Default dialog: the books don't give spirits a melee skill).
+- [ ] **24c.** Its Weapons tab has **Fire Elemental attack** (3M), equipped. Attacking with it opens the normal melee card with no Default dialog: the spirit's side shows **Reaction (spirit, SR3 p.265)** with 6 dice and Combat Pool capped at 6. Same when a spirit is the defender.
 - [ ] **24d.** Magic tab → cast **Flamethrower (innate)**. **Out:** the Force box is locked at 5 with a note; no Spell Pool prompt; it resolves as an elemental attack (TN 4, Defend button, half impact soak); the result card says no Drain instead of a Resist Drain button.
 - [ ] **24e.** Summon an **Earth Elemental**: attack (F+4)S with Reach 1; weakness Vulnerability (Air); no Concealment power.
 - [ ] **24f.** Summon an **Air Elemental**: no attack weapon ("As Powers"); powers include Noxious Breath and Psychokinesis.

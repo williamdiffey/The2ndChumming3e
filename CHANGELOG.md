@@ -97,7 +97,8 @@ bump, new world setting, data-model change).
     weaknesses exactly as printed** (e.g. Fire elementals gain Flame Aura, Guard and Innate Spell
     (Flamethrower); Air gains Noxious Breath and Psychokinesis; Storm spirits get Innate Spell
     (Lightning Bolt); invented Concealment/Alienation removed). A summoned spirit now gets its book
-    attack as a melee weapon (e.g. Earth (F+4)S, +1 Reach; wind spirits none), its innate spell as a
+    attack as a melee weapon, rolled with Reaction (CR 265) (e.g. Earth (F+4)S, +1 Reach; wind spirits
+    none), its innate spell as a
     castable spell (Sorcery and Force = Essence, no Spell Pool, no Drain, CR 264), and a stat block in
     its Notes (attacks, powers, weaknesses, walk/run rates, Immunity, Astral Combat Pool).
     Immunity to Normal Weapons comes from Materialization: Armor 2 × Essence (CR 264).

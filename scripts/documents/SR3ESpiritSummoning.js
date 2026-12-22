@@ -272,11 +272,14 @@ export class SR3ESpiritSummoning {
              + (spiritDef.powers.includes('Flame Aura') ? ' (+2 Power with Flame Aura active)' : '');
     const lines = [
       `<p><strong>${spiritDef.label}, Force ${force}</strong>${spiritDef.domain ? ` · Domain: ${spiritDef.domain}` : ''}</p>`,
-      `<p><strong>Attacks:</strong> ${atk}</p>`,
+      `<p><strong>Attacks:</strong> ${atk}${attack ? ' Rolled with Reaction (SR3 p.265).' : ''}</p>`,
       `<p><strong>Powers:</strong> ${spiritDef.powers.join(', ')}</p>`,
     ];
     if (spiritDef.weaknesses?.length) lines.push(`<p><strong>Weaknesses:</strong> ${spiritDef.weaknesses.join('; ')}</p>`);
     lines.push(`<p><strong>Movement:</strong> walk ${stats.quickness} m, run ${stats.quickness * move} m per Combat Turn (Running Modifier ×${move}, SR3 p.108).</p>`);
+    if (spiritDef.powers.includes('Engulf')) {
+      lines.push(`<p><strong>Engulf:</strong> a melee attack rolled with Quickness instead of Reaction; the target must counterattack to avoid it. Escape: Strength vs the spirit's Force, Opposed (SR3 p.263).</p>`);
+    }
     if (spiritDef.powers.includes('Materialization')) {
       lines.push(`<p><strong>Immunity to Normal Weapons</strong> (from Materialization): Armor ${stats.essence * 2}; attacks with Power ${stats.essence * 2} or less have no effect. Doesn't stop combat spells or weapon foci (SR3 p.264).</p>`);
     }

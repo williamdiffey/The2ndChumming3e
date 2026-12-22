@@ -751,8 +751,8 @@ Wired in (Magic tab → summon). SR3 RAW:
 - On summoning, `_createSpiritActor` gives the spirit its **book attack** as a melee item (equipped),
   its **innate spell** as a spell item flagged `innate` (`rollSpell`: Sorcery and Force = Essence, no
   Spell Pool, `spellContext.noDrain` → no Drain button; SR3 p.264), and writes `_spiritNotes` into
-  `system.notes`. The books don't say which dice a spirit rolls for a physical attack, so the melee
-  flow defaults (GM's call).
+  `system.notes`. Spirits roll **Reaction** for physical attacks (SR3 p.265, Statistics Key;
+  `_buildMeleePoolInfo` checks the `isSpirit` flag), with Combat Pool capped at Reaction.
 4. **Result** (`confirmSummoning`): "Confirm Summoning" button creates the spirit actor bound for *successes* services and adds it to the tracker **only if a combat is already running** (`game.combat?.started`) — summoning never starts/activates combat.
 
 ---

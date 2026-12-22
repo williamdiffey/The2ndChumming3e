@@ -292,6 +292,16 @@ export class SR3EItem extends Item {
    * Uses skill rating if available, otherwise defaults to full Strength (+4 TN, no pool).
    */
   static _buildMeleePoolInfo(actor, weapon) {
+    // Spirits make physical attacks with their Reaction, not a skill (SR3 pp.264–265:
+    // Materialization, and the Statistics Key "R: Used for physical attacks"). Combat Pool
+    // works as for characters (SR3 p.266), capped at the dice rolled (p.43).
+    if (actor?.getFlag?.('The2ndChumming3e', 'isSpirit')) {
+      const rea = Math.max(1, actor.system.attributes?.reaction?.value ?? actor.system.attributes?.reaction?.base ?? 1);
+      return {
+        skillName: 'Reaction (spirit, SR3 p.265)', skillRating: rea, specName: '', specBonus: 0,
+        skillDice: rea, availPool: actor.system.derived?.availableCombatPool ?? 0, poolCap: rea, isDefault: false,
+      };
+    }
     const map       = SR3EItem.WEAPON_SKILL_MAP;
     const code      = weapon?.system?.category ?? '';
     const skillName = map[code]?.skill ?? (
