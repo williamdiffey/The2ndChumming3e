@@ -605,8 +605,9 @@ export class SR3EItemSheet extends foundry.applications.sheets.ItemSheetV2 {
         const isStd    = grade === 'Standard';
         const costEff  = s.cost ?? 0;
         const availEff = s.availability ?? '';
-        const essEff   = isBio ? (s.bioIndex ?? 0) : (s.essenceCost ?? 0);
-        const baseEss  = isBio ? (s.bioIndexBase ?? 0) : (s.essenceCostBase ?? 0);
+        const round2   = n => Math.round((n ?? 0) * 100) / 100;
+        const essEff   = round2(isBio ? s.bioIndex : s.essenceCost);
+        const baseEss  = round2(isBio ? s.bioIndexBase : s.essenceCostBase);
         const effNote  = !isStd && baseEss > 0
           ? `<span style="font-size:10px;color:var(--sr-muted)"> (base ${baseEss})</span>` : '';
         return `

@@ -1,4 +1,5 @@
 import { SR3E, getSpecializationsForSkill, skillTypeForCategory } from '../config.js';
+import { SR3ERulesReference } from '../SR3ERulesReference.js';
 
 /**
  * SR3EActorSheet — V2 Application framework (Foundry v13+).
@@ -17,13 +18,23 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
     tag: 'form',
     position: { width: 780, height: 740 },
     resizable: true,
-    window: { resizable: true },
+    window: {
+      resizable: true,
+      controls: [
+        {
+          icon:   'fa-solid fa-book',
+          label:  'SR3 Rules Reference',
+          action: 'openRulesReference',
+        },
+      ],
+    },
     form: {
       submitOnChange: true,
       closeOnSubmit: false,
     },
     actions: {
       switchTab:      SR3EActorSheet._onSwitchTab,
+      openRulesReference: SR3EActorSheet._onOpenRulesReference,
       rollAttr:       SR3EActorSheet._onRollAttr,
       rollSkill:      SR3EActorSheet._onRollSkill,
       rollWeapon:     SR3EActorSheet._onRollWeapon,
@@ -2637,6 +2648,10 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
   static async _onSwitchTab(ev, target) {
     this._activeTab = target.dataset.tab;
     this.render();
+  }
+
+  static _onOpenRulesReference() {
+    SR3ERulesReference.open();
   }
 
   static async _onRollAttr(ev, target) {

@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Shadowrun 3e reference</title>
+<meta name="claude:search" content="Searchable tabletop reference for Shadowrun third edition with the Matrix Defragged rules. Look up rules, weapons, gear, cyberware, spells, vehicles, prompts and book pages. Includes a GM screen, initiative tracker, host builder, deck builder and character planner. Every rule cites its book and page.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Public+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="bar">
+    <a class="brand" href="#home">SR3 reference</a>
+    <div class="find">
+      <input id="q" type="search" placeholder="Search rules, gear, spells, pages" autocomplete="off" aria-label="Search everything" aria-controls="results">
+      <div id="results" hidden></div>
+    </div>
+    <button id="menu" type="button" aria-expanded="false" aria-controls="nav">Sections</button>
+  </div>
+</header>
+<div class="shell">
+  <nav id="nav" aria-label="Sections"></nav>
+  <main id="main" tabindex="-1"><p class="load">Loading the reference…</p></main>
+</div>
+<dialog id="card" aria-label="Details"></dialog>
+<script src="tools.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

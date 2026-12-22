@@ -1,0 +1,17 @@
+[
+{"n": "ARis", "cat": "Agent", "sub": "White", "mult": 3, "skills": "Etiquette: Local Nightlife, Negotiation", "utils": "Attack L", "abil": "—", "fx": "Digital escort and companion.", "src": "MD 40"},
+{"n": "Authenticator", "cat": "Agent", "sub": "White", "mult": 7, "skills": "—", "utils": "Analyze, Attack L", "abil": "Authenticate", "fx": "Checks marks; purges false ones and locks the user out.", "src": "MD 40"},
+{"n": "Blaster", "cat": "Agent", "sub": "Gray", "mult": 7, "skills": "Hacking", "utils": "Attack L", "abil": "Erosion: MPCP", "fx": "Eats away the deck's MPCP.", "src": "MD 41"},
+{"n": "Crippler", "cat": "Agent", "sub": "White", "mult": 4, "skills": "—", "utils": "Attack M", "abil": "—", "fx": "Straight Overload attacker.", "src": "MD 41"},
+{"n": "Data Worm", "cat": "Agent", "sub": "Gray", "mult": 10, "skills": "Hacking", "utils": "Attack L, Exploit", "abil": "Infiltration: Report", "fx": "Hides in the deck, then reports the user to GOD.", "src": "MD 41"},
+{"n": "Gemini", "cat": "Agent", "sub": "White", "mult": 6, "skills": "—", "utils": "Attack L", "abil": "Respawn", "fx": "Splits into two half-rating copies when crashed.", "src": "MD 42"},
+{"n": "Hydra", "cat": "Agent", "sub": "Gray", "mult": 12, "skills": "Hacking", "utils": "Attack L, Exploit", "abil": "Infiltration: Memory Lock", "fx": "Hides in the deck, then locks all Memory.", "src": "MD 42"},
+{"n": "Killer", "cat": "Agent", "sub": "Gray", "mult": 8, "skills": "—", "utils": "Armor, Attack S", "abil": "—", "fx": "Heavy cybercombat IC.", "src": "MD 42"},
+{"n": "Looper", "cat": "Agent", "sub": "White", "mult": 10, "skills": "Hacking", "utils": "Analyze, Attack L, Smoke Screen", "abil": "Instance", "fx": "Traps the icon in a copy of the node.", "src": "MD 43"},
+{"n": "Mr. Medkit", "cat": "Agent", "sub": "White", "mult": 6, "skills": "Biotech: First Aid", "utils": "Attack L, Medic", "abil": "—", "fx": "Repairs icons and gives first-aid advice.", "src": "MD 43"},
+{"n": "Ripper", "cat": "Agent", "sub": "Black", "mult": 6, "skills": "—", "utils": "Attack L, Nosebleed", "abil": "—", "fx": "Light direct Biofeedback.", "src": "MD 43"},
+{"n": "Scrambler", "cat": "Agent", "sub": "White", "mult": 5, "skills": "—", "utils": "Attack L, Encrypt", "abil": "Guardian", "fx": "Encrypts everything on the host.", "src": "MD 44"},
+{"n": "Sparky", "cat": "Agent", "sub": "Black", "mult": 26, "skills": "—", "utils": "Analyze, Attack L, Killjoy, Lock-On", "abil": "—", "fx": "Serious direct Biofeedback plus Link-Lock.", "src": "MD 44"},
+{"n": "Tar Baby", "cat": "Agent", "sub": "Gray", "mult": 9, "skills": "Hacking", "utils": "Attack L, Slow", "abil": "Corruption", "fx": "Slows the icon and degrades utilities.", "src": "MD 44"},
+{"n": "Tracker", "cat": "Agent", "sub": "White", "mult": 11, "skills": "—", "utils": "Analyze, Attack L, Lock-On", "abil": "—", "fx": "Traces the signal and Link-Locks.", "src": "MD 44"}
+]
