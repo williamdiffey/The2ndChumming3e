@@ -43,6 +43,8 @@ bump, new world setting, data-model change).
    - Every result card has a **🍀 Karma Pool** button (opposed tests: one per side on the result
      card): re-roll all failed dice (1, then 2 more, then 3 more…), avoid a Rule of One for 1, or buy
      successes by burning Karma. A new card replaces the old one, whose buttons are disabled.
+   - Karma can only be spent before anyone acts on the result: once a follow-on button on the card
+     is used (Dodge / Resist, Resist Damage, Assign Damage…), its 🍀 button is locked for everyone.
    - Spent Karma comes back when the pool is refreshed (↺ next to Karma Pool on the sheet); burned
      Karma lowers the pool for good. The sheet shows Karma Pool as available / pool.
    - NPCs now have a Karma Pool too.

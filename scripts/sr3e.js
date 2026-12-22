@@ -267,6 +267,10 @@ Hooks.on('updateSetting', setting => {
 
 // Auto-create GM utility macros on first load
 Hooks.once('ready', async () => {
+  // Karma lock broadcasts from other clients (see _lockKarma).
+  game.socket?.on('system.The2ndChumming3e', data => {
+    if (data?.type === 'karmaLock') _lockKarma(data.mid, false);
+  });
   if (!game.user.isGM) return;
 
   const macros = [
@@ -1929,6 +1933,30 @@ const _usedButtons = new Set();
 // value { firstSimpleUsed }. Cleared whenever the combat turn/round changes (below).
 const _actionTracker = new Map();
 
+// ── Karma lock ────────────────────────────────────────────────────────────────
+// Karma Pool can only be spent on a roll before anyone acts on its result (CR 246): once a
+// follow-on button on a card is used (Defend, Resist Damage, Assign Damage…), that card's 🍀 buttons
+// are locked on every client. Shared over the system socket; the GM also stores a message flag so
+// the lock survives a reload.
+const _karmaLocked = new Set();
+const KARMA_BTNS = '.sr-karma-btn, .sr-opposed-karma-btn';
+const KARMA_LOCK_TIP = 'Locked: the result has already been acted on (SR3 p.246)';
+
+function _lockKarma(mid, broadcast = true) {
+  if (!mid || _karmaLocked.has(mid)) return;
+  _karmaLocked.add(mid);
+  document.querySelectorAll(`[data-message-id="${mid}"]`).forEach(el =>
+    el.querySelectorAll(KARMA_BTNS).forEach(b => { b.disabled = true; b.dataset.tooltip = KARMA_LOCK_TIP; }));
+  if (broadcast) game.socket?.emit('system.The2ndChumming3e', { type: 'karmaLock', mid });
+  if (game.users.activeGM?.isSelf) {
+    game.messages.get(mid)?.setFlag('The2ndChumming3e', 'karmaLocked', true).catch(() => {});
+  }
+}
+
+function _isKarmaLocked(message) {
+  return _karmaLocked.has(message?.id) || !!message?.getFlag?.('The2ndChumming3e', 'karmaLocked');
+}
+
 function _checkBtn(btn, mid, cls, idx) {
   if (!_usedButtons.has(`${mid}|${cls}|${idx}`)) return true;
   btn.disabled = true;
@@ -2006,16 +2034,33 @@ Hooks.on('renderChatMessageHTML', (message, html, _data) => {
   });
 
   // 🍀 Karma Pool (SR3 p.246) — on single-roll cards and, one per side, on opposed result cards.
-  // Released again if the Karma dialog is cancelled.
+  // Released again if the Karma dialog is cancelled. Locked once the result has been acted on.
+  const karmaLocked = _isKarmaLocked(message);
+  if (html.querySelector(KARMA_BTNS)) {
+    // Using any follow-on button on this card (Defend, Resist, Assign…) ends the chance to spend
+    // Karma on it. Capture phase, so it runs before that button's own handler.
+    html.addEventListener('click', event => {
+      const b = event.target.closest?.('button');
+      if (!b || b.disabled) return;
+      if (b.matches(`${KARMA_BTNS}, .sr-explode-btn, .sr3e-clear-blast-btn`)) return;
+      _lockKarma(mid);
+    }, true);
+  }
   for (const [cls, key, fn] of [
     ['.sr-karma-btn',          'karma',        'handleKarmaClick'],
     ['.sr-opposed-karma-btn',  'opposedkarma', 'handleOpposedKarmaClick'],
   ]) {
     html.querySelectorAll(cls).forEach((btn, i) => {
+      if (karmaLocked) { btn.disabled = true; btn.dataset.tooltip = KARMA_LOCK_TIP; return; }
       if (!_checkBtn(btn, mid, key, i)) return;
       btn.addEventListener('click', async event => {
         event.preventDefault();
         event.stopPropagation();
+        if (_isKarmaLocked(message)) {
+          btn.disabled = true;
+          ui.notifications.warn('Too late for Karma: this result has already been acted on (SR3 p.246).');
+          return;
+        }
         if (!_claimBtn(btn, mid, key, i)) return;
         const done = await SR3EActor[fn](btn.dataset.payload, message);
         if (!done) { _usedButtons.delete(`${mid}|${key}|${i}`); btn.disabled = false; }

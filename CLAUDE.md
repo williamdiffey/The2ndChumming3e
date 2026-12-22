@@ -437,6 +437,11 @@ or `null` if cancelled). SR3 pp.84–87:
   `SR3EActor._OPPOSED` maps each kind to its result function). Re-rolled dice resolve the Rule of
   Six silently; bought successes are appended as synthetic dice (`karma: true`).
 - `state.karmaLog` / `ctx.karmaLog` carry the "🍀 Karma Pool: …" note through re-posts.
+- **Timing**: Karma can't be spent on a roll once its result has been acted on (e.g. an attack
+  that was dodged or soaked). Using any follow-on button on a card (Defend, Resist, Assign… —
+  anything but 💥/🍀/🧹) calls `_lockKarma(mid)` in sr3e.js: the card's 🍀 buttons are disabled on
+  every client via the system socket (`{ type: 'karmaLock', mid }`), and the active GM sets the
+  `karmaLocked` message flag so it survives reloads.
 
 ### Initiative
 Two modes selectable in game settings:
