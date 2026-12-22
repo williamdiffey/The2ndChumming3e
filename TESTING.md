@@ -1,1707 +1,191 @@
-# SR3E System Testing Guide
+# SR3E Rules-Accuracy Test Plan
 
-Verify each feature by checking the **in → out** numbers against what the chat card shows.
+Work through each test and tick it off. Every test gives **Setup → In → Out**: if the chat card or
+sheet doesn't show the **Out**, note what it showed instead. Page numbers are SR3 core book pages
+unless marked MD (Matrix Defragged).
 
----
-
-## 1. Dice / Rule of Six - passed
-
-### Basic roll
-**Setup:** Any attribute or skill roll.
-- Roll **4 dice vs TN 4** → expect 0–4 successes; any die showing 4, 5, or 6 is a success. - Passed
-
-### Explosion - passed
-- Any die showing **6** → an explosion button appears.
-- Click it → all dice roll again. If the running total ≥ TN it's a success, button disappears. - Passed 
-- If running total < TN and the new roll is 6 again → button reappears, keep exploding. - Passed
-
-### Glitch - passed
-- Roll a pool of **6 dice vs TN 4**; arrange for 4+ dice to show 1s 
-- **In:** 4 ones out of 6 dice → **Out:** glitch warning shown (⚠ 4 ones > half pool). - Passed
-
-### Critical Glitch - Passed
-- **In:** All dice show 1s, 0 successes → **Out:** critical glitch warning shown. - Passed
----
-Reporting of 1s omitted with Physical dice mode - triggers nothing, GM convenience only, unnessesary work for the player to report in system
-
-## 2. Wound Modifier - Passed
-
-Each track (stun and physical) contributes its own modifier — both sum to give the total wound mod.
-
-| Boxes filled (per track) | Wound level | Mod per track |
-|---|---|---|
-| 0 | — | 0 |
-| 1–2 | Light | −1 |
-| 3–5 | Moderate | −2 |
-| 6–9 | Serious | −3 |
-| 10 | Deadly | *unconscious* |
-- Passed
-
-**Effect:** wound mod is a TN penalty applied to all rolls, and reduces initiative base.
-**Example:** 3 stun boxes → TN +2 on all rolls, initiative −2.
-
-**Unconscious:** When either track reaches 10 boxes, the Wound Mod field displays `unconscious` instead of a number.
-
--Passed 
-
-**adding/removing wounds updates overflow automatically. - passed
-
-**Tests:**
-- Fill **1 stun box** → wound mod reads **−1**.
-- Fill **3 stun boxes** on a character with Combat Pool 5 → Combat Pool reads **3**.
-- Fill **6 physical boxes** → wound mod from physical track is **−3**.
-- Fill **10 stun boxes** → Wound Mod field reads `unconscious`.
-
-- TN modifier passed
-- Initiative modifier passed
----
-
-## 3. Derived Pools - Passed
-
-### Combat Pool - passed
-Formula: `⌊(QUI + INT + WIL) / 2⌋ + modifier`
-
-| QUI | INT | WIL | Expected Pool |
-|---|---|---|---|
-| 4 | 3 | 3 | 5 |
-| 6 | 5 | 4 | 7 |
-| 3 | 2 | 2 | 3 |
-
-
-### Spell Pool (Awakened only) - passed
-Formula: `⌊(INT + WIL + MAG) / 3⌋`
-
-| INT | WIL | MAG | Expected Pool |
-|---|---|---|---|
-| 5 | 4 | 6 | 5 |
-| 4 | 3 | 4 | 3 |
-
-- Non-Awakened actors (MAG 0): field should be **hidden**.
-
-
-### Astral Pool (Awakened only) - passed
-Formula: `⌊(INT + CHA + WIL) / 2⌋`
-
-| INT | CHA | WIL | Expected Pool |
-|---|---|---|---|
-| 6 | 4 | 5 | 7 |
-| 4 | 3 | 3 | 5 |
-
-
-### Hacking Pool - passed
-Formula: `⌊(INT + MPCP) / 3⌋` where MPCP comes from the equipped cyberdeck. Hidden if no cyberdeck is equipped.
-
-| INT | MPCP | Expected Pool |
-|---|---|---|
-| 6 | 6 | 4 |
-| 5 | 8 | 4 |
-| 4 | 0 | 1 |
----
-
-## 4. Initiative - Passed
-
-### Physical (default) - passed
-Formula: `REA + woundMod` base + `initiativeDice d6` (wired reflexes add to REA and grant extra dice)
-**In:** REA 4, no wounds, no cyber → **Out:** rolls `4 + 1d6`, result 5–10.
-
-### Astral Projection - passed
-Formula: `INT + 20` base + `1d6`
-**In:** INT 5 → **Out:** rolls `25 + 1d6`, result 26–31.
-
-### Matrix TRM / AR / VR-Cold - passed
-Formula: `REA + woundMod` base + `1d6` (wired reflexes apply to REA; dice **forced to 1** regardless of cyber; Response does NOT apply)
-
-**In:** REA 5 (includes wired reflex bonus), no wounds → base `5`, dice `1d6` → result 6–11.
-
-### Matrix VR-Hot - passed
-Formula: `(reaction.base + woundMod + Response×2)` base + `(1 + Response)d6` (wired reflexes **excluded** from base; Response replaces them)
-
-**In:** base REA 4 (no cyber), Response 3 → base `4 + 6 = 10`, dice `4d6` → result 14–34.
-
-
-### VCR (Vehicle — jumped-in rigger) - passed
-Formula: `Rigger REA + VCR level + woundMod` base + `(1 + VCR)d6`
-
-**In:** REA 5, VCR 2 → base `7`, dice `3d6` → result 10–25.
-
-### RCD (Vehicle — remote control) - failed - passed
-Formula: `Rigger REA + woundMod` base + `1d6`
-
-**In:** REA 5 → **Out:** `5 + 1d6`, result 6–11.
-
-### Auto / Pilot (Vehicle — no rigger) - passed
-Formula: `Pilot rating` base + `2d6`
-
-**In:** Pilot 4 → **Out:** `4 + 2d6`, result 6–16.
-
-### Shift-click (physical dice mode) - passed but not all situations tested
-Any initiative button → shift-click → dialog asks for result → enter manually, posts card with that value.
-
-### SR3 pass mode - passed
-After everyone acts: all initiatives drop by 10. Combatants with initiative ≤ 0 are done. Continue until none left, then GM prompted to re-roll.
-
-### SR2 flat queue mode - passed
-Full action list built upfront (init, init−10, init−20 …). Walk top to bottom.
-
-### Pre-start initiative lock
-Before **Begin Encounter**, the per-combatant init roll icons are dimmed and unclickable (incl. shift-click) — initiative is rolled only via the Begin Encounter dialog. After combat starts they work again.
-- **In:** add combatants, don't start → clicking a bolt does nothing. Begin Encounter (auto-roll) → inits set. After start → bolt rolls/re-rolls normally.
-
-### Action Tracker (GM, active combatant card)
-On the active combatant's card: **Complex** (full width) + two **Simple** buttons.
-- **In:** click **Complex** → advances to next actor (like the arrow).
-- **In:** click first **Simple** → Complex greys out, first Simple highlights; click it again → undo (Complex re-enabled).
-- **In:** click second **Simple** → advances to next actor.
-- State resets when the turn/round changes (also via the normal arrow).
+The previous test guide is in git (commit `a83d972`) if you need it.
 
 ---
 
-## 5. Ranged Combat
+## 0. Before you start
 
-Full flow: click weapon → target dialog → dodge declaration → attack roll → dodge roll (if declared) → soak card → soak roll → assign damage button.
+- [ ] **Full Foundry restart** (not F5). New data fields (`sustainedSpells`, spell `elemental`, no cap on spec level) need it.
+- [ ] Open the browser console (F12) and keep it visible. Note any red errors next to the test that caused them.
+- [ ] Turn on **Track Ammo** in system settings (needed for the short-burst test).
 
-### drag and drop weapon sections - passed
-Move preferred weapon types to the top of the weapons tab - passed
+**Test actors** (make these once; the tests refer to them by name):
 
-
-### Attack dice - passed 
-**In:** Pistols skill 5, TN 4 → **Out:** 5 dice chat card vs TN 4.
-
-### Firing modes - passed
-
-| Mode | Rounds | Power mod | Level mod |
-|---|---|---|---|
-| SS | 0 (no recoil) | 0 | 0 | - warns if fired more than once in a phase
-| SA | 1 | 0 | 0 | - 
-| BF | 3 | +3 | +1 stage |
-| FA (3 rds) | 3 | +3 | +1 stage |
-| FA (6 rds) | 6 | +6 | +2 stages |
-| FA (9 rds) | 9 | +9 | +3 stages |
-
-**BF example:** Weapon `9M` → BF → damage becomes `12S`.
-
-### Recoil (SA / BF / FA) - passed
-`totalComp = actor recoilCompensation (Cyber tab) + weapon recoilMod ("Recoil Comp" on the item)`
-Both are editable inline in the fire-mode dialog and persist on confirm.
-
-- **SS/SA/FA cumulative:** `max(0, roundsBeforeThisShot − totalComp) × heavyMult`. **In:** fired 3 rounds previously, totalComp 2 → TN penalty **+1**.
-- **BF stacks:** `max(0, (roundsBeforeThisShot + 3) − totalComp) × heavyMult` — **+3 first burst, +6 second** (BF counts its own 3 rounds). **In:** totalComp 0, first burst → **+3**; fire a second burst (roundsBefore now 3) → **+6**.
-- **Heavy weapons** (LMG/MMG/HMG/MinG) double the uncompensated recoil.
-- **Shotgun in Burst Fire** doubles uncompensated recoil (SR3 p.111) — NEW 2026-07-07, verify:
-  - **In:** shotgun (ShtG) with SA/BF modes, no compensation, first shot of the phase → fire-mode
-    dialog shows BF recoil preview **+6** (not +3); SA preview stays +0/+1. A second BF burst in
-    the same phase previews **+12**. The dialog shows an amber "⚠ Shotgun: 2× uncompensated
-    recoil in Burst Fire" note.
-  - **In:** same shotgun with total comp 3 → BF preview +0 first burst ((3+0−3)×2), +6 second.
-  - **In:** non-shotgun SA/BF weapon (e.g. SMG) → BF preview still +3 (unchanged).
-- `roundsFiredThisPhase` resets at the start of each combat phase (and via the ↺ Reset button).
-
-### FA multi-target TN penalty - passed
-
-| Target number | TN penalty |
-|---|---|
-| 1st | 0 |
-| 2nd | +2 |
-| 3rd | +4 |
-| 4th | +6 |
-| 5th+ | +8 |
-
-### Ammunition — stockpile / magazine model - passed
-
-World setting **Track Ammunition** (Configure Settings → System) gates all counting (off by default).
-
-**Stockpile (gear/ammo tabs):** ammo items are a reservoir. Each has Ammo Type, Loading Mechanism (c/m/cy/b/d/sb/internal), and Rounds in Stock. The tab shows Type / Load / Stock
-
-**Magazine (weapons tab):** each firearm shows its capacity, a loaded badge (type + `loaded/magSize` when tracking), and a ↻ **Reload** button. Magazine size is parsed from the gun's capacity string (`15(c)` → 15).
-
-**Reload:** ↻ → prompts compatible stockpiles (matched by loading mechanism; with rounds, when tracking on) → loads up to magazine size, subtracts from the stockpile, **discards any rounds left in the old mag** (full swap). Tracking off → only sets the loaded type, no stock math.
-
-**Firing** uses whatever is loaded — no per-shot picker. When tracking on, the magazine decrements (1 SS/SA, 3 BF, N FA + walking-fire waste) and warns (never blocks) when empty.
-
-**Loading-mechanism filter:** a clip-fed gun (`(c)`) only offers clip-mechanism ammo on reload. **In:** gun `15(c)`, stockpiles of clip-APDS and belt-FMJ → only clip-APDS is offered.
-
-**Type effects (applied automatically from the loaded type):**
-
-| Type | Effect | When |
-|---|---|---|
-| Regular | none | — |
-| Explosive | Power +1 | attack |
-| EX Explosive | Power +2 | attack |
-| Gel | Power −2, damage → Stun | attack |
-| APDS | target ballistic halved (round down) | soak card |
-| Flechette | unarmoured → level +1; armoured → effective armour ×2 (incl. vehicle) | soak card |
-| Tracer | FA-only; tracer rounds raise Level not Power (5M ×10 rds → 12D); −1 TN/3 rds shown as a manual note | attack |
-| Anti-Vehicle | bypasses the vehicle Power÷2 reduction | attack |
-
-**Examples:**
-- Explosive on `5M` → `6M`. EX on `5M` → `7M`.
-- Gel on `9M` → `7M Stun`.
-- APDS vs ballistic 6 → soak card shows ballistic **3**, gold note "APDS — ballistic armour halved".
-- Flechette vs unarmoured target → soak card incoming level raised one (e.g. `9M` → `9S`). Vs armour 5 → effective armour **10**.
-- Tracer FA 10 rounds on `5M` → `12D` (not 15D), gold-noted tracer TN bonus.
-- Anti-Vehicle vs vehicle → no Power÷2 applied (no manual checkbox needed on character firearms).
-
-**Vehicle-mounted weapons** keep their own AV-munition checkbox in the 🚗 dialog (no clip system).
-
-### Bows & crossbows — nocked arrows / bolts
-
-Bows and crossbows draw from the same **Ammunition** stockpile as guns, but hold **one** nocked round (capacity 1). Loading mechanism: **bows ↔ Arrow, crossbows ↔ Bolt** (auto-matched by weapon category; slings never deplete). No special arrow/bolt types yet (always Regular). Gated by **Track Ammunition** like firearms.
-
-**Setup:** Add an Ammunition item, set Loading Mechanism = **Arrow** (or **Bolt**), Stock = e.g. 10. Add a Bow (or LCB/MCB/HCB crossbow) on the Projectiles section.
-
-- **Projectiles section (tracking on):** shows a **Nocked** column (Arrow/Bolt when loaded, red "empty" when not) + ↻ Reload. Tracking off → no Nocked column, fires freely (old behaviour).
-- **Reload:** ↻ on the bow → offers only **Arrow** stock (crossbow → only **Bolt**). Loads 1, stock 10 → **9**, Nocked shows "Arrow". **In:** bow with arrow stock 10 → reload → stock 9, nocked Arrow.
-- **Fire:** looses the nocked round → `loadedRounds` 1 → 0, info "no arrow nocked — reload". **In:** fire the bow → Nocked shows red "empty", dice icon faded.
-- **Empty = inoperable:** with no arrow nocked (tracking on), the dice icon is disabled and `rollWeapon` warns "has no arrow nocked — reload"; ↻ stays active. **In:** empty bow → click dice → warning, no roll.
-- **Mechanism filter:** a bow offers only Arrow stock, never Bolt (and vice-versa). **In:** actor with both Arrow and Bolt stock, fire a crossbow → reload lists only Bolt.
-- **Slings (SL) & uncategorised:** never deplete — no Nocked column entry, always operable.
-- **Tracking off:** bows/crossbows fire freely with no counting (reload only sets the type, which is always Regular).
-- **Canvas picker:** a bow with no nocked round (tracking on) is **not** listed as ready; nock one → it appears.
-
-### Empty weapons are inoperable (tracking on) - passed
-When **Track Ammunition** is on, an empty weapon's dice icon is faded and cannot be rolled; the Reload button stays active.
-- **In:** firearm with `loadedRounds 0` → dice icon disabled; clicking does nothing; ↻ Reload still works. After reload → dice icon active.
-- **In:** thrown weapon with quantity 0 → dice icon disabled.
-- **In:** bow/crossbow with no nocked round → dice icon disabled; ↻ Reload still works.
-- Tracking **off** → all weapons always operable (no fading).
-
-### Range (firearms, bows/crossbows, thrown) - passed
-Needs both combatants as tokens on a scene whose grid distance is in **metres**.
-- **Auto-measure:** target a token (T tool), fire → roll dialog shows a **Range** dropdown pre-set to the measured band, with "measured Nm". TN pre-fills to base + range mod (Short +0 / Medium +1 / Long +2 / Extreme +5).
-  - **In:** firearm vs target 37m, Assault Rifle (`50/150/350/550`) → Short, TN 4. At 200m → Long, TN 6. At 600m → "beyond Extreme" warning, TN 9.
-- **Override:** change the dropdown → TN recomputes live; or edit the TN field directly. **In:** auto says Long (TN 6); GM picks Medium → TN becomes 5.
-- **Strength-scaled (bows/thrown):** bands = STR × multiplier. **In:** STR 5 Bow (`1/10/30/60`) → bands 5/50/150/300m; target 40m → Medium.
-- **Per-weapon override:** item sheet "Range Override" = "5/15/30/50" wins over the category table.
-- **No tokens / no scale:** no dropdown; set TN manually (unchanged behaviour).
-
-### Attacking from the canvas - passed
-- **Token HUD:** select an owned token → 🎯 button → weapon picker lists *ready* weapons (firearm w/ ammo, equipped melee, thrown w/ qty, bow/crossbow w/ nocked round, slings) → fires the normal flow. One ready weapon → fires immediately. **In:** runner with loaded pistol + equipped sword → picker shows both.
-- **Hotbar drag:** drag a weapon row from the sheet to the hotbar → "Fire: \<weapon\>" macro created → click fires it. ⚠ Script macros only run for users granted script-macro permission; the Token HUD works for everyone.
-
-
-### Dodge (binary) - passed
-Defender commits dice → after attack rolls → dodge card appears.
-- Dodge hits **≥** attack hits → **complete miss**, no damage proceeds.
-- Dodge hits **<** attack hits → **full staged damage** proceeds (net hits do NOT reduce staging).
-
-### Soak TN - passed
-Formula: `max(2, Damage Power − Armor)`
-
-| Power | Armor (Ballistic) | Soak TN |
-|---|---|---|
-| 9 | 5 | 4 |
-| 6 | 0 | 6 |
-| 4 | 8 | 2 (min) |
-
-### Damage staging (after soak) - passed
-Every 2 soak hits = 1 stage down (D→S→M→L). Below L = fully soaked.
-
-**In:** `9S` damage, 4 soak hits → staged down 2 → `9L`. 6 soak hits → `9L` → fully soaked.
-
-### Assign Damage button - passed
-After soak resolves → **🩸 Assign \<Level\> \<Stun/Physical\> Wound to [Name]** button (e.g. "Assign Serious Stun Wound to Dave Decker"). The **Power number is dropped** (it doesn't change wound severity — only the level does), and "Wound" is used instead of "damage" for clarity. Click → wound track updates (boxes from L/M/S/D = 1/3/6/10), button disables. This wording is shared across **all** combat cards (ranged, melee, spell, drain, matrix/IC, vehicle).
-
-Boxes applied per level:
-| Level | Boxes |
-|---|---|
-| L | 1 |
-| M | 3 |
-| S | 6 |
-| D | 10 |
+| Name | Setup |
+|------|-------|
+| **Shooter** | Human. QUI 5, INT 5, WIL 4 (Combat Pool 7). Pistols 4 with spec "Ares Predator" level 1. Firearm *Ares Predator*, 9M, SA, Heavy Pistol, 15(c), loaded. No SMG skill. An SMG item. |
+| **Target** | Human. Body 4, QUI 4. Armour *Vest* 5/3 equipped. No Athletics. |
+| **Mage** | Human. INT 5, WIL 5, Magic 4, CHA 4. Sorcery 4, Conjuring 4. Spells: *Manabolt* (combat, Mana, target W, drain (DL)) and *Flamethrower* (combat, Physical, LOS, **Elemental** ticked, drain (DL+1)). |
+| **Rigger** | Human. QUI 4, INT 6 (Reaction base 5). VCR rating 1 (cyberware). Car 4, Gunnery 4. Combat Pool 7. |
+| **Car** | Vehicle, Handling 4, Autonav 2, Body 3, Armor 3, Sensor 3, Sig 5. Driver = Rigger. A vehicle weapon 9M. |
 
 ---
 
-## 6. Melee Combat - passed
-
-Click melee weapon → target dialog → boxing card appears for both sides simultaneously.
-
-### Adjacency (warn only)
-Melee reaches **adjacent squares only**. If both attacker and target are tokens on a scene and the target isn't in an adjacent square, a warning posts ("…Nm away — out of reach for a melee attack") but the attack **still proceeds**. Reach affects TN, not range.
-- **In:** attacker and target on neighbouring squares → no warning. Target several squares away → warning, boxing card still appears. Off a scene / no tokens → no warning.
-
-### TN formula
-`4 − own reach + woundMod`
-
-**In:** Attacker reach 1 → TN `4 − 1 = 3`. Reach 0 → TN 4.
-
-### Defender auto-selects weapon
-1. Equipped melee item (equippedMelee field)
-2. First unarmed/cyber item found
-3. Bare hands: STR + M damage
-
-### Net hits → staging
-Winner hits − loser hits = net successes → stage up base damage.
-
-**In:** Attacker 3 hits, defender 1 hit → net 2 → base weapon `6M` stages up 1 → `6S`.
-
-### Loser soak
-Loser gets Resist Damage button → soak card for their Body dice vs TN power − armor. Same soak/assign flow as ranged.
-
----
-
-## 7. Unarmed Combat - passed
-
-A built-in **Unarmed Combat** entry is always available — it's not a real item (uneditable).
-- **Where:** top of the Weapons tab's **Cyber & Unarmed** section (a row with a dice icon), and in the canvas Token-HUD attack picker.
-- **Damage:** `(STR)M Stun`. **In:** STR 4 → `4M Stun`.
-- **Pool / skill choice:** Unarmed Combat and Martial Arts (`MA:`-prefixed, e.g. `MA:Karate`) skills are interchangeable — use the **highest-rated** among them; if none exist, the **interactive Default dialog** opens (see §9).
-- Runs the normal melee flow (target → adjacency warn → boxing card → soak).
-- **In:** `Unarmed Combat 4` only → boxing card uses **Unarmed Combat 4**, TN 4.
-- **In:** `Unarmed Combat 4` and `MA:Karate 6` → boxing card uses **MA:Karate 6** (highest), TN 4, **not** defaulting.
-- **In:** no Unarmed Combat and no MA skill → Default dialog pops; choose Attribute → Strength 4 → boxing card shows **STR 4 dice, TN 8 (4+4), Pool max 0**. Choosing Skill/Spec uses ½ rating, +2/+3 TN, pool allowed.
-- **In:** both attacker and defender lack a skill → **both** get the dialog (attacker first, then defender).
-- **In:** Token HUD attack picker lists "Unarmed Combat" alongside ready weapons → choosing it runs the unarmed attack.
-- The defender's bare-hands fallback is also `(STR)M Stun` (aligned).
-
----
-
-## 8. AoE / Grenades (RAW scatter-first) - passed 
-
-Needs a scene with tokens. Flow: **nominate** the blast point (drag the template, Confirm) → **roll to throw** → scatter **relocates** the blast → re-detect who's caught → soak.
-- **In:** throw a grenade, place the template, set grenade type → throw TN auto-fills from the Grenade Range Table for that type (Standard/Aero = STR-scaled, Launcher = fixed); changing the type updates the TN.
-- **In:** roll the throw. Scatter = (1d6 standard / 2d6 aero / 3d6 launcher) − **2m per success** (4m aero/launcher). The chat reports direction (relative to throw: 1 overthrow … 4 short) + distance; a result template appears where it landed.
-- **In:** **0 successes → grenade does NOT vanish** — it scatters the full rolled distance, lands somewhere, and hits whoever's in range there (possibly no one, possibly the thrower).
-- **In:** scatter carries the blast onto a bystander / the thrower → they get a soak card; the nominated target may be missed entirely. (This is intended — grenades are deadly.)
-- Per-target power = base damage − distance from the (scattered) epicentre. Damage is **not** staged up by successes.
-- **Confined Space (Chunky Salsa):** tick the box → after the throw + scatter, the Chunky Salsa GUI opens seeded with whoever was caught; draw walls / drag positions → it returns each target's code into the soak cards.
-
-### Blast power at distance - passed
-`Power at target = weapon power − distance in metres` (from the scattered epicentre).
-
-**In:** Grenade power 12, target 4m from where it landed → effective power **8**.
-
-### Blast power at distance
-`Power at target = weapon power − distance in metres`
-
-**In:** Grenade power 12, target 4m away → effective power **8**.
-
-Multiple walls/reflections: additional power penalty applied per path. All wave hits on a target are summed.
-
-Each target gets their own Resist Damage button → soak flow runs per-target.
-
-### Thrown-weapon quantity (tracking on) - passed
-Thrown weapons / grenades (`thrown` type, or `projectile` with a thrown category) carry a **Quantity** and are decremented 1 per throw. Bows/crossbows are never consumed. The weapons-tab thrown section shows `×qty` (amber ≤2, red at 0).
-
-- **In:** grenade quantity 3 → throw it → quantity **2**, card resolves as normal.
-- **In:** quantity 1 → throw → quantity **0**, "last one" warning, dice icon now disabled.
-
-
----
-
-## 9. Skill Rolls
-
-### With skill rating
-Pool = skill rating (wound mod adds to TN, not pool)
-
-**In:** Pistols 5, no wounds → 5 dice.
-
-### Specialisation bonus - passed 
-Pool = skill rating + 2 (when spec applies)
-
-**In:** Pistols 5, specialisation "Ares Predator", firing an Ares Predator → **7 dice**.
-
-### Defaulting (no skill) — interactive SR3 Default Table - passed
-When a roll has **no appropriate skill**, a dialog pops asking how to default. Three tiers:
-
-| Default to | TN modifier | Dice pool | Pool dice |
-|---|---|---|---|
-| Specialization | +3 | ½ underlying skill **base** rating (round down) | allowed |
-| Skill | +2 | ½ chosen skill rating (round down) | allowed |
-| Attribute | +4 | full attribute value | **not allowed** |
-
-- The conditional dropdown lists **all** the actor's active skills / specialisations (the GM judges
-  relevance) and every attribute. Live preview shows resulting dice / TN mod / pool-allowed.
-- **Cancel** aborts the whole action.
-
-**In:** untrained skill → roll → choose **Attribute → Intelligence 4** → pool **4**, TN +4, no pool
-dice. Roll label includes `Defaulting → Intelligence 4, TN +4 (no pool)`.
-**In:** choose **Skill → Pistols 5** → pool **2** (⌊5/2⌋), TN +2, may add combat pool.
-**In:** choose **Specialization → Pistols (Ares) base 5** → pool **2** (⌊5/2⌋), TN +3, may add pool.
-
----
-
-## 10. Attribute Rolls - passed
-
-Click attribute die on Bio/Attributes tab → rolls pool equal to attribute value vs chosen TN.
-
-**In:** Body 5, TN 4 → 5 dice chat card.
-
----
-
-## 11. Spellcasting 
-
-Combat spells are a single **opposed (resisted) test** — like melee, not like a ranged attack + soak.
-Full flow: Cast → Force **+ Damage Level** dialog → Target selection (**no dodge**) → Magic Pool allocation → **Sorcery vs TN = the spell's Target attribute** (e.g. target Willpower) → per-target **Resist Spell** (that same attribute vs **TN = Force**) → **net stages the damage** → Assign Damage. Caster also gets a Drain button. **There is NO soak step after the resist.**
-
-### Force + Damage Level dialog
-Spells have **no damage code** — power = Force, and the level is chosen at cast. For a **Combat-category** spell the cast dialog shows a **Damage level** dropdown (Light/Moderate/Serious/Deadly, default Moderate). The chosen level sets the base damage `(Force)(level)` for the target **and** the caster's drain level. Non-Combat spells (Heal, Detect…) show no dropdown.
-
-**In:** Manabolt (Combat) → dropdown defaults **Moderate**; pick **Serious** → base `(F)S`, drain level S. The spell item sheet has **no Damage Code field**, and a spell is only flagged "incomplete" if its **Drain** is blank.
-
-### Damage track follows spell Type (Mana = Stun, Physical = Physical)
-The target's damage track is **not** read from the Damage text — it's the spell `Type`: **Mana → Stun**, **Physical → Physical**. (Drain track is separate: Stun, or Physical if Force > Magic.)
-
-**In:** Manaball (Type Mana) `5S`, net 5 → **6D Stun**. A Physical spell at the same numbers → **6D Physical**.
-
-### Sorcery pool
-Skill rating + committed magic pool dice.
-
-**In:** Sorcery 5, 2 magic pool committed → **7 dice**.
-
-### Cast result card shows TN source + staging
-The caster's result card reads: **"🔮 <Spell> (<base>) cast — N successes vs TN X (Target's Attribute)"** then **"N hits stages up ×K. base → staged"** (the cast's own staging, K = ⌊hits/2⌋; the target's resistance then reduces it via net).
-
-**In:** Manaball (5M) vs Dave Decker, 4 hits, TN 3 → "🔮 Manaball (5M) cast — 4 successes vs TN 3 (Dave Decker's Willpower)" / "4 hits stages up ×2. 5M → 5D". With 1 hit → "1 hit — no stage up. 5M".
-
-### Cast TN = the spell's Target attribute (NOT Force)
-The caster rolls Sorcery vs **TN = the target's attribute named in the spell's Target field**. Codes: `W`→Willpower, `B`→Body, `I`→Intelligence, `Q`→Quickness, `F`→Force, or a fixed number. The **Force** is the TN for the *resistance* roll, not the cast.
-
-**In:** Manaball (Target W), target Willpower 2 → cast **TN 2**. Same spell vs Willpower 5 → cast TN 5.
-
-### Target-code parsing (suffixes stripped, no errors)
-Any `(R)/(T)/(RC)/(V)/(DT)` suffix is descriptive — it's stripped before parsing, so the base code drives both the cast TN and the resist attribute. `OR`/blank/unknown → Mana=Willpower, Physical=Body.
-
-**In:** Target `W(R)` → Willpower (same as `W`). `B(T)` → Body. `I` → Intelligence. `Q` → Quickness. `4(V)` → fixed TN **4** (resist defaults to Willpower). `F` → cast TN = Force. None of these throw or fall back wrongly.
-
-### Force vs Magic (drain Stun/Physical)
-- Force ≤ **Magic attribute** → drain is **Stun**.
-- Force > **Magic attribute** → drain is **Physical** (warning shown in Force dialog). SR3 RAW — Magic, not Sorcery.
-
-**In:** Magic 5, Force 5 → Stun. Magic 5, Force 6 → Physical. (Sorcery rating is irrelevant here.)
-
-### Drain TN from the drain code
-The spell's **Drain** code sets the resist TN: `F`→Force, then the math is evaluated (min 2). Include a level letter (L/M/S/D) or it defaults to S.
-
-**In:** drain `(F/2+1)M`, Force 4 → TN `4/2+1 = 3`, level M. Drain `(F/2)S`, Force 6 → TN 3, level S.
-
-### Resist Spell = opposed, net stages the damage (NO soak)
-Target rolls the **same attribute named in the spell's Target field** (the resist reuses the same parser as the cast, so it always matches — W→Willpower, B→Body, I→Intelligence, Q→Quickness) — **attribute only, no pool** — vs **TN = Force**. **Net = caster successes − resister successes**:
-- net ≤ 0 → **"Spell resisted — no effect"** (no Assign button).
-- net ≥ 1 → base damage (Power = Force, the spell's level) staged up by net (every 2 net = +1 level) → **Assign Damage** button. No further soak card.
-
-### Worked example (Manaball, Target W, Force 6)
-Caster Sorcery 4 / Willpower 4; target Street Sam Willpower 2; base level Moderate (M).
-1. **Cast:** Sorcery 4 vs **TN = target Willpower 2** → say **3 successes**.
-2. **Resist:** target Willpower **2** dice vs **TN = Force 6** → say **1 success**.
-3. **Net = 3 − 1 = 2** → +1 stage → **M → Serious (S)** → **Assign Serious Stun Wound** (Mana spell; no armour, no soak).
-4. **Drain:** (Damage Level +1 = S), Drain Power = Force÷2 = **3** → caster Willpower 4 vs TN 3 stages it down (unchanged step — works as before).
-
-### 0 successes (cast)
-Spell fails — no Resist buttons — but the Drain button still appears.
-
-### Area spells (AoE) — canvas template + auto-detect
-
-Set the spell's **Range** to an `(A)` value (`LOS (A)` or `Touch (A)`) — there is **no AoE checkbox**; the `(A)` in the Range code is what makes it area-effect. On cast:
-- The **Force dialog** also shows an **Area radius (m)** input, defaulting to the caster's **Magic** attribute (editable).
-- Then a purple circle follows the cursor → **left-click** places it, **right-click/Esc** cancels.
-- **Every live actor inside the radius (except the caster & vehicles) is auto-targeted** — no checkbox list. **No scatter, no falloff**: each caught target resists at full Force (normal per-target staging).
-- A purple **Region** area marker is drawn for **all players**; the result card has a 🧹 **Clear** button (warning-free).
-- Empty area → casts anyway, drain still applies.
-- **Off a scene** → falls back to the old manual checkbox target list.
-
-**In:** Magic 6 caster, AoE spell → Force dialog radius pre-fills **6**; place over 3 tokens → 3 Resist Spell buttons + 1 Drain button + purple area marker + Clear button.
-**In:** place over empty ground → "no targets in the 6m area — casting anyway", only the Drain button + marker.
-
-### Casting from the canvas (🎯 Token-HUD)
-
-Combat/damaging spells (those with a damage code) on an **Awakened** actor appear in the 🎯 attack picker alongside weapons; choosing one runs the normal cast flow. Utility/health spells (no damage code) and mundane actors are excluded.
-
-**In:** mage with Manabolt `8M` + a pistol → 🎯 picker lists both; pick Manabolt → Force dialog opens. **In:** mage with only Heal (no damage) → 🎯 does not list it.
-
----
-
-## 12. Drain
-
-After spellcasting, Resist Drain button on caster.
-
-### Drain code = two modifiers; ½F and the damage level are the implicit base
-- **Power → resist TN** = ⌊Force/2⌋ + the **number outside the brackets** (½F is implicit; default +0).
-- **Level** = the cast **Damage Level** + the **number inside the brackets** (`(+1)` or `(DL+1)`/`(Damage Level +1)` = +1 stage; `(DL)`/`()` = +0; `(DL-1)` = −1).
-
-| Drain code | Force | cast level | TN | Drain level |
-|---|---|---|---|---|
-| `(DL+1)` | 6 | S | 3 | **D** (S +1) |
-| `(DL+1)` | 6 | M | 3 | **S** (M +1) |
-| `(DL)` | 6 | M | 3 | M |
-| `(DL-1)` | 6 | S | 3 | M |
-| `+1` (power mod) | 6 | S | **4** (½F+1) | S |
-| `+1(+1)` | 6 | S | 4 | D |
-| `(F/2+1)S` (legacy F-formula) | 6 | M | 4 | M |
-| `(F/2)S` (Heal, non-damaging) | 6 | — | 3 | S |
-
-**In:** Manaball drain `(DL+1)`, cast at **Force 6 Serious** → **3D** (TN ⌊6/2⌋=3, level Serious+1=Deadly), resisted with Willpower — **Stun** (or Physical if Force > Magic). No more "Could not parse drain formula" error.
-
-Pool: Willpower + committed Magic Pool dice.
-
-### Drain staging from resist hits
-Every 2 hits = 1 stage down (S→M→M→L→fully resisted).
-
-### Assign Drain button
-**⚡ Assign \<Level\> \<Stun/Physical\> Wound to [Caster]** → applies boxes to correct track, disables.
-
----
-
-## 13. Dispelling
-
-Roll Sorcery (+ Dispelling spec bonus if applicable) + optional spell pool vs TN = Force of target spell.
-
-**In:** Sorcery 5, spec bonus, Force 6 → **7 dice vs TN 6**.
-
-Each 2 net hits over defender's Sorcery roll = 1 stage of Force reduction (not yet fully wired into effects, but roll + drain resolve).
-
-Dispeller resists drain as normal.
-
----
-
-## 14. Conjuring / Summoning
-
-SR3 RAW. Summon dialog (Magic tab): pick spirit + Force + **Hold back dice** (0…Conjuring−1, saved for the Drain Resist). The dialog previews the drain level (Force-vs-Charisma) and Stun/Physical, with a totem/foci reminder.
-
-### Step 2 — Conjuring Test (straight success test)
-Pool = **Conjuring skill − held-back**, TN = **Force**. **Each success = one service** (no spirit-resistance roll). 0 successes → "Conjuring failed — no spirit appears (Drain still applies)".
-
-**In:** Conjuring 6, hold back 2, Force 4 → roll **4 dice vs TN 4**. 3 successes → **3 services**, "Confirm Summoning" button (creates the spirit, adds to combat).
-
-### Step 3 — Drain Resistance
-Always, even on failure. **Level from the Force-vs-Charisma table** (F ≤ ½C Light, ≤ C Moderate, ≤ 1.5C Serious, else Deadly). **TN = Force.** Pool = **Charisma + held-back dice** (no Willpower; totem/foci added by GM via the editable field). **Physical if Force > Magic, else Stun.**
-
-**In:** Force 4 vs Charisma 4 → Moderate; held back 2 → drain pool = Charisma 4 + 2 = 6, TN 4. Force 4 vs Magic 5 → **Stun**. Force 7 vs Charisma 4 → Deadly.
-
-### Step 4 — Result
-"✅ ... successfully summoned a \<Spirit\> (Force F). It is bound for X services."
-
----
-
-## 15. Assensing
-
-Intelligence roll vs TN (entered in dialog).
-
-**In:** INT 5, TN 4 → 5 dice vs TN 4.
-
-Aura Reading complementary roll button appears on result card — rolls Assensing skill after first Assensing roll.
-
----
-
-## 16. Astral Combat
-
-Both combatants must be in astral space or dual-natured. Click Roll button on astral boxing card.
-
-### Attack / defence dice
-Sorcery skill (+ 2 if Astral Combat spec), or **defaulting** (interactive — see §9, linked attribute = Willpower).
-
-**In:** Sorcery 5, no spec → **5 dice**, TN 4. No Sorcery → the Default dialog opens; **both sides**
-are prompted (attacker first, defender second) when both lack Sorcery. Choosing Attribute → WIL 4
-gives **4 dice**, TN **8** (4 + 4), astral pool **0**.
-
-### TN: 4 (both sides)
-
-### Damage
-Unarmed: Charisma + M Stun
-Armed (focus): Charisma + weapon focus damage code
-
-**In:** CHA 4 → bare astral damage `4M Stun`.
-
-### Net hits → staging
-Same as physical melee — every 2 net hits = +1 stage.
-
-### Soak
-Loser rolls Willpower vs TN = winner's Charisma.
-
-**In:** Winner CHA 5 → soak TN **5**.
-
----
-
-## 17. Astral Modes (Awakened characters only)
-
-Set on the Magic tab. Only one active at a time; clicking active button deactivates.
-
-| Mode | Badge in tracker | Initiative formula |
-|---|---|---|
-| Physical Plane | Grey "Physical" | Normal |
-| Dual Natured | Amber "Dual Nat." | Normal |
-| Astral Projection | Purple "Astral" | INT + 20 + 1d6 |
-
-- Clicking Astral Projection on a character with INT 5 → initiative card shows base **25 + 1d6**.
-
----
-
-## 18. Matrix
-
-### User modes (Matrix tab)
-
-| Mode | Initiative formula | Notes |
-|---|---|---|
-| Tortoise (TRM) | REA + woundMod + 1d6 | +2 TN to all Matrix actions; wired reflexes apply |
-| AR | REA + woundMod + 1d6 | Wired reflexes apply |
-| VR-Cold | REA + woundMod + 1d6 | Wired reflexes apply; dumpshock = Stun |
-| VR-Hot | (REA_base + woundMod + Response×2) + (1+Response)d6 | Wired reflexes excluded; Response replaces them; dumpshock = Physical |
-
-### Hacking pool
-Formula: `⌊(INT + MPCP) / 3⌋` — displayed on sheet when cyberdeck is equipped.
-
-| INT | MPCP | Expected Pool |
-|---|---|---|
-| 6 | 6 | 4 |
-| 5 | 9 | 4 |
-
-### IC wound track
-IC soak roll result → **💉 Assign \<Level\> Matrix Wound to [IC name]** button → updates IC `system.woundValue`.
-
-IC wound max = `rating × 2`. Hitting max = destroyed.
-
----
-
-## 19. Matrix Combat — Cybercombat (Decker attacks IC/Agent)
-
-**Prerequisites:** Decker must be connected to a host (User Mode button → host selection dialog). IC must be deployed from a host sheet. Both must share the same `activeHostId`.
-
-Flow: Cybercombat button on decker sheet → **target dialog** (lists all actors on same host) → **boxing card** posts with both sides editable → GM clicks **Roll!** → both wave cards posted → result card.
-
-### Boxing card layout
-
-Both attacker (Decker) and defender (IC/Agent) shown side-by-side. Each corner has editable:
-- **Skill** dice (pre-filled from skill rating; if no Cybercombat skill, the **interactive Default dialog** opens first — see §9 — and pre-fills the chosen pool)
-- **Pool** (hacking pool, 0 to available; 0 for IC/Agent side; **0** when defaulting to an attribute)
-- **TN** (pre-filled 4, + MCM penalty for decker, + the chosen default TN modifier)
-- **Damage** code (editable text)
-
-Firewall and soak pool shown read-only in each corner for reference.
-
-### TN is always 4
-
-**In:** Decker cybercombat skill 5, TN pre-filled **4** → **Out:** boxing card shows 4 in TN field.
-
-### Decker damage code
-
-| Condition | Damage code |
-|---|---|
-| Has Attack/Offensive category program | `${currentRating or rating}S` |
-| No such program (fallback) | `${deck.MPCP}L` |
-
-**In:** Attack utility Rating 5 → damage `5S` pre-filled. No attack utility, MPCP 8 → damage `8L`.
-
-### MCM penalty pre-applied to decker TN
-
-| MCM boxes | TN penalty |
-|---|---|
-| 0–2 | 0 |
-| 3–5 | +1 |
-| 6–7 | +2 |
-| 8+ | +3 |
-
-**In:** 6 deck damage boxes → decker corner TN pre-filled **6** (4+2).
-
-### Tri-state outcome (result card after Roll!)
-
-**Attacker (decker) more hits:**
-- Net hits staged into decker's damage code
-- **Out:** IC/Agent gets **💻 IC Name: Resist Matrix Damage (Rating N)** button
-- Soak TN = `max(2, Power − IC Firewall)` where IC Firewall = host's Security Threshold
-
-**Defender (IC/Agent) more hits:**
-- Net hits staged into defender's damage code
-- **Out:** Decker gets **🛡 Decker Name: Resist Matrix Damage (MPCP N)** button
-- Soak TN = `max(2, Power − Decker Firewall)` where Decker Firewall = own deck's Firewall attribute
-
-**Tie:**
-- **Out:** "Tie! X vs X — no damage dealt."
-
-### Net hit staging
-
-| damage code | Net hits | Staged result |
-|---|---|---|
-| 6S | 0 net | 6S (unchanged) |
-| 6S | 2 net | 6D |
-| 6L | 4 net | 6S |
-
-### Soak pool — IC soaks with IC Rating (not System Rating)
-
-**In:** IC Rating 5, soak TN 4 (Power 6, host threshold 2) → **Out:** soak card pre-filled pool **5**, TN **4**.
-
-### Soak pool — Decker soaks with MPCP
-
-**In:** Decker MPCP 8, soak TN 3 (Power 5, Firewall 2) → **Out:** soak card pre-filled pool **8**, TN **3**.
-
-### Hacking pool
-
-Decker allocates hacking pool dice in the boxing card Pool field. Spent on Roll! click.
-
-**In:** Hacking pool 4, enter 2 in Pool field → pool reads **2** after roll.
-
----
-
-## 20. Matrix Combat — IC/Agent attacks Decker
-
-**Prerequisites:** IC must be deployed from the host sheet (sets `deployed: true` and `activeHostId`). Agent must be added to the host's Active Agents (sets `activeHostId`). Decker must be connected to the same host. Target list = all actors sharing the same `activeHostId`.
-
-Flow: IC/Agent Attack button → **target dialog** (host-based list) → **boxing card** posts with both sides editable → GM clicks **Roll!** → result card.
-
-### Boxing card — IC/Agent side
-
-- Skill = IC/Agent `rating` dice, TN 4
-- Hacking Pool = 0 (IC/agents don't have hacking pool)
-- Damage = IC's `system.damage` field or `${rating}S` fallback
-
-### IC damage code
-
-| IC has `system.damage` set | Damage used |
-|---|---|
-| Yes (e.g. `6M`) | `6M` |
-| No | `${icRating}S` (e.g. Rating 5 → `5S`) |
-
-### Agent attack flow (auto-selects best program)
-
-Agent's Attack button → target dialog → boxing card. Agent's attack program is **auto-selected** as the highest-rating Attack/Offensive program from the operator's deck. Damage code pre-filled in the boxing card and editable by GM.
-
-**In:** Agent with operator whose deck has "Attack" (Rating 4) → boxing card damage pre-filled `4S`. GM can edit before rolling.
-
-### IC deployment flow
-
-Host sheet → Security Sheaf tab → Trigger Step → **⚔ Deploy** button (or Stocked IC → **⚔ Deploy to Encounter**) → IC added to combat + `deployed: true` + `activeHostId` set → IC now appears in matrix target lists.
-
-IC sheet shows **⚔ Deployed** badge and host name. **✕ Clear** button resets deployment for reuse.
-
-**In:** Agent with no Attack programs on operator's deck → dialog skipped, damage falls back to `${agentRating}L`.
-
-**In:** Agent with no operator linked → damage falls back to `${agentRating}L`.
-
-### Boxing card — Decker side (defender)
-
-- Skill = decker's Cybercombat (or the interactive Default dialog — see §9 — when no skill)
-- Hacking Pool = available hacking pool (0 to max; **0** when defaulting to an attribute)
-- TN = 4 + MCM penalty + chosen default TN modifier
-- Damage = decker's own attack program or MPCP-L (for counter-attack)
-
-### Firewall reference
-
-| Side | Firewall source (soak TN reduction) |
-|---|---|
-| IC | Host's Security Threshold |
-| Agent | Operator's cyberdeck Firewall attribute |
-| Decker | Own cyberdeck Firewall attribute |
-
-### Tri-state outcome (same result card as §19)
-
-- Attacker (IC/Agent) more hits → decker soaks with MPCP
-- Defender (decker) more hits → IC/agent soaks (IC: System Rating; agent: Rating)
-- Tie → no damage
-
----
-
-## 21. Matrix Combat — Program Degradation (Agents)
-
-### Setup
-
-- Operator actor with cyberdeck equipped
-- Deck has an Attack program with `degradable: true`, `rating: 3`, `currentRating: 0` (initial — means "use base rating")
-- Agent actor with `operatorActorId` set to operator
-
-### Effective rating rule
-
-| `currentRating` | Effective rating used |
-|---|---|
-| 0 (never degraded) | `rating` (base) |
-| > 0 | `currentRating` |
-
-### On each use — decrement
-
-After agent attack roll resolves (regardless of hit count):
-- If program is Degradable, `currentRating` decrements by 1
-- Amber chat card: **💻 Program Degraded — [Name]: Rating 3 → 2 (on [Operator]'s deck)**
-- Both decker and agents using the same deck now see effective rating **2**
-
-**In:** Attack (Degradable, Rating 3, currentRating 0) used → **Out:** currentRating set to **2**, degradation card posted.
-
-### Use sequence
-
-| Use # | currentRating before | Effective rating | currentRating after |
-|---|---|---|---|
-| 1st | 0 | 3 | 2 |
-| 2nd | 2 | 2 | 1 |
-| 3rd | 1 | 1 | crash |
-
-### Crash at Rating 1
-
-When effective rating = 1 and the program is used:
-- Program item **deleted** from operator's items
-- Red chat card: **💻 Program Crash — [Name]: Rating 1 degraded to 0, removed from [Operator]'s deck**
-- Program no longer appears in Attack Utility dialog for any agent
-
-**In:** Attack (Degradable, currentRating 1) used → **Out:** item deleted, crash card posted, agent attack falls back to `${agentRating}L` on next attack.
-
----
-
-## 22. Matrix — Firewall as Armor (Summary)
-
-| Actor type | Firewall source | Soak pool |
-|---|---|---|
-| Decker (character/NPC) | Own cyberdeck `firewall.base` | MPCP (`mpcp.base`) |
-| IC | Host's `securityTierThreshold` (IC lives on a host) | IC `systemRating` |
-| Agent | Operator's cyberdeck `firewall.base` (agent lives on a deck) | Agent `rating` |
-
-Soak TN = `max(2, stagedPower − Firewall)`.
-
-**In:** Staged power 8, Firewall 3 → TN **5**. Staged power 4, Firewall 6 → TN **2** (min).
-
----
-
-## 23. Matrix — Hacking Action (3-step threshold check)
-
-Flow: Hacking Action button → host / TN / threshold / pool dialog → roll → threshold check.
-
-**Defaulting:** with no Hacking/Computer skill the **interactive Default dialog** (see §9) opens
-before the action dialog; the chosen pool / TN modifier / pool-allowed are then baked into the
-dialog. Applies to the Hacking Action, node-prompt, and program-roll dialogs alike.
-
-### Security Tiers
-
-| Tier | Threshold | Description |
-|---|---|---|
-| Ivory | 0 | No security |
-| Blue | 1 | Low security |
-| Green | 2 | Standard |
-| Orange | 3 | Challenging |
-| Red | 4 | Threatening |
-| Black | 5 | Dangerous |
-| Ultraviolet | 6 | Deadly |
-
-### Threshold check
-
-- successes ≥ Security Threshold → action proceeds (chat card shows success)
-- successes < Security Threshold → action fails + Overwatch +1
-
-**In:** Hacking 5, TN 6, threshold 2. Roll 3 successes → threshold met, action proceeds. Roll 1 success → fail, Overwatch increments.
-
-### Overwatch track
-
-Each failed threshold check increments the host's `system.overwatchCurrent`.
-
-**In:** Overwatch at 3, fail → reads **4**. At 9, fail → reads **10** and Convergence triggers.
-
-### Convergence
-
-Overwatch 10 → red **⚠ CONVERGENCE** card posts:
-- Dumpshock attack on decker: Power = host System Rating
-- Damage type: Stun (VR-Cold) or Physical (VR-Hot)
-- Soak card posted with Body dice
-
-**In:** Host System Rating 8, decker in VR-Hot → Convergence posts `8M Physical`, Body soak card.
-
----
-
-## 24. Matrix — Dumpshock
-
-Manual trigger via dumpshock button (or auto from Convergence).
-
-| Decker mode | Damage type |
-|---|---|
-| VR-Cold | Stun |
-| VR-Hot | Physical |
-
-Power = host System Rating (selected in dialog or set automatically from Convergence).
-
-**In:** System Rating 6, VR-Cold → `6M Stun` soak card. VR-Hot → `6M Physical` soak card.
-
-Soak: Body dice vs TN = Power (no armor reduction for dumpshock).
-
----
-
-## 25. Vehicles
-
-### Damage track
-All vehicles have a fixed **10-box** damage track regardless of Body. DESTROYED badge appears when all 10 are filled.
-
-**In:** Vehicle with Body 2 → track still shows **10 boxes**.
-
-### Vehicle initiative
-Confirm the correct formula fires based on `vcrMode` / `controlledBy` fields on the vehicle actor.
-
-| Mode | Expected formula |
-|---|---|
-| VCR (jumped-in) | Rigger REA + VCR level, (1+VCR)d6 |
-| RCD (remote) | Rigger REA, 1d6 |
-| Auto (no pilot) | Pilot rating, 2d6 |
-
-### Mode sync — actor sheet and vehicle sheet must agree
-Mode is stored on the vehicle actor (`system.vcrMode`, `system.controlledBy`). Both sheets read from and write to the same data.
-
-- Set VCR on the actor sheet vehicle tab → open vehicle sheet → VCR button is highlighted.
-- Set RCD on the vehicle sheet → switch back to actor sheet → RCD button is highlighted.
-- Activating VCR on one vehicle in a multi-vehicle list → all other vehicles switch to RCD automatically.
-- Entering VR-Cold or VR-Hot on the actor → any vehicle in VCR mode drops to RCD automatically.
-
-### Link Existing
-`+ Link Existing` dialog only shows in-world vehicle actors. Compendium-imported templates (isTemplate flag) must **not** appear.
-
-### Create & Link
-`+ Create & Link` dialog has a **Source** dropdown:
-- First option "-- Create blank --" → shows name input → creates a new blank vehicle actor.
-- Subsequent options are compendium entries (sr3e-vehicles, sr3e-drones, etc.) grouped by pack → creates a world actor from that entry with isTemplate cleared.
-
-In both cases the new actor is linked to the rigger and opens its sheet.
-
-### Vehicle soak TN
-Formula: `Damage Power` (no armor reduction for vehicles).
-
-**In:** Power 9 → soak TN **9**.
-
-### Assign Damage (vehicle)
-**🩸 Assign \<Level\> Wound to [VehicleName]** → updates `system.damage.value`. Capped at **10**.
-
-### Vehicle targeting TN
-Formula: `max(2, Signature − Sensor rating)` (or − VCR level if jumped in).
-
-**In:** Target Sig 4, Sensor 2 → TN **2**. Sig 4, Sensor 6 → TN **2** (min).
-
-### Chase — quarry & auto-distance
-Open **🚗 Chase Scene** (Rollable Tables tab). Add 2+ participants with vehicles + speeds.
-- Tick **Quarry** on one → its Distance box fades/locks (distance 0) and the checkbox clears on any
-  other vehicle (exactly one quarry).
-- Set quarry Speed 250 km/h, a pursuer Speed 275 km/h, pursuer Distance 350 → **Next Turn** →
-  pursuer closes by the speed difference; chat card reports e.g. "… → Xm behind (closing)".
-- Quarry faster than a pursuer → that pursuer's distance grows (opening); distance passing 0 → flips
-  to "Xm ahead". No quarry set → card notes distances weren't auto-updated.
-
-| Check | Expected |
-|---|---|
-| Tick Quarry on B while A is quarry | A unticks; only B is quarry |
-| Quarry box | faded/disabled, distance 0 |
-| Pursuer faster, Next Turn | distance decreases (closing), reported on card |
-| Quarry faster, Next Turn | distance increases (opening) |
-| Sign convention | + = behind, − = ahead |
-
----
-
-## 26. Pool Refresh
-
-### Combat pool
-End combat → GM prompted "Refresh all combat pools?" → Yes clears `combatPoolSpent` on all combatants.
-
-Mid-combat: manually via actor sheet Reset Pools button.
-
-### Pool spending during combat
-- Dodge: chosen dice deducted immediately from available combat pool.
-- Attack: chosen dice deducted.
-- Available = Derived pool − spent. Should never go below 0.
-
-**Test:** Combat pool 5, spend 3 on attack → available reads **2**. Try spending 4 more → capped at **2** actually spent.
-
----
-
-## 27. Damage Overflow
-
-Physical track full (10 boxes) → additional physical damage goes to overflow. Overflow track visible on character sheet. - Passed
-
-Stun track full → overflow goes to physical track. - Passed
-
-When overflow matches or exceeds body attribute show 'dead' - Passed
----
-
-## Foundry integrations (tokens / statuses / enrichers)
-
-### Token wound bars
-Newly-created character/npc tokens show Physical (bar1) and Stun (bar2) as bars that **fill as damage rises**, visible to owners on hover.
-- **In:** create a new character, drop a token → hover shows two bars. Tick 3 physical boxes → physical bar ~30% filled. (Existing pre-update actors need their prototype token bars set manually.)
-
-### Status icons
-- **Auto-synced:** toggling Astral Projection / Dual-Natured (magic tab), VR-Cold/Hot (matrix tab), or Full Defense sets the matching token status icon automatically; clearing removes it. **In:** set Astral → token shows the aura icon; switch to Physical → icon gone.
-- **Manual:** the token HUD status palette includes Sustaining a Spell, Full Defense, Dumpshocked (GM toggles).
-
-### Auto-defeated
-- **In:** fill a combatant's physical or stun track → in combat, the combatant is marked **defeated** (skull in tracker) and the token gets the unconscious icon. Heal below full → defeated clears.
-- **In:** physical full AND overflow ≥ Body → token shows the **dead** overlay.
-
-### Text enrichers (Biography / Notes)
-The Bio tab shows Background/Notes as read-only **enriched** text — `@UUID[...]` links and inline `[[/r ...]]` rolls render and are clickable. Click **✎ Edit** to reveal the textarea; saving re-renders back to enriched.
-- **In:** put `@UUID[Actor.xxx]{Mr. J}` in Background → displays as a clickable link, not raw text.
-
----
-
-## GM tools — Rollable Tables tab
-Chase Scene, Driving Test, Threat Clocks, Session Rewards, Chunky Salsa, Barrier Damage, Falling Damage and Escape Artist buttons now live on the **Rollable Tables** sidebar tab (not the combat tracker). Chase Scene, Driving Test & Threat Clocks show for all players; the rest are GM-only.
-- **In:** open Rollable Tables tab → buttons appear below the header. **Driving Test** → prompts for vehicle + driver, then the usual driving-test dialog. Same dialog opens from each vehicle sheet's Driving Test button.
-
-### Threat Clocks
-- **In:** GM clicks **🕐 Threat Clocks** → **+ Add Clock** → a new 6-segment clock appears (default
-  color cycles through a small palette). Click wedge 3 → fills to 3/6; click **+** → 4/6; click **−**
-  → 3/6. Edit the name field, change Segments to 8 (box re-renders an 8-wedge dial, fill clamps to
-  the new max), pick a color, tick **Visible to players**.
-- **In:** a player opens the same **🕐 Threat Clocks** button → sees only the one clock marked
-  visible, read-only (no wedge clicks, no +/− steppers), showing "4 / 8". A second hidden clock the
-  GM also created does not appear in the player's view at all.
-- **In:** with two clients open (GM + player), GM clicks a wedge → the player's already-open Threat
-  Clocks window updates immediately without needing to reopen it (world-setting sync via the
-  `updateSetting` hook).
-- **In:** GM clicks 🗑 on a clock → it's removed from both the GM and player views on next render.
-
-### Driving Test pool & TN (SR3 p.134)
-Base **TN = Handling**; TN modifiers via dropdowns (unfamiliar +1, stress, size +2/+3, weather +2/+4, terrain −1/0/+1/+3, combat +2, datajack −1, **VCR −2×rating**). The dice **pool** auto-composes (and is editable):
-- **Vehicle Skill + Autonav** out of combat.
-- **Action During Combat** selected → Autonav drops (pool = Skill), TN +2.
-- Driver with a VCR, **Using VCR** selected → Autonav dropped, **Control Pool = Vehicle Skill** added, TN −2×VCR.
-
-**In:** Skill 4 / Autonav 2, no VCR, not combat → pool **6**, TN = Handling. Tick combat → pool **4**, TN +2. VCR 1 driver picks Using VCR → pool = **4 + 4 (skill)**, Autonav gone, TN −2.
-- **In:** driver with **no matching vehicle skill** → the **interactive Default dialog** opens (§9, linked attribute = Reaction); the chosen pool/TN-mod flow through (Attribute = +4 TN; Skill/Spec = ½ rating, +2/+3 TN).
-
-> Note: the §28/§29 references to "combat tracker sidebar" below are historical — these buttons moved to the Rollable Tables tab.
-
-## 28. Escape Artist
-
-Triggered via the **🔓 Escape Artist** button (Rollable Tables tab, GM only).
-
-### Pool
-
-| Situation | Pool |
-|---|---|
-| Athletics skill, no spec | Athletics rating |
-| Athletics + Escape Artist spec | Athletics rating + 2 |
-| No Athletics (defaulting) | interactive Default dialog — see §9 (linked attribute = Body) |
-
-### Restraint TN table
-
-| Restraint | TN |
-|---|---|
-| Ropes | 4 |
-| Handcuffs | 6 |
-| Straitjacket | 8 |
-| Containment Manacles | 10 |
-
-TN modifier field in dialog: positive values reduce TN (e.g. Pain Resistance levels). Effective TN is clamped to minimum 2.
-
-### Success
-
-**In:** Athletics 5 (Escape Artist spec), Handcuffs (TN 6), no modifier → **7 dice vs TN 6**.
-
-1 success → escaped in **30 min** (5 × 6 ÷ 1). 3 successes → **10 min** (30 ÷ 3, rounded up).
-
-### Failure
-
-0 successes → chat card reads "Cannot try again for **30 minutes**" (5 × 6).
-
-### Defaulting
-
-**In:** No Athletics → preview shows "defaulting — choose at roll". On 🎲, the Default dialog
-opens (linked attribute = Body). Choose Attribute → Body 4 → pool **4**, Ropes effective TN
-**8** (4 + 4). Choosing Skill/Spec uses ½ rating, +2/+3 TN.
-
-### Pain Resistance modifier
-
-**In:** Handcuffs TN 6, adept with 3 levels Pain Resistance → TN modifier +3 → effective TN **3**.
-
----
-
-## 29. Falling Damage
-
-
-Triggered via the **🪂 Falling Damage** button (Rollable Tables tab, GM only).
-
-### Damage calculation
-
-| Distance | Power (dist÷2) | Level |
-|---|---|---|
-| 1–2 m | 1 | L |
-| 3–6 m | 2–3 | M |
-| 7–20 m | 4–10 | S |
-| 21+ m | 11+ | D |
-
-Impact armour reduces Power by `⌊Impact÷2⌋` before the Athletics test.
-
-**In:** 10 m fall, Impact armour 4 → Power `5 − 2 = 3`, Level S → base damage code **3S**.
-
-### Athletics test
-
-Pool = Athletics rating; if no Athletics skill, the **interactive Default dialog** opens (see §9).
-TN = distance in metres (+ chosen default TN modifier). Each success reduces Power by 1.
-
-**In:** Athletics 4, distance 10 → 4 dice vs TN 10.
-
-**In:** No Athletics → Default dialog → Attribute Body 4 → pool **4** vs TN **14** (10 + 4).
-
-### Athletics negates all damage
-
-**In:** Power 2 after armour, Athletics roll 3 successes → Power reduced to 0 → chat card reads "Athletics negates all damage", no soak card posted.
-
-### Soak card
-
-After the Athletics roll, a standard Resist Damage soak card posts for the faller using Impact armour (not Ballistic).
-
-**In:** Final power 3S → soak card shows TN = `max(2, 3 − Impact)`, Body dice editable.
-
-### No armour → armour reduction 0
-
-**In:** 6 m fall, no armour → Power 3, no reduction → base 3M → soak card posts for 3M.
-
----
-
-## 30. Matrix — Node Tracking (Character / NPC Sheet)
-
-The Matrix tab shows a node-tracking section when the actor is connected to a host (`activeHostId` is set).
-
-### Current node selector
-
-A dropdown lists all nodes on the active host. Selecting one stores `system.currentMatrixNode`.
-
-**In:** Decker connected to a host with nodes SAN, SPU, DS → dropdown shows those three → select DS → `currentMatrixNode` saved.
-
-### Mark chips
-
-Each mark is stored as a node ID. Chips display the node's abbreviation in green.
-
-- **+ Mark** button → dialog lists all host nodes → select one → chip appears.
-- **✕** on a chip → removes that mark.
-
-**In:** Decker has no marks → add mark on SPU → green "SPU" chip appears.
-**In:** Remove that chip → chip disappears, `matrixMarks` array is empty.
-
-### Auto-mark on Access Node success
-
-When a Hacking Action roll succeeds AND the prompt has `grantsAccess: true` (the Access Node prompt), a mark is automatically added for the current node.
-
-**In:** Decker in SPU, clicks "Access Node" Use button, rolls enough hits to meet Security Threshold → green "✓ Mark Granted — SPU" card posts + SPU chip appears on sheet.
-
-### Requires-mark prompt
-
-If a node prompt has `requiresMark: true` and the decker has no mark on that node, a confirmation dialog appears before the roll.
-
-**In:** Decker in DS with no mark, clicks "Duplicate / Download" Use button → dialog asks "This action requires a mark on this node. Proceed anyway?" → Cancel aborts roll, OK proceeds.
-
-### Link Lock
-
-Checkbox stored as `system.linkLocked`. No automated effect yet — GM reference flag.
-
----
-
-## 31. Matrix — Node Prompts (Use Buttons)
-
-Each node on a host has a `prompts[]` array. When a decker is in that node, the prompts list is shown on the Matrix tab.
-
-### Prompt badges
-
-- **OW↑** badge (amber) = `overwatchOnFail: true` — a failed threshold check increments Overwatch.
-- **+mark** badge (green) = `grantsAccess: true` — a successful Access Node roll auto-marks the node.
-
-### Use button — Hacking prompt (`overwatchOnFail: true`)
-
-Fires `rollPool` with `isHackingActionRoll: true`. Standard hacking flow: threshold check, overwatch on fail, auto-mark if `grantsAccess`.
-
-**In:** Decker clicks Use on "Duplicate / Download" (DS node, `overwatchOnFail: true`) → dialog to set TN and hacking pool dice → Hacking skill + pool dice rolled vs TN → threshold checked against host Security Threshold.
-
-### Use button — Computer prompt (`overwatchOnFail: false`)
-
-Fires plain `rollPool` with no hacking context. No threshold check, no overwatch.
-
-**In:** Decker clicks Use on "Host Services" (SAN node, `overwatchOnFail: false`) → dialog → Computer skill + pool dice rolled → success count shown, no security check.
-
-### Dim prompt (requires mark, no mark held)
-
-Prompts with `requiresMark: true` are dimmed (opacity 0.55) when the decker holds no mark on the current node. Still clickable but shows confirmation dialog first.
-
-**In:** Decker in DS, no mark, "Access Datafile" prompt (requiresMark) → appears dim → clicking shows confirmation before roll fires.
-
----
-
-## 32. Matrix — Security Sheaf Automation
-
-When a hacking action fails the Security Threshold check, Overwatch increments. If the host has a Trigger Step whose `step` number matches the new Overwatch count, a **GM-only** whisper card appears.
-
-### Sheaf prompt card
-
-Card shows:
-- Step description (if set)
-- IC assigned to that step (names)
-- Three buttons: **📢 Public**, **🔇 Silent**, **✗ No**
-
-**In:** Decker fails hack on a Green (threshold 2) host. Overwatch was 6, now 7. Trigger Step 7 has description "Killer deployed" with Killer IC assigned → whisper card appears for GM only. Players see only the amber "⚠ Overwatch: 7/10" card.
-
-### Public activation
-
-Clicks **📢 Public**:
-1. A visible chat card posts to all players: step number, description, IC names.
-2. Each regular IC in the step is deployed to the active encounter (`game.combat`) and its `system.deployed` and `system.activeHostId` are set. `system.currentMatrixNode` is set from the IC's stocked entry `nodeId`.
-3. Any Alert IC (actor `icType` starts with "alert") sets `system.alertCount` on the host instead of joining the encounter. Alert (Passive) → alertCount 1; Alert (Active) → alertCount 2.
-4. The trigger step's `triggered` checkbox is checked.
-5. All three buttons disable (one-shot guard).
-
-**In:** Step 7 has Killer IC + Alert (Active) → click Public → Killer appears in encounter, host alertCount set to 2, step 7 checked triggered, public chat posted.
-
-### Silent activation
-
-Clicks **🔇 Silent**:
-- Same deploy logic as Public (IC deployed, alert set, step triggered).
-- **No** public chat card. A GM-only whisper confirmation posts instead.
-
-**In:** Step 7 → click Silent → Killer deployed, alertCount 2, step triggered, GM sees "🔇 Sheaf level 7 activated silently." Players see nothing additional.
-
-### No activation
-
-Clicks **✗ No**:
-- Nothing happens beyond the already-posted Overwatch increment card.
-- All three buttons disable.
-
-### Already-triggered step
-
-If the matching trigger step is already `triggered: true`, no whisper card is posted.
-
-**In:** Step 7 triggered in a previous turn → Overwatch reaches 7 again (impossible in normal play, but resetting overwatch manually) → no sheaf prompt appears.
-
-### Alert IC in Active Presence tab
-
-Alert IC that are "deployed" via the sheaf (or Deploy button) appear in the host sheet's **Active Presence → Active Agents / IC** section with "⚔ Deployed" badge, same as regular IC.
-
----
-
-## 33. Host Sheet — Stocked IC Improvements
-
-### Node assignment dropdown
-
-Each stocked IC row has a node dropdown (pulls from host's `nodes[]`). Selecting a node stores `nodeId` on the stocked IC entry.
-
-**In:** Stocked IC list has Killer → select "CPU" from its dropdown → on next deploy, Killer's `system.currentMatrixNode` is set to the CPU node ID.
-
-### Deployed indicator
-
-Each row shows `⚔` (gold) when the IC actor has `system.deployed: true`, `·` (dim) otherwise. Updates when the host sheet re-renders.
-
-**In:** Deploy Killer from the sheaf prompt → host sheet re-renders → Killer row shows gold ⚔.
-
-### Deploy to Encounter applies node
-
-When IC is deployed (via sheaf prompt or ⚔ Deploy button), if its stocked entry has a `nodeId` set, `system.currentMatrixNode` is set on the IC actor automatically.
-
-**In:** Killer stocked with node = CPU → deploy → Killer actor `system.currentMatrixNode` = CPU node ID.
-
-### Hide All toggle — Stocked IC
-
-👁 button in the Stocked IC section header. If any IC are visible → hides all. If all hidden → reveals all.
-
-**In:** 4 IC visible → click 👁 → all show blur. Click again → all revealed.
-
-### Hide All toggle — Trigger Steps
-
-Same 👁 button in the Trigger Steps section header, same toggle logic.
-
-**In:** 10 steps, 3 triggered (visible) → click 👁 → all blurred. Click again → all revealed.
-
----
-
-## 34. Host Sheet — Operational Changes
-
-### GM-only visibility
-
-Non-GM users who attempt to open a host sheet see: *"Host sheets are visible to Game Masters only."* and the sheet does not open.
-
-**In:** Player double-clicks a host actor → warning notification, no sheet appears.
-
-### Overwatch + Alerts inline
-
-The Alerts section has been merged into the Overwatch section header row. Alert label (Passive / Active Alert (+2 TN) / Full Alert (+4 TN)) appears to the right of the OW count, with − and + buttons.
-
-**In:** alertCount 0 → right side shows grey "Passive" badge. alertCount 1 → amber "Active Alert (+2 TN)". alertCount 2 → red "Full Alert (+4 TN)".
-
-Alert description (no alert / active / full text) appears below the OW track, replacing the old static OW description.
-
-### Scroll position preserved
-
-Clicking the 👁 eye toggle (hide/show individual or all) no longer jumps the Security Sheaf tab back to the top. Scroll position is preserved across re-renders.
-
----
-
-## 35. Electronic Warfare — Flux / Footprint / ECM / ECCM / MIJI
-
-**Adds data-model fields → needs a full Foundry restart, not just F5.** Subsections below cover the
-core MIJI loop, the degradation modifiers, the Drone Comprehension Test and the IVIS Test.
-
-Two riggers, each with an Electronics skill specialised in *Electronic Warfare*, each linked as the driver of a vehicle.
-On each rigger's **Matrix tab → Rigger — Electronic Warfare**: set Deck, Flux, Protocol Module.
-On each vehicle's **Electronic Warfare tab**: set ECM, ECCM, Flux.
-
-1. **Footprint** — Intruder deck Flux 8, vehicle Flux 6, ECM 0 → derived Footprint shows
-   `⌊(8+6+0)/10⌉ = 1`. Click **↻ Recalc** → the Footprint field becomes 1. The Sig note reads
-   `TN = Sig − 1`.
-2. **Signal Monitor** — each channel starts **locked** (boxes + ±1 faded). Click **Infil** on
-   Command → it highlights and the controls unlock. **+1** raises degradation a box (tier shows
-   +1 Light → +2 Moderate at 4 → +3 Serious at 7 → Channel Lost at 10); **−1** lowers it; clicking
-   a box still sets it directly. Click **Infil** again → controls re-lock but the value is kept.
-   Reload the page → values + breach state persist. (Infil stays in sync with the Infiltration
-   panel's breached/clear tags.)
-3. **MIJI contest** — on the **defender** vehicle's EW tab click **⚡ MIJI Attack** → pick the
-   intruder vehicle, **Jamming**, channel **Command**. Card shows intruder dice = EW skill +
-   `min(Flux,skill)` complementary, TN = defender deck rating; defender TN = **intruder ECM**
-   (switch operation to Intrusion → defender TN flips to **intruder Protocol Module** and the
-   channel list narrows to System). Click **⚡ Roll MIJI Test** → both sides roll; if the intruder
-   nets >0, an **Apply N degradation** button fills the chosen channel (re-click is blocked); a
-   defender win posts "channel holds".
-4. **Infiltration** — **📡 Attempt Infiltration** → pick intruder → rolls EW vs `6 − (Protocol −
-   Deck)`; the allocation dialog lets you freely split successes **three ways** — channels (1 each),
-   **time reduction** (10 ÷ spent) and **Intrusion Factor**, each its own input with a live
-   spent/remaining counter. E.g. 6 successes: System (1) + 2 on time + 3 on Factor → infiltrate in
-   `⌈10/2⌉ = 5` turns, Intrusion Factor 3, 0 unspent. Vehicle
-   `infiltration` shows the intruder, breached channels, Factor, and the reduced turn count.
-   Advancing a **combat round** decrements Turns left (GM client); the **−1** button does so
-   manually. **🔍 Detect Infiltration** rolls defender EW vs Intrusion Factor.
-5. **ECCM repair** — with Command at 6 boxes, click **🛡 ECCM: Command** → rolls ECCM + EW comp vs
-   (attacker ECM/Protocol + 3); each success removes a box; chat shows the new total.
-6. **Reduce Footprint** — **📉 Reduce Footprint** rolls EW vs (Footprint + 4); each success lowers
-   vehicle Flux by 1 and recomputes Footprint.
-
-| Check | Expected |
-|---|---|
-| Footprint, deckFlux 8 + vehFlux 6 + ECM 0 | 1 |
-| Channel before Infil | boxes + ±1 faded/locked |
-| Channel after Infil | controls unlock; MIJI also auto-sets Infil |
-| Signal box 8 filled (infiltrated) | +3 Serious |
-| Signal box 10 filled | Channel Lost |
-| Jamming defender TN | intruder ECM |
-| Intrusion / Meaconing / Interference defender TN | intruder Protocol Module |
-| Intruder TN (all ops) | defender deck rating |
-| MIJI net successes (intruder wins) | degradation boxes added to channel |
-| Infiltration TN | 6 − (Protocol − Deck), min 2 |
-| Infiltration time, 2 successes on time | ⌈10/2⌉ = 5 turns |
-| Infiltration time, 5 / 10 on time | 2 turns / 1 turn |
-| Complementary dice | min(Flux, skill rating) |
-
-### Degradation effects (modifiers from filled channels)
-
-7. **Simsense = wound-equivalent (auto).** Link a rigger as a vehicle's driver, set the vehicle
-   `controlMode` to **VCR** (jumped in). Fill the vehicle's **Simsense** channel to 5 boxes
-   (Moderate, +2). Now roll any skill/attribute test on that rigger → the TN is **+2** (shown in the
-   roll card's modifier line, same place as wounds). Roll the rigger's (or the vehicle's) Initiative
-   → base is **−2** with a "Simsense jam (2)" note. Heal Simsense to 0 → penalties vanish.
-8. **Gunnery shot type.** With the vehicle's **System** channel at 7 (Serious, +3), fire a vehicle
-   weapon → the dialog shows a **Shot type** select; choosing **Indirect fire (System +3)** raises
-   the TN by 3 (editable); **Manual gunnery** uses the Simsense tier; **Direct** adds nothing.
-9. **Channel lost.** Fill Simsense to 10 → the degradation card flags **Channel Lost** and posts a
-   **Dumpshock** pointer naming the jacked rigger.
-10. **Readout.** The vehicle EW tab shows an **Active Degradation Modifiers** panel listing each
-    degraded channel's +N and which tests it hits (Command → Drone Comprehension/IVIS; System →
-    Indirect-fire/Smartlink-cancel), with "(auto-applied)" on Simsense when a VCR rigger is jacked.
-
-| Check | Expected |
-|---|---|
-| VCR rigger, Simsense 5 (Mod) → any roll | TN +2 (like wounds) |
-| VCR rigger, Simsense 5 → initiative | base −2 ("Simsense jam") |
-| Vehicle weapon, System 7, Indirect fire | TN +3 (editable) |
-| Simsense 10 reached | Channel Lost + Dumpshock pointer |
-| Simsense healed to 0 | no penalty on rolls/init |
-
-### Drone Comprehension Test (SR3 p.157)
-
-11. Open a vehicle → Stats tab → **📡 Drone Comprehension** (also via the vehicle token's
-    satellite-dish **Vehicle Tools** HUD button → pick the tool; the same menu also offers Driving
-    Test). Dialog pre-fills **Pilot dice** = Pilot Rating, **Base TN** 4, and
-    **Command degradation** from the vehicle's Command channel. Tick **secondary drone (+2)** and
-    watch Final TN update live. **Roll** → interactive Pilot-vs-TN card with the "0 = no
-    comprehension · 1 = literal · 2+ = leeway" footer. Everything in the dialog is editable.
-
-| Check | Expected |
-|---|---|
-| Default pool / TN | Pilot Rating / 4 |
-| Secondary-drone tick | +2 to Final TN |
-| Command channel at 5 boxes | degradation pre-fills +2 |
-
-### IVIS Test (BattleTac, R3 p.96)
-
-12. On a **rigger** with a Small Unit Tactics (or Vehicle Tactics) skill: Matrix tab → EW block →
-    **📶 IVIS Test** (also a tower-broadcast button on that character's token HUD). Setup dialog
-    pre-fills Small Unit Tactics dice + **TN 5** (+ editable System-degradation). **Roll** → on
-    success, the split dialog allocates hits between **Comprehension bonus dice** and **IVIS Pool**
-    (live spent/remaining). Confirm → the EW block shows **IVIS Pool value / max**; **−1** spends,
-    **Clear** expires it. Advance a **combat round** → the pool refreshes to max.
-
-| Check | Expected |
-|---|---|
-| IVIS dice / TN default | Small Unit Tactics rating / 5 |
-| 4 successes → 1 comp + 3 pool | EW block shows IVIS Pool 3 / 3 |
-| −1 button | pool 3 → 2 |
-| New combat round | pool refreshes 2 → 3 (max) |
-| Clear | pool 0 / 0 |
-| Token HUD broadcast button | only on chars with Small Unit/Vehicle Tactics |
-
----
-
-## 36. Wards (astral barriers, SR3 Core p.174 / MitS p.88-89)
-
-### Casting
-On an Awakened actor's Magic tab → **🛡 Cast Ward**: set Force, Ward Type, Area Radius (m), and an
-optional **Permanent** checkbox. Confirm rolls **Magic Attribute dice vs TN = Force** (Rule of Six).
-
-- **In:** Magic 6, default Force 6 → **6 dice vs TN 6**. 3 successes (not Permanent) → card reads
-  "ward holds for **3 weeks**" and shows **🛡 Place Ward on Canvas**. 0 successes → "Ward fails to
-  form — no successes." either way a **⚡ Resist Ward Drain** button appears.
-- **In:** click **⚡ Resist Ward Drain** → drain card shows **TN = Force** (6 in the example above,
-  *not* halved), level **L**, track **Stun** — confirm this stays Stun even if Force > Magic (RAW:
-  ward drain is never physical, unlike spell drain).
-- **In:** click **🛡 Place Ward on Canvas** → cursor shows the aiming circle at the chosen radius;
-  left-click drops it → a new **ward** Actor + Token appears at that point, and a silvery-grey
-  boundary Region is drawn around it. Open the new actor's sheet — confirm Force/maxForce match
-  what was cast, Creator shows the caster's name, and the box track has **Force** boxes (0 filled).
-
-### Attacking (breaking)
-Ward sheet → **⚔ Attack This Ward**: pick an attacker + mode (unarmed astral / weapon focus /
-offensive sorcery / spirit).
-
-- **In:** declaring the attack immediately posts a whisper card "⚠ \<ward\> attacked!" to the **GM
-  and the ward's creator** — confirm this appears *before* any dice are rolled, and that a player
-  with no ownership of the creator's actor does **not** see it.
-- **In:** Unarmed mode on an attacker with Magic 5 → damage code defaults to **5M Stun**, editable.
-  Attacker rolls Sorcery (+2 if Astral Combat spec) vs **TN = ward's current Force**. 4 successes →
-  staged to **5D Stun** (2 successes per stage). A **🛡 \<ward\> Resists** button appears.
-- **In:** click **🛡 Resists** → ward rolls **Force dice vs TN = attacker's Magic**, reducing the
-  staged level by 1 per 2 soak successes (same loop as a normal soak). Staged to nothing → "Ward
-  holds — attacker bounced back!" (no damage, must win another contest). Otherwise the surviving
-  level converts to boxes via the system's standard **L=1 / M=3 / S=6 / D=10** table and an
-  **Assign Damage** button appears.
-- **In:** assign damage that fills the box track completely → `system.damage === maxForce` →
-  `system.force` derives to **0** and a "💀 \<ward\> destroyed" card posts to the GM. The ward is
-  **not** auto-deleted — confirm **🧹 Dispel Ward** on its sheet still works (with a confirm prompt)
-  and that it also removes the boundary marker.
-
-### Fooling (Masking metamagic)
-Ward sheet → **🌫 Fool This Ward**: pick an Initiate (their Grade is shown in the dropdown).
-
-- **In:** Grade 3 attacker vs a Force 5 ward → attacker rolls **6 dice (2×3) vs TN 5**; ward rolls
-  **5 dice vs TN 3**. More successes wins; a tie favors the ward. Confirm **no GM/creator whisper is
-  posted** for this flow (unlike Attack, above) — Fooling is meant to be quiet.
-- **In:** Grade 0 attacker → a warning toast appears ("no Initiate Grade — proceeding anyway") but
-  the roll still happens (minimal-guardrails — GM may rule it auto-fails narratively).
-
-### Initiate Grade field
-- **In:** Magic tab → Magic Identity block → **Initiate Grade** number input, default **0**, only
-  visible on Awakened actors (hidden entirely when Magic attribute is 0).
-
----
-
-## Quick Sanity Numbers
-
-Use these as fast checks with a fresh character (QUI 4, INT 3, WIL 3, STR 3, BOD 4, REA 4, MAG 0):
-
-| Stat | Expected |
-|---|---|
-| Combat Pool | 5 |
-| Initiative base | 4 (+ 1d6) |
-| 3 stun boxes wound mod | −2 (TN +2 on all rolls) |
-| Combat pool (unchanged by wounds) | 5 |
-| Defaulting (INT 3, Attribute tier) | 3 dice, +4 TN, no pool (via Default dialog) |
-| Soak TN (power 9, ballistic 4) | 5 |
-| BF on `9M` weapon | `12S` |
-| Staging: `6M` + 4 net hits | `6D` |
-
----
-
-## 37. Visual / Theme refresh (Blade Runner-inspired)
-
-Mostly visual checks — reload Foundry (CSS/JS hot-reload; no `system.json` styling change needed)
-and look, rather than roll dice.
-
-- **In:** Foundry sidebar — the **Chat** tab icon is a walkie-talkie, the **Combat** tab icon is a
-  gun (not the default speech-bubble/crossed-swords). If either still shows a default Font Awesome
-  icon (or, notably, a hearing-aid icon on Combat), the `::before` content codepoint regressed —
-  check `#sidebar-tabs .fa-comments`/`.fa-swords` in `styles/sr3e.css`.
-- **In:** any sheet header, tab label, or chat-card header renders in the condensed **Teko** font;
-  body text/inputs render in **Quantico**. If both still look like the system-default sans-serif,
-  the Google Fonts `@import` likely failed (no internet access from the Foundry client is the most
-  common cause — confirm by checking the Network tab for a blocked `fonts.googleapis.com` request).
-- **In:** sheets/dialogs/chat cards show a near-black/cream base with a blue accent (Blade Runner's
-  actual UI palette) — not the navy/cyan scheme from before this refresh, and not the brighter neon
-  magenta/teal scheme from partway through this refresh (both superseded).
-- **In:** a roll/soak chat card with `styles/textures/sr-card-bg.webp` present shows the texture
-  blended under the card content (55%-opacity dark scrim over the image); with no file at that path
-  the card just shows its flat background color — no broken-image icon either way.
-- **In:** roll dice — success = neon blue, fail = grey, a rolled 1 = red, a pending "6" awaiting an
-  explosion reroll = solid neon blue with a **black** number (no `★` glyph on it). The "💥 Roll
-  explosions" button is also neon blue, not gold.
-- **In:** hovering a dice-roll icon (e.g. an attribute's roll icon) turns it **red**, not green/teal.
-- **In:** Rollable Tables GM-tools row buttons and the Actors-directory "Create Actor"/"Create
-  Folder" buttons/search box show the blue-accent bordered style, not Foundry's default tan.
-- **In:** folder rows in any sidebar directory show as an **outline** in the folder's chosen color
-  (not a solid color fill).
-
----
-
-## 38. Orthodox SR3 Matrix
-
-**Prerequisites:** Switch Configure Settings → System → Matrix Ruleset to **Orthodox SR3** and do a
-full Foundry restart (not just F5). Then run the `populate-odm-cyberdecks` and
-`populate-odm-programs` macros to fill the two compendiums (confirm both show the expected counts:
-18 cyberdecks, 55 programs).
-
-### Settings warning
-
-**In:** Configure Settings → System → scroll to Matrix Ruleset → a red bold line reads
-*"⚠ Changing Matrix rules midgame could break your game."* should appear beneath the dropdown.
-
-### Cyberdeck picker
-
-**In:** Open a character sheet → Matrix tab → **📦 Browse Cyberdecks** → picker opens showing a
-filter box and a grid (Model / MPCP / Act.Mem / I/O / Hard. / Resp+ / Cost). Type "nova" → only
-Novatech decks remain. Click **Novatech Slimcase-10** → confirm → actor `system.orthodoxDeck`:
-`mpcp: 10`, `activeMemory: 2000`, `storageMemory: 2500`, `ioSpeed: 480`, `hardening: 5`,
-`responseIncrease: 2`.
-
-| Field on actor | Expected value |
-|---|---|
-| MPCP | 10 |
-| Active Memory | 2000 |
-| I/O Speed | 480 |
-| Hardening | 5 |
-| Response Increase | 2 |
-
-### Program picker + memory tracking
-
-**In:** Matrix tab → **+ Browse Programs** → picker opens (Program / Category / Mult / Mem@1 / Mem@4
-columns). Filter "attack" → only Attack-category programs show. Click **Attack-S** → confirm → a
-`program` item "Attack-S" appears in the Loaded Programs list with Category "Attack", Rating 0, Mem
-shown as `×4` (size formula: Rating² × 4).
-
-**Edit rating:** click the Rating input for Attack-S, type **3**, press Tab/blur → `system.rating`
-updates to 3; size column now shows `36 Mp` (3² × 4). Editing triggers `updateEmbeddedDocuments`,
-not the form submit — confirm the sheet re-renders showing the new value.
-
-**Memory bar:** Active Memory = 2000 (from Slimcase-10 above). Add Attack-S (r3, 36 Mp) + Armor (r4,
-48 Mp, ×3) + Browse (r5, 25 Mp, ×1) → total 109 Mp — bar shows "109 / 2000 Mp used" in dim text.
-Edit Attack-S rating to 20 (400 × 4 = 1600 Mp) → total exceeds 2000 → bar turns **red** and reads
-"OVER CAPACITY".
-
-**Duplicate block:** try to add Attack-S a second time → `ui.notifications.warn` fires "Attack-S is
-already in your programs — update its rating directly.", no second item created.
-
-**Delete:** item controls on each row; delete Attack-S → it disappears from the list.
-
-### Hacking Pool formula
-
-Formula: `⌊(Intelligence + MPCP) / 3⌋`
-
-| INT | MPCP | Expected HP |
-|---|---|---|
-| 6 | 10 | 5 |
-| 5 | 6 | 3 |
-| 4 | 0 | 1 |
-
-**In:** Set MPCP to 6 on an INT 5 character → Matrix tab shows Hacking Pool **3** (shown as
-`available / total`). Spend 1 → shows `2 / 3`.
-
-### Matrix Condition Monitor (decker)
-
-**In:** Matrix tab (MPCP > 0) shows a 10-box CM track. Click box 3 → boxes 1–3 fill; TN penalty
-readout shows **+1**. Click box 6 → shows **+2**. Click box 8 → shows **+3**. Click the box again
-to toggle off (works like the wound track).
-
-**L/M/S/D buttons:** click **M** (3 boxes) on a fresh track → boxes 1–3 fill. Click **S** → boxes
-1–6 fill. The **Crashed!** badge appears only when all 10 are filled.
-
-**TN penalty table:**
-
-| CM boxes filled | Penalty |
-|---|---|
-| 0–2 | 0 |
-| 3–5 | +1 |
-| 6–7 | +2 |
-| 8–9 | +3 |
-| 10 | Crashed |
-
-### IC → Decker attack
-
-**Prerequisites:** Orthodox host sheet with Security Code and Security Value set; IC actor (type
-`ic`) deployed to the host (activeHostId set); decker connected to same host.
-
-**In:** IC sheet → **⚔ Roll Attack** → target dropdown shows the connected decker. Select them →
-boxing card posts with IC stats on one side (Rating dice, TN 4, damage code) and Decker on the other
-(Cybercombat skill dice, editable HP, TN 4 + CM penalty). GM clicks **⚔ Roll!** → both sides roll.
-
-**If IC wins (more hits):** net hits stage the IC's damage code upwards (every 2 net = +1 level).
-Result card shows a **💻 Assign X Matrix CM damage** button. Clicking it → decker's `orthodoxMatrixCM.value`
-increases by the box count (L=1 / M=3 / S=6 / D=10), capped at 10. CM track on sheet updates.
-
-**Dumpshock at 10:** when the CM assignment hits 10 boxes, a dumpshock soak card auto-posts for
-the decker (Power = host Security Value; Stun if VR-Cold/TRM/AR, Physical if VR-Hot).
-
-**If decker wins (more hits):** result shows the net success count; GM resolves as IC damage (no
-automatic IC wound assignment currently — GM adjudicates IC destruction).
-
-**Tie:** "Tie! N vs N — no damage." result, no assign buttons.
-
-### Settings — red warning in Configure Settings
-
-**In:** Go to Configure Settings → System → the Matrix Ruleset dropdown should have a bold red
-warning beneath it: *"⚠ Changing Matrix rules midgame could break your game."* — confirm it appears
-and is not cut off or hidden by surrounding elements.
-
----
-
-# Code-review findings — 2026-07-04 (statuses updated 2026-07-07)
-
-Suspected bugs found by static code review. Each entry: what the code does, where, what should
-happen, and how to reproduce. Tick each one passed/confirmed and the fix can go in.
-
-## F1. `isLiveActor` infinite recursion (compendium-imported actors) — FIXED 2026-07-07
-
-`scripts/sr3e.js:77-81` — the compendium-source branch called `game.sr3e.isLiveActor(a)`,
-but line 83 assigns *this same function* to `game.sr3e.isLiveActor`, so it recursed forever
-(RangeError: Maximum call stack size exceeded) for any actor with `_stats.compendiumSource`.
-Called from most selection dialogs and the actor sheet header (`appearsInUI`), so sheets of
-compendium-imported actors crashed on render.
-
-**Fix applied (user-approved):** the branch now tests the flag —
-`a.getFlag('The2ndChumming3e', 'isTemplate') === false` (hidden unless explicitly marked live;
-"Mark as Live" sets the flag to explicit `false`).
-
-**Verify:** import an actor from any compendium (e.g. Mr. Johnson's Contacts) → open its sheet →
-renders normally. "Mark as Live"/"Mark as Template" toggles show/hide it in targeting dialogs.
-
-## F2. Missing template filter in some actor dropdowns — OPEN (user approved adding the filter)
-
-- **Barrier Damage** (`scripts/sr3e.js` ~line 831) filters only by type — no `isLiveActor` —
-  unlike siblings Falling Damage and Escape Artist.
-- **IC picker** (`SR3EHostSheet.js` ~1438, `SR3EHostSheetOrthodox.js` ~356) and **host picker**
-  (`SR3EActorSheet.js` ~3087) also skip the filter.
-
-**Repro:** template-flagged character appears in the 🧱 Barrier Damage dropdown (it shouldn't).
-
-## F3. Melee boxing-card TNs omit the wound modifier — OPEN
-
-`SR3EItem.js` (melee ctx build, ~line 229) pre-fills `atkTN`/`defTN` as
-`max(2, 4 − reach + defaulting (+ called shot))` with **no wound term**, and `handleMeleeRoll`
-rolls via `_rollWave` directly so `rollPool`'s wound fold-in never runs. §6 above says
-TN = `4 − own reach + woundMod`; the ranged path applies it. Astral combat may share the gap.
-
-**Proposed fix:** bake `− (actor.system.woundMod ?? 0)` (woundMod is negative) into both
-pre-filled TNs; fields stay GM-editable.
-
-**Repro:** give the attacker 3 stun boxes (wound mod −2) → melee attack → boxing card TN
-shows **4** (should pre-fill **6**).
-
-## F4. Melee / cybercombat / contested results ignore explosion waves (TN > 6 only) — OPEN
-
-When an opposed roll's TN exceeds 6 (defaulting +4, called shot +4…), the wave cards **do**
-show the 💥 explosion button — but the winner/damage comparison card is posted immediately
-from wave-0 successes (`_postMeleeResult`, `_postCCResult`, `_postContestedResult`), and the
-explosion payload drops the melee/CC context, so clicking 💥 re-rolls the dice **but can never
-update the result**. With TN ≤ 6 nothing is wrong (a 6 is already a success).
-
-**Proposed fix (interactive, not silent):** carry the context through the explosion payload and
-defer the comparison card until **both** sides' dice fully resolve (in-memory pending map, same
-pattern as `_actionTracker`). TN ≤ 6 keeps posting immediately as today.
-
-**Repro:** melee attack with a called shot (TN 8), roll until a 6 shows → result card has
-already declared the winner; click 💥 → dice update, result card doesn't.
-
-**Related:** MIJI resolves both sides' explosions silently (`_resolveRoll`) — flagged as wrong
-for the same reason; confirm desired behaviour.
-
-## F5. Drain track (Stun vs Physical) inconsistent between casting and dispelling — OPEN
-
-Spellcasting decides Physical drain with **effective** Magic (`magic.value`); dispelling and
-banishing use **base** Magic (`magic.base`, three sites in SR3EActor.js). A caster with reduced
-effective Magic (Essence loss) gets Stun drain in one flow and Physical in the other at the
-same Force.
-
-**Proposed fix:** standardize all on `magic.value ?? magic.base` (RAW: the caster's Magic).
-
-**Repro:** character with magic.base 6, magic.value 4 → cast at Force 5 → drain is Physical;
-dispel at Force 5 → drain is Stun. They should match (both Physical).
-
-## F6. Wrong range-TN fallback array — OPEN
-
-`SR3EItem.js` (`_rangeBandForDistance` area) — one fallback reads `?? [0, 1, 2, 3]`; the
-Extreme value should be **5** (`[0, 1, 2, 5]`, as in `config.js` and the other two fallbacks).
-Inert unless `SR3E.rangeTN` is ever undefined — consistency fix only. No repro needed.
+## 1. Rule of One (SR3 p.38)
+
+- [ ] **1a.** Roll a 1-die attribute test until the die shows 1. **Out:** red banner "⚠ RULE OF ONE — every die rolled a 1 (SR3 p.38)".
+- [ ] **1b.** Roll 2 dice; get one 1 and one other number. **Out:** no warning of any kind (the old "glitch" is gone).
+- [ ] **1c.** Roll 6 dice and get four 1s. **Out:** no warning (more than half 1s is no longer special).
+
+## 2. Sustained spells (+2 TN each, SR3 p.180)
+
+- [ ] **2a.** Mage → Magic tab → **Spells Sustained = 1**. Roll any skill at TN 4. **Out:** the roll uses TN 6.
+- [ ] **2b.** Set it to 2. **Out:** TN 8.
+- [ ] **2c.** With 1 sustained, have Target cast at the Mage so the Mage makes a Spell Resistance test. **Out:** no +2 on the resistance roll.
+- [ ] **2d.** Set it back to 0.
+
+## 3. Defaulting (SR3 pp.84–87)
+
+- [ ] **3a.** Shooter fires the **SMG** (no SMG skill). **Out:** the Default dialog lists:
+  - Pistols: **4 dice, +2 TN, pool max 2**
+  - Pistols (Ares Predator): **5 dice, +3 TN, pool max 2**
+  - Quickness (linked attribute): +4 TN, no pool
+  - every other attribute, each with a ⚠ "not the linked attribute (SR3 p.85)" note
+- [ ] **3b.** Pick Pistols. **In:** Combat Pool 3. **Out:** a warning toast that the maximum is 2 (SR3 p.85); the roll still goes ahead with 4 + 3 = 7 dice at TN +2.
+- [ ] **3c.** Pick Quickness. **Out:** no Combat Pool offered; 5 dice at TN +4.
+- [ ] **3d.** Fire the SMG at Extreme range with enough modifiers that the base TN is 8+. **Out:** the Default dialog shows the "TN 8 or more: no defaulting (SR3 p.85)" warning but still lets you continue.
+- [ ] **3e.** Delete the Rigger's **Car** skill, then open the Car's **Driving Test**. **Out:** the Default dialog has a **"Reaction (VCR) +2 TN"** option (SR3 p.301).
+
+## 4. Combat Pool cap and armour encumbrance
+
+- [ ] **4a.** Shooter fires the Predator. **In:** Combat Pool 5. **Out:** a warning that the maximum is 4 (Pistols, SR3 p.43); 4 + 5 = 9 dice rolled; Combat Pool drops by 5.
+- [ ] **4b.** Give Target armour 7/3. **Out:** Combat Pool tooltip shows −1 armour encumbrance ((7 − 4) ÷ 2 = 1); **Quickness stays 4**.
+- [ ] **4c.** Armour 8/3. **Out:** −2. Armour 4/3: no penalty. Put the 5/3 vest back afterwards.
+- [ ] **4d.** Give Target 3 boxes of Stun. **Out:** Combat Pool doesn't change (wounds don't reduce pools).
+
+## 5. Ranged attack → Defend → Soak (SR3 pp.109–112)
+
+Shooter fires the Predator (9M) at Target. Use physical dice (shift-click) where you need exact numbers.
+
+- [ ] **5a.** The attack card no longer asks the defender about dodging **before** the roll. **Out:** after the attack roll, the card shows the base damage **9M** and a **🛡 Defend** button.
+- [ ] **5b.** Attack 0 hits. **Out:** "miss"; no Defend button.
+- [ ] **5c.** Click Defend. **Out:** the dialog offers dodge dice from Combat Pool with **TN 4**. Give Target 3 Stun boxes: **TN 5**.
+- [ ] **5d.** Close the Defend dialog with ✕. **Out:** the Defend button is clickable again.
+- [ ] **5e.** **Attack 3 hits, dodge 4 hits.** **Out:** clean miss.
+- [ ] **5f.** **Attack 3 hits, dodge 3 hits.** **Out:** NOT a miss (dodge must exceed). The soak card posts.
+- [ ] **5g.** Choose "No dodge". **Out:** the soak card posts straight away.
+- [ ] **5h.** Soak card: Body 4, **TN = 9 − 5 ballistic = 4**. Switch to Impact. **Out:** TN becomes 6. Switch back.
+- [ ] **5i.** Soak card has a Combat Pool box. **In:** 2. **Out:** 4 + 2 = 6 dice rolled; Target's Combat Pool drops by 2.
+
+**Net staging** (net = attack hits − dodge hits − soak hits; 2 net = 1 stage):
+
+| # | Attack | Dodge | Soak | Out |
+|---|--------|-------|------|-----|
+| - [ ] 5j | 4 | 0 | 0 | **9D** |
+| - [ ] 5k | 4 | 1 | 1 | net 2 → **9S** |
+| - [ ] 5l | 3 | 0 | 2 | net 1 → **9M** |
+| - [ ] 5m | 2 | 0 | 4 | net −2 → **9L** |
+| - [ ] 5n | 2 | 0 | 6 | net −4 → **no damage** |
+| - [ ] 5o | 8 | 0 | 0 | net 8 → **10D** (stages past D add Power) |
+
+## 6. Damage tracks
+
+- [ ] **6a.** Target Stun 9/10. Assign a Moderate Stun wound (3 boxes). **Out:** Stun 10/10 and **Physical +2** (overflow).
+- [ ] **6b.** Target Physical full, overflow 4 (Body 4). **Out:** not marked dead. Overflow 5 → **dead** overlay (overflow > Body, SR3 p.126).
+
+## 7. Ammunition and fire modes
+
+- [ ] **7a. APDS** loaded, vs Target 5/3. **Out:** soak TN uses ballistic **2** (half, rounded down) with a note.
+- [ ] **7b. Flechette** vs a target with no armour. **Out:** level +1 (9M → 9S) with a dermal-armour note. Vs 5/3: armour = max(5, 2 × 3) = **6**.
+- [ ] **7c. Gel** loaded. **Out:** Power −2 (7M), Stun, and the soak card defaults to **Impact** armour.
+- [ ] **7d. Explosive** rounds and a Rule of One on the attack. **Out:** a misfire note (SR3 p.116).
+- [ ] **7e. Short burst:** a BF weapon with only **2 rounds** loaded, fire BF. **Out:** Power +2, level unchanged, short-burst note (SR3 p.115). With 1 round it fires as SS.
+- [ ] **7f. FA recoil:** FA 6 rounds with 0 compensation. **Out:** the recoil preview counts the burst's own rounds.
+- [ ] **7g. Vehicle target:** Predator (9M) at the Car. **Out:** Power **4** (9 ÷ 2 rounded down), level **L**, armour 3. A 6L weapon at the Car shows a "Light damage has no effect" warning (SR3 p.149).
+- [ ] **7h. AV** ammo at the Car. **Out:** no halving; armour 3 → **1**. AV vs Target acts as APDS.
+- [ ] **7i. Defending vehicle:** click Defend on the Car. **Out:** TN = Handling (4), dice from Control Pool. If the Rigger is jacked in (VCR mode), a "jacked-in riggers can't dodge (SR3 p.149)" warning shows.
+
+## 8. Grenades (SR3 p.118)
+
+- [ ] **8a.** Throw a grenade: range TNs by band are **4 / 5 / 8 / 9**.
+- [ ] **8b.** Thrower with 3 Stun boxes. **Out:** the throw TN includes +1 for wounds.
+- [ ] **8c.** 10S **offensive** grenade, a token 3 m from where it lands. **Out:** Power **7**. Same with **Defensive**: Power **4**.
+- [ ] **8d.** Soak cards for the blast default to **Impact** armour.
+
+## 9. Melee (SR3 pp.122–123)
+
+- [ ] **9a.** Shooter (Club, reach 1) vs Target (unarmed, reach 0). **Out:** attacker TN **3**, defender TN 4, with a reach note.
+- [ ] **9b.** Make Target a troll (metatype "Troll"), both unarmed. **Out:** Target gets the −1 reach.
+- [ ] **9c.** Ties: **2 vs 2** hits. **Out:** the **attacker** wins and deals the base damage.
+- [ ] **9d.** **0 vs 0**. **Out:** nobody hits.
+- [ ] **9e.** Combat Pool above the skill rating on either side. **Out:** a warning; the roll still happens.
+
+## 10. Initiative
+
+- [ ] **10a. Ties:** two NPCs with the same total. **Out:** higher base Initiative goes first; then higher Reaction; if still tied, the order stays the same for the whole round.
+- [ ] **10b. VCR:** Rigger jumped into the Car with VCR 1. **Out:** base **5 + 2 = 7** + **2d6** (wounds subtract).
+- [ ] **10c. AR / VR-Cold:** give the Shooter Wired Reflexes 1 and set AR mode. **Out:** the normal meat initiative with the wired-reflex die (MD p.10).
+- [ ] **10d. Spirit:** add a summoned Fire Elemental Force 4 to combat. **Out:** **15 + 1d6**. Projecting astral: **24 + 1d6**.
+
+## 11. Magic
+
+- [ ] **11a. Spell Pool cap:** Mage casts with 5 Spell Pool dice (Sorcery 4). **Out:** a warning that the maximum is 4 (SR3 p.182).
+- [ ] **11b. Sorcery Rule of One:** Mage with Sorcery 1 casts until the die shows 1. **Out:** the drain card has **+2 TN** and says why.
+- [ ] **11c. Projecting drain:** Mage set to Astral, casts at Force ≤ Magic. **Out:** **Physical** drain.
+- [ ] **11d. Elemental:** Mage casts Flamethrower Force 4, Moderate, at Target. **Out:**
+  - cast TN **4** (not Target's Body), staging note shown
+  - a **Defend** button on the result card (no Resist Spell, no Spell Defense)
+  - soak: Target's impact armour counts at half: 3 → **1**, so soak TN = 4 − 1 = **3**
+  - damage is Physical
+- [ ] **11e.** Flamethrower as an area spell (AoE). **Out:** Defend goes straight to soak (no dodge).
+- [ ] **11f. Conjuring cap:** Mage (Magic 4) summons a Force 9 spirit. **Out:** a warning that Force > 2 × Magic (SR3 p.188).
+- [ ] **11g. Spirit stats:** summon a Fire Elemental Force 4. **Out:** Body 5, Quickness 6, Strength 2, CHA/INT/WIL 4, Reaction 5. Its image shows (no broken icon).
+- [ ] **11h. Spirit armour:** shoot it with the Predator (9M). **Out:** soak card shows Immunity to Normal Weapons, Armor **8**, TN **2** (minimum).
+
+## 12. Vehicles
+
+**Driving Test** (Car, Rigger: Car 4, Autonav 2, Handling 4, Control Pool 5 + 2 = 7):
+
+| # | Using VCR | In combat | Out: Pool | Out: TN |
+|---|-----------|-----------|-----------|---------|
+| - [ ] 12a | no | no | 4 + 2 autonav = **6** | **4** |
+| - [ ] 12b | yes | no | 4 + 2 + 4 control = **10** | 4 − 1 = **3** |
+| - [ ] 12c | yes | yes (+2) | 4 + 4 = **8** | 4 + 2 − 2 = **4** |
+
+- [ ] **12d.** Changing either dropdown updates Pool and TN live.
+
+**Gunnery** (Rigger fires the Car's 9M weapon at another vehicle with Sig 5):
+
+- [ ] **12e. Sensor-enhanced:** **Out:** TN **5**, dice 4 + ⌊3 ÷ 2⌋ = **5** + Combat Pool.
+- [ ] **12f. Manual**, Long range. **Out:** TN **6**, dice 4.
+- [ ] **12g.** Rigger has 3 Stun boxes. **Out:** TN +1 (dice unchanged).
+- [ ] **12h.** Combat Pool 5. **Out:** a warning that the maximum is 4; the Rigger's Combat Pool drops by 5.
+
+**Ramming** (Chase Scene: rammer at 152 m/turn, target at 300 m/turn, rammer Body 3):
+
+- [ ] **12i.** Rammer gets **5 successes**. **Out:** collision **15S**. Rammer resists **2S** (15 − 3 × 5, minimum 2); target resists **15S**.
+- [ ] **12j.** Target vehicle stages to Moderate. **Out:** a Crash Test note for it, and driver/passenger buttons at **15M**.
+- [ ] **12k.** A passenger with a seat belt and impact armour 3. **Out:** rolls against **12L**.
+- [ ] **12l.** A vehicle soaks all damage. **Out:** "no damage, so driver and passengers take none"; no occupant buttons.
+
+## 13. Matrix
+
+- [ ] **13a. Hacking Pool (Defragged):** INT 6, cyberdeck MPCP 8. **Out:** **8** (6 + ⌊8 ÷ 3⌋); tooltip cites MD p.11.
+- [ ] **13b. Cybercombat tie:** 2 vs 2 hits. **Out:** the **defender** wins (MD p.26).
+- [ ] **13c. Dumpshock (Defragged), VR-Cold:** GM trigger, host System 6. **Out:** **6S Stun**, +2 TN for 10 minutes note; soak card says armour doesn't apply (TN 6).
+- [ ] **13d.** Same in VR-Hot. **Out:** **6S Physical**.
+- [ ] **13e.** Same in TRM or AR. **Out:** an "immune" card, no soak button.
+- [ ] **13f.** Pick a host, then type a different Power. **Out:** the typed value is used. Picking a host again refills the fields.
+- [ ] **13g. Convergence:** fill a host's Overwatch to 10. **Out:** GOD message plus a dumpshock card at **System S**.
+- [ ] **13h. Orthodox** ruleset (needs a restart): crash a deck against an **Orange-8** host. **Out:** **8S Stun**.
+
+## 14. Karma (SR3 pp.244–245)
+
+- [ ] **14a.** Human Strength 6 → 7. **Out:** cost **21** (3 × 7, above racial limit 6).
+- [ ] **14b.** Human Strength 9 → 10. **Out:** ⚠ "over Attribute Maximum 9"; buying it shows a warning.
+- [ ] **14c.** Troll Body 10 → 11: **22**; 11 → 12: **36**.
+- [ ] **14d.** Pistols 2 → 3 with QUI 4: **4** (4.5 rounded down). Pistols 4 → 5 with QUI 4: **10**.
+- [ ] **14e.** New spec on Stealth 5 with QUI 6: **3** (6 × 0.5). Raising it from 6 to 7: **7**.
+- [ ] **14f.** Add a spec when the skill already has as many as its linked attribute. **Out:** ⚠ row; buying it warns.
+- [ ] **14g.** Raise a spec above 2 × base (base 3 → spec 7). **Out:** ⚠ row; buying it warns.
+- [ ] **14h.** Item sheet: the spec level dropdown goes past Lv2; levels over the maximum show ⚠.
+
+## 15. Rules Reference window
+
+- [ ] **15a.** Character sheet header menu → **SR3 Rules Reference**. **Out:** the reference opens inside Foundry and search works.
+- [ ] **15b.** Rigging → Driving Test table. **Out:** "Jacked-in rigger (VCR): −VCR rating; −(VCR × 2) in combat".

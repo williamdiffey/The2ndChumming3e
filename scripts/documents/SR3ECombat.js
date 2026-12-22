@@ -2,6 +2,41 @@
  * SR3ECombat - Custom Combat with SR2/SR3 initiative modes
  */
 export class SR3ECombat extends Combat {
+  /**
+   * SR3 Initiative tie-breaking (SR3 p.102), highest first:
+   *   current score → first-pass Initiative Score → adjusted Reaction →
+   *   unaugmented Reaction → 1D6 (re-rolled until it breaks the tie; held in memory
+   *   per combatant so the order stays stable for the round).
+   */
+  static _tieRolls = new Map();
+  static _tieRoll(c) {
+    if (!c) return 0;
+    if (!SR3ECombat._tieRolls.has(c.id)) SR3ECombat._tieRolls.set(c.id, Math.ceil(Math.random() * 6) + Math.random() / 10);
+    return SR3ECombat._tieRolls.get(c.id);
+  }
+  static compareInit(a, b, { skipCurrent = false } = {}) {
+    const f  = c => c?.flags?.The2ndChumming3e ?? {};
+    const re = c => c?.actor?.system?.attributes?.reaction ?? {};
+    const keys = c => [
+      skipCurrent ? 0 : (f(c).currentInitiative || 0),
+      f(c).baseInitiative ?? c?.initiative ?? 0,
+      re(c).value ?? re(c).base ?? 0,
+      re(c).base ?? 0,
+      SR3ECombat._tieRoll(c),
+    ];
+    const ka = keys(a), kb = keys(b);
+    for (let i = 0; i < ka.length; i++) if (kb[i] !== ka[i]) return kb[i] - ka[i];
+    return 0;
+  }
+
+  /** Foundry's tracker order uses the same SR3 tie-breaks. */
+  _sortCombatants(a, b) {
+    const ia = Number.isNumeric?.(a.initiative) ? a.initiative : (a.initiative ?? -Infinity);
+    const ib = Number.isNumeric?.(b.initiative) ? b.initiative : (b.initiative ?? -Infinity);
+    if (ib !== ia) return (ib ?? -Infinity) - (ia ?? -Infinity);
+    return SR3ECombat.compareInit(a, b, { skipCurrent: true });
+  }
+
 
   /**
    * Roll initiative for all combatants
@@ -200,7 +235,7 @@ export class SR3ECombat extends Combat {
     // sorted highest first. This is the authoritative order for this pass.
     const passQueue = this.combatants.contents
       .filter(c => (c.flags?.The2ndChumming3e?.currentInitiative ?? 0) > 0)
-      .sort((a, b) => (b.flags?.The2ndChumming3e?.currentInitiative || 0) - (a.flags?.The2ndChumming3e?.currentInitiative || 0));
+      .sort((a, b) => SR3ECombat.compareInit(a, b));
 
     console.log('Pass queue:', passQueue.map(c => `${c.name} (${c.flags?.The2ndChumming3e?.currentInitiative})`));
 
@@ -267,7 +302,7 @@ export class SR3ECombat extends Combat {
     // Build the next pass queue
     const nextPassQueue = updatedCombat.combatants.contents
       .filter(c => (c.flags?.The2ndChumming3e?.currentInitiative ?? 0) > 0)
-      .sort((a, b) => (b.flags?.The2ndChumming3e?.currentInitiative || 0) - (a.flags?.The2ndChumming3e?.currentInitiative || 0));
+      .sort((a, b) => SR3ECombat.compareInit(a, b));
 
     console.log('Next pass queue:', nextPassQueue.map(c => `${c.name} (${c.flags?.The2ndChumming3e?.currentInitiative})`));
 
@@ -323,6 +358,7 @@ export class SR3ECombat extends Combat {
  * @private
  */
 async _newRoundSR3() {
+    SR3ECombat._tieRolls.clear();   // fresh 1D6 tie-breaks each round
   console.log('Combat round complete — ending combat');
   ui.notifications.info('Combat round complete. Re-roll initiative to continue fighting.');
   return this.endCombat();
@@ -358,10 +394,7 @@ async _newRoundSR3() {
     // Foundry turn order for any remaining ties.
     slots.sort((a, b) => {
       if (b.score !== a.score) return b.score - a.score;
-      const baseA = this.combatants.get(a.id)?.flags?.The2ndChumming3e?.baseInitiative ?? 0;
-      const baseB = this.combatants.get(b.id)?.flags?.The2ndChumming3e?.baseInitiative ?? 0;
-      if (baseB !== baseA) return baseB - baseA;
-      return this.turns.findIndex(t => t.id === a.id) - this.turns.findIndex(t => t.id === b.id);
+      return SR3ECombat.compareInit(this.combatants.get(a.id), this.combatants.get(b.id), { skipCurrent: true });
     });
 
     console.log('SR2 queue built:', slots.map(s => {

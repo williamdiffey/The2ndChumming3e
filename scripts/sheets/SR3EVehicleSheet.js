@@ -868,10 +868,13 @@ export class SR3EVehicleSheet extends foundry.applications.sheets.ActorSheetV2 {
         linkedAttr: 'reaction',
         title:      `Defaulting — ${driver.name}`,
         message:    `${driver.name} has no vehicle skill for this test — choose how to default:`,
+        baseTN:     sys.attributes?.handling?.base ?? 4,
+        vehicleSkill: true,
       });
       if (!def) return;   // cancelled
       skillDice   = def.pool;
-      skillRating = def.pool;
+      // Control Pool dice when defaulting: capped at ½ the default skill (SR3 p.85); none for attribute defaults.
+      skillRating = def.allowPool ? def.poolCap : 0;
       defTnMod    = def.tnMod;
       poolLabel   = `${def.label}`;
     }
@@ -902,15 +905,57 @@ export class SR3EVehicleSheet extends foundry.applications.sheets.ActorSheetV2 {
         </select>
       </label>` : '';
 
+    // SR3 p.134 + p.324: a rigger in control gets −VCR Rating out of combat, −2 × VCR in combat.
     const riggerRow = vcrRating ? `
       <label style="${FULL_S}">Rigger — VCR Rating ${vcrRating}
         <select id="drv-rigger" style="${INPUT_S}">
           <option value="0">Not using VCR (0)</option>
-          <option value="${-vcrRating * 2}">Using VCR (−${vcrRating * 2} TN)</option>
+          <option value="1">Using VCR (−${vcrRating} TN, −${vcrRating * 2} in combat; SR3 p.134/324)</option>
         </select>
       </label>` : '';
+    // Control Pool = Reaction (unaugmented) + 2 × VCR (SR3 p.63); at most the Vehicle Skill
+    // dice can be added to a control test (SR3 p.44). Drawn ON TOP of Autonav (SR3 p.134).
+    const controlPool  = vcrRating ? Math.max(0, (driver.system.attributes?.reaction?.base ?? 0) + 2 * vcrRating) : 0;
+    const controlDice  = Math.min(controlPool, skillRating);
+    // Sum the TN modifiers; the VCR row is a flag whose value depends on combat.
+    const _drvMods = el => {
+      const ids = ['#drv-unfamiliar','#drv-stress','#drv-size','#drv-weather','#drv-terrain','#drv-combat','#drv-datajack'];
+      let sum = ids.reduce((acc, id) => { const n = el.querySelector(id); return acc + (n ? (parseInt(n.value) || 0) : 0); }, 0);
+      const usingVCR = (parseInt(el.querySelector('#drv-rigger')?.value) || 0) === 1;
+      const combatOn = (parseInt(el.querySelector('#drv-combat')?.value) || 0) > 0;
+      if (usingVCR) sum -= combatOn ? 2 * vcrRating : vcrRating;
+      return sum;
+    };
 
     let result = null;
+
+    const drvHook = Hooks.on('renderDialogV2', (_app, el) => {
+      if (!el.querySelector?.('#drv-pool') || !el.querySelector?.('#drv-terrain')) return;
+      Hooks.off('renderDialogV2', drvHook);
+      const poolInp = el.querySelector('#drv-pool');
+      const update = () => {
+        const baseTN = parseInt(el.querySelector('#drv-tn')?.value ?? handling) || handling;
+        const tnOut   = el.querySelector('#drv-tn-out');
+        const poolOut = el.querySelector('#drv-pool-out');
+        if (tnOut)   tnOut.textContent   = Math.max(2, baseTN + _drvMods(el));
+        if (poolOut) poolOut.textContent = poolInp?.value ?? basePool;
+      };
+      // Pool = Vehicle Skill + Autonav (only out of combat) + Control Pool dice when rigged.
+      const recomputePool = () => {
+        const usingVCR = (parseInt(el.querySelector('#drv-rigger')?.value) || 0) === 1;
+        const combatOn = (parseInt(el.querySelector('#drv-combat')?.value) || 0) > 0;
+        const bonus    = (combatOn ? 0 : autonav) + (usingVCR ? controlDice : 0);
+        if (poolInp) poolInp.value = Math.max(1, skillDice + bonus);
+        update();
+      };
+      el.querySelector('#drv-rigger')?.addEventListener('change', recomputePool);
+      el.querySelector('#drv-combat')?.addEventListener('change', recomputePool);
+      el.querySelectorAll('select, input').forEach(n => {
+        n.addEventListener('change', update);
+        n.addEventListener('input',  update);
+      });
+      update();
+    });
 
     await foundry.applications.api.DialogV2.wait({
       window: { title: `Driving Test — ${actor.name}` },
@@ -921,7 +966,7 @@ export class SR3EVehicleSheet extends foundry.applications.sheets.ActorSheetV2 {
           ${infoRow('Skill', poolLabel)}
           ${infoRow('Autonav', `${autonav} (added out of combat)`)}
           ${infoRow('Handling (base TN)', handling)}
-          ${vcrRating ? infoRow('VCR', `Rating ${vcrRating} — Control Pool = Vehicle Skill when rigging`) : ''}
+          ${vcrRating ? infoRow('VCR', `Rating ${vcrRating}: Control Pool ${controlPool} (REA + 2×VCR), adds up to ${controlDice} dice when rigged (SR3 p.44)`) : ''}
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;">
           <label style="${FIELD_S}">Unfamiliar Vehicle
@@ -983,45 +1028,8 @@ export class SR3EVehicleSheet extends foundry.applications.sheets.ActorSheetV2 {
           <span>Pool: <strong style="color:#dde1f0;" id="drv-pool-out">${basePool}</strong></span>
         </div>
       `,
-      render: (_ev, dialog) => {
-        const el      = dialog.element;
-        const poolInp = el.querySelector('#drv-pool');
+      // (DialogV2.wait never calls `render`; the live wiring is in the renderDialogV2 hook below.)
 
-        const update = () => {
-          const baseTN     = parseInt(el.querySelector('#drv-tn')?.value   ?? handling);
-          const basePoolEl = parseInt(el.querySelector('#drv-pool')?.value ?? basePool);
-          const selIds     = ['#drv-unfamiliar','#drv-stress','#drv-size',
-                              '#drv-weather','#drv-terrain','#drv-combat',
-                              '#drv-datajack','#drv-rigger'];
-          const mods = selIds.reduce((sum, id) => {
-            const node = el.querySelector(id);
-            return sum + (node ? parseInt(node.value ?? 0) : 0);
-          }, 0);
-          const tnOut   = el.querySelector('#drv-tn-out');
-          const poolOut = el.querySelector('#drv-pool-out');
-          if (tnOut)   tnOut.textContent   = Math.max(2, baseTN + mods);
-          if (poolOut) poolOut.textContent = basePoolEl;
-        };
-
-        // SR3 pool: Vehicle Skill + (rigger using VCR → Control Pool = Vehicle Skill;
-        // else out of combat → Autonav; else nothing). Recomputed when combat/VCR changes.
-        const riggerEl = el.querySelector('#drv-rigger');
-        const combatEl = el.querySelector('#drv-combat');
-        const recomputePool = () => {
-          const usingVCR = riggerEl ? (parseInt(riggerEl.value) || 0) !== 0 : false;
-          const combatOn = (parseInt(combatEl?.value) || 0) > 0;
-          const bonus    = usingVCR ? skillRating : (combatOn ? 0 : autonav);
-          if (poolInp) poolInp.value = Math.max(1, skillDice + bonus);
-          update();
-        };
-        riggerEl?.addEventListener('change', recomputePool);
-        combatEl?.addEventListener('change', recomputePool);
-
-        el.querySelectorAll('select, input').forEach(n => {
-          n.addEventListener('change', update);
-          n.addEventListener('input',  update);
-        });
-      },
       buttons: [
         {
           label: 'Roll',
@@ -1032,20 +1040,14 @@ export class SR3EVehicleSheet extends foundry.applications.sheets.ActorSheetV2 {
             const getInt = id => parseInt(el.querySelector(id)?.value ?? 0);
             const baseTN   = getInt('#drv-tn');
             const totalPool = getInt('#drv-pool');
-            const selIds   = ['#drv-unfamiliar','#drv-stress','#drv-size',
-                              '#drv-weather','#drv-terrain','#drv-combat',
-                              '#drv-datajack','#drv-rigger'];
-            const mods = selIds.reduce((sum, id) => {
-              const node = el.querySelector(id);
-              return sum + (node ? parseInt(node.value ?? 0) : 0);
-            }, 0);
-            result = { pool: totalPool, tn: Math.max(2, baseTN + mods) };
+            result = { pool: totalPool, tn: Math.max(2, baseTN + _drvMods(el)) };
           },
         },
         { label: 'Cancel', action: 'cancel' },
       ],
     });
 
+    Hooks.off('renderDialogV2', drvHook);
     if (!result) return;
     await driver.rollPool(result.pool, result.tn, `Driving Test — ${actor.name}`);
   }

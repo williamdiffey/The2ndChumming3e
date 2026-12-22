@@ -50,9 +50,11 @@ await foundry.applications.api.DialogV2.wait({
 
 ### Interactive dialogs — live filtering and DOM wiring
 
-**`DialogV2.wait()` does NOT call its `render` option.** To wire up event listeners inside a
-`DialogV2` dialog (live filter inputs, row-click selection, etc.), use the `renderDialogV2`
-Foundry hook instead. Guard with an element check so the hook only fires for your dialog,
+**Prefer the `renderDialogV2` hook for wiring `DialogV2.wait()` dialogs.** (Older notes said
+`wait()` never calls its `render` option; Foundry v13 appears to forward it, and the Chase Scene
+dialogs still use `render:`, but this hasn't been confirmed in-game, so new code uses the hook.)
+To wire up event listeners inside a `DialogV2` dialog (live filter inputs, row-click selection,
+etc.), use the `renderDialogV2` Foundry hook. Guard with an element check so the hook only fires for your dialog,
 then immediately remove it.
 
 ```js
@@ -346,35 +348,46 @@ separate ruleset with different schemas and different game mechanics.
 
 ## SR3 rules implemented so far
 
+> **Rules accuracy pass (branch `rules-accuracy-fixes`).** Everything below was checked against the
+> rulebooks in `rules pdfs/` (text extracts in `rules pdfs/text/`, read with `pg.py`; Core Rules book
+> page = PDF page − 2, Matrix Defragged offset 0). **Book page references are in code comments**: keep
+> them when editing. Where the book says something *can't* be done, the system **warns with a page
+> reference** (`SR3EItem.ruleWarn`) instead of blocking (minimal guardrails). Don't "fix" these rules
+> back to older behaviour without checking the book.
+
 ### Dice rolling — Rule of Six
 - All rolls are d6 success-counting (result ≥ TN = success)
 - Any die showing 6 explodes. Each wave shows a single "💥 Roll explosions (N dice)" button that
   re-rolls **all** of that wave's exploding dice at once (not one click per die), adding to each
   die's running total; this repeats wave-by-wave until none are left
 - A die stops exploding when its running total ≥ TN (success, no more rolling needed)
-- Glitch: more than half the original pool shows 1s (only first wave counts for glitch)
-- Critical glitch: glitch AND zero successes
+- **Rule of One** (SR3 p.38): only when **every** die in the original pool shows 1 (`ones === pool`).
+  There is no SR4-style glitch / critical glitch. A Rule of One on Sorcery adds +2 to the drain TN
+  (p.182); on an explosive-ammo attack it notes a misfire (p.116).
+- **Sustained spells**: `system.sustainedSpells` (Magic-tab "Spells Sustained") adds +2 TN each to
+  every `rollPool` (SR3 p.180), except Spell Resistance. Opt out with `options.skipSustainMod`.
 - Initiative never explodes interactively — resolved silently as a sum
 
 ### Defaulting (SR3 Default Table) — interactive
 
 When an actor lacks the skill for a test, an **interactive dialog** asks how to default
-(`SR3EItem.promptDefaultChoice(actor, opts)` → `{ mode, pool, tnMod, allowPool, label }`,
-or `null` if cancelled). The three tiers from the SR3 Default Table:
+(`SR3EItem.promptDefaultChoice(actor, opts)` → `{ mode, pool, tnMod, allowPool, poolCap, label }`,
+or `null` if cancelled). SR3 pp.84–87:
 
-| Default to | TN modifier | Dice pool | Extra pool dice |
-|------------|-------------|-----------|-----------------|
-| Specialization | **+3** | ½ the underlying skill's **base** rating (round down) | allowed |
-| Skill          | **+2** | ½ the chosen skill's rating (round down)              | allowed |
-| Attribute      | **+4** | full attribute value                                 | **not allowed** |
+| Default to | TN modifier | Dice rolled | Extra pool dice |
+|------------|-------------|-------------|-----------------|
+| Specialization | **+3** | the spec's **full** rating | up to ½ the defaulted rating (round down) |
+| Skill          | **+2** | the skill's **full** rating | up to ½ the defaulted rating (round down) |
+| Attribute      | **+4** | the **linked** attribute | **not allowed** |
+| Reaction via VCR (Vehicle Skills only) | **+2** | Reaction | — (SR3 p.301) |
 
-- "½ rating" **rounds down** (`Math.floor`). The dialog lists **all** of the actor's active
-  skills / specialisations (the GM judges relevance — minimal guardrails) plus every attribute.
+- `poolCap` is the ½-rating cap; flows that offer a pool warn (not block) when it's exceeded.
+- Every spec is listed separately (`SR3EItem.skillSpecs`). Attributes other than the linked one are
+  listed with a warning (p.85). Warnings also show for base TN ≥ 8 (no defaulting, p.85) and for
+  Sorcery/Conjuring/Aura Reading (no default, p.87). Pass `opts.baseTN`, `opts.skillName`,
+  `opts.vehicleSkill` so these appear.
 - A cancelled dialog **aborts** the whole action (returns `null`; callers bail).
-- The TN modifier is **baked into the TN** at each call site (e.g. `tn + def.tnMod`); the old
-  `rollPool` `options.defaulting` flag has been removed.
-- "No pool dice" is enforced per-flow: combat/spell/hacking/control pool is offered only when
-  `def.allowPool` (i.e. never for the Attribute tier).
+- The TN modifier is **baked into the TN** at each call site (e.g. `tn + def.tnMod`).
 
 **Wired in everywhere defaulting can occur:**
 - Skill rolls (`SR3EItem.rollSkill`), weapon attacks (single + AoE throw + `rollVehicleWeapon`).
@@ -393,6 +406,11 @@ Two modes selectable in game settings:
 - **SR3 mode**: Pass-based. Everyone acts once per pass in init order. Subtract 10 after each pass. Repeat until all initiatives ≤ 0.
 - **SR2 mode**: Flat queue. All action slots pre-built (init, init-10, init-20...) merged and sorted descending. Walk queue top to bottom.
 Both modes end combat when the round is complete and prompt GM to re-roll initiative.
+
+**Ties** (SR3 p.101, `SR3ECombat.compareInit`): highest Initiative → highest **base** Initiative
+(`flags.baseInitiative`) → highest Reaction (modified, then unmodified) → a 1D6 tie roll cached per
+round (`_tieRolls`, cleared in `_newRoundSR3`). Used by `_sortCombatants`, both pass-queue sorts and
+the SR2 slot sort.
 
 **Shift-click** on any initiative roll button (actor sheet bolt or combat tracker d20) opens a
 physical dice dialog — shows the formula, lets the user type in the result directly.
@@ -424,20 +442,36 @@ card notes distances weren't auto-updated. State is in-memory (`isQuarry` on eac
 
 **Driving Test (SR3 p.134) — `runDrivingTest`.** Base TN = vehicle **Handling**; modifiers are TN
 dropdowns (unfamiliar +1, stress, size +2/+3, weather +2/+4, terrain −1/0/+1/+3, combat +2,
-datajack −1, **VCR −2×rating**). Dice **pool** (auto, editable): Vehicle Skill dice **+ Autonav
-(only out of combat)**; a **jacked-in rigger ("Using VCR") adds Control Pool = Vehicle Skill
-*instead of* Autonav**. Selecting *Action During Combat* or *Using VCR* recomputes the pool live.
+datajack −1, **VCR: −VCR rating out of combat, −2 × rating in combat**). Dice **pool** (auto,
+editable): Vehicle Skill dice **+ Autonav (only out of combat)**; a **jacked-in rigger ("Using VCR")
+adds Control Pool** (REA base + 2 × VCR, capped at the Vehicle Skill). Selecting *Action During
+Combat* or *Using VCR* recomputes the pool and TN live (`renderDialogV2` hook on `#drv-pool`).
+
+**Vehicle gunnery (SR3 pp.151–152) — `SR3EItem.rollVehicleWeapon`.** Gunnery skill (+ matched spec)
+or the Default dialog; the gunner's **Combat Pool** (capped at Gunnery, spent) — not Control Pool.
+Gunner wounds raise the TN. Two modes in the 🚗 dialog: **Sensor-enhanced** (TN = target Signature +
+mods, + ⌊Sensor ÷ 2⌋ dice) or **Manual** (TN 4 + range band). Signal-degradation shot-type select is
+kept. Autonomous drones roll Pilot Rating with no pool.
+
+**Ramming (SR3 pp.143, 147) — `SR3EActor._buildRamDamageHtml`.** Power = speed difference ÷ 10
+(round up); level from the Impact Damage Levels Table. The **rammer's Power** drops by its Body ×
+Ramming successes (min 2); the target takes the full code. Both vehicles resist with Body + Control
+Pool, no armour, no wound modifiers. A damaged vehicle gets a Crash Test note. **Occupants** resist
+only if their vehicle took damage, at the vehicle's Power and the level it actually took
+(`handleRamPassengerResist`: impact armour reduces Power, seat belt −1 level, + any Control Pool the
+rigger used in the Crash Test; no Combat Pool).
 No vehicle skill → the SR3 Default dialog. 1 success = manoeuvre succeeds (0 → GM Crash Test).
 
 **Initiative formulas by mode:**
 - Default (no Matrix mode): `Reaction + woundMod` base + `initiativeDice` d6 (wired reflexes apply)
-- TRM / AR / VR-Cold: `Reaction + woundMod` base + `1d6` (wired reflexes apply to Reaction; dice forced to 1; Response does NOT apply)
+- TRM / AR / VR-Cold: the normal physical (meat) initiative, **including** wired-reflex dice (Matrix Defragged p.10)
 - VR-Hot: `(reaction.base + woundMod + Response×2)` base + `(1 + Response)d6` (wired reflexes excluded — uses `reaction.base`, not `reaction.value`; Response replaces cyber bonuses)
 - Astral Projection: `Intelligence + 20` base + `1d6`
 - Physical Plane / Dual Natured: use default formula
 
 **Vehicle initiative (read from `system.vcrMode` and `system.controlledBy`):**
-- VCR (jumped-in): Rigger's `Reaction + vcrLevel + woundMod` base + `(1 + vcrLevel)` d6; TN −2 per VCR level on all skill tests
+- VCR (jumped-in): Rigger's **unmodified** `Reaction + 2 × vcrLevel + woundMod` base + `(1 + vcrLevel)` d6 (SR3 p.301); TN −2 per VCR level on control tests
+- **Spirits**: `flags.The2ndChumming3e.initPhysical` / `initAstral` (+1D6), set at summoning
 - RCD (remote): Rigger's `Reaction + woundMod` base + `initiativeDice` d6 (no modifiers)
 - Auto (no pilot or pilot not found): `Pilot rating` base + `2d6`
 - VCR is exclusive: activating VCR sets all other linked vehicles to Auto (not locked — editable after)
@@ -451,30 +485,39 @@ Toggled on the Magic tab. Stored as `system.astralMode` (persisted):
 
 Only one state active at a time; clicking the active button deactivates it.
 
-### Ranged combat flow
-1. Attacker clicks weapon on sheet
-2. Target selection dialog (radio buttons, single actor)
-3. (Firearms) Loaded ammo type is read from the weapon — no per-shot ammo picker. Power/level/stun mods (Explosive/EX/Gel) applied now; see **Firearms** section
-4. (Firearms) Fire-mode dialog: SS/SA/BF/FA, recoil preview, editable compensation (see **Firearms**)
-5. Roll-options dialog: TN, damage code, editable **range** dropdown (auto-measured from tokens; see Range section), TN-modifier breakdown (recoil, wound, multi-target, tracer note)
-6. Defender declares: no dodge OR dodge with X combat pool dice (committed immediately, pool spent)
-7. Attacker allocates combat pool to attack
-8. Attack rolls (interactive Rule of Six)
-9. On final wave: if dodge committed → "Roll to dodge" button appears; if no dodge → soak card auto-posts
-10. Dodge roll (interactive Rule of Six, TN 4)
-11. Dodge result: **binary** — dodge hits ≥ attack hits = complete miss; otherwise full hit lands
-12. Dodge does NOT reduce staging. Net hits are irrelevant to damage. Full staged damage proceeds to soak.
-13. Soak card posts for target: editable Body pool, TN (power − armour), armour type dropdown (ballistic default, impact for melee). APDS/Flechette armour effects auto-applied here from the carried `ammoType` (editable; shows a gold note)
-14. Soak roll (interactive Rule of Six)
-15. Soak result: each 2 soak hits = stage down (D→S→M→L). Below L = completely soaked.
-16. GM applies damage manually using wound track buttons.
+### Ranged combat flow (SR3 pp.109–112)
+1. Attacker clicks weapon on sheet → target (canvas target or dialog)
+2. (Firearms) loaded ammo read from the weapon; Explosive/EX/Gel power/stun mods applied
+3. (Firearms) fire-mode dialog (see **Firearms**)
+4. Roll-options dialog: TN, damage code, editable range dropdown, modifier breakdown
+5. Attacker allocates Combat Pool, **capped at the skill dice** (SR3 p.43; ½ rating when defaulting,
+   p.85). Over-cap is warned, not blocked (`SR3EItem._buildAttackPool` / `_promptCombatPool`)
+6. Attack rolls. 0 hits = miss. Otherwise the card shows the **base** damage (not pre-staged) and a
+   **🛡 Defend** button (`.sr-defend-btn` → `SR3EActor.handleDefendClick`)
+7. **Defend** (the defender, after the attack roll): dodge dice from Combat Pool, TN 4 + wounds +
+   sustaining + ⌊rounds/3⌋ for bursts/autofire (p.112); vehicle targets use Handling + Control Pool.
+   Jacked-in riggers get a warning that they can't dodge (p.149). Choosing "no dodge" goes straight
+   to the soak card.
+8. If dodge successes **exceed** the attack's, it's a clean miss. Otherwise the soak card posts
+   carrying `attackSuccesses` + `dodgeSuccesses`
+9. **Soak card** (`_postSoakCard`): Body + optional Combat Pool (Control Pool for vehicles) vs TN =
+   Power − armour. Armour type follows `payload.armorType`, else impact for melee/gel, else ballistic;
+   switching the dropdown recomputes the TN. Auto armour effects: APDS, Flechette, AV, spirit
+   Immunity to Normal Weapons (2×Force), elemental half impact, `noArmor` (dumpshock)
+10. **Net staging** (`SR3EItem.netStage`): net = attack hits − dodge hits − soak hits; every 2 net
+   stage up, every 2 negative stage down, below Light = no damage. Vehicles at S/D get a Crash Test note
+11. **Assign Damage**: Stun beyond the track overflows into Physical; Physical beyond the track goes
+   to `wounds.overflow` (dead when overflow **> Body**)
+
+Wound modifiers don't apply to Damage Resistance (SR3 p.126) or Spell Resistance (p.183).
 
 ### Firearms — fire modes, recoil & ammunition
 **Fire modes** (`SR3EItem._promptFireMode`, weapon `mode` string e.g. "SA/BF/FA"):
 - SS: single shot, no recoil accumulation. Warns if already fired this phase ("SS weapons cannot fire twice").
 - SA: +1 round to the phase counter; cumulative recoil.
-- BF: Power +3, level +1. **Recoil stacks +3/+6/+9** per burst (counts its own 3 rounds).
-- FA: 3–10 rounds; Power +rounds, level +⌊rounds/3⌋; multi-target & walking-fire (wasted rounds) options.
+- BF: Power +3, level +1. **Recoil stacks +3/+6/+9** per burst (counts its own 3 rounds). With only 2 rounds loaded it's a **short burst** (Power +2, no level, SR3 p.115); 1 round = SS.
+- FA: 3–10 rounds; Power +rounds, level +⌊rounds/3⌋; recoil counts its own rounds; multi-target & walking-fire options.
+- **Vehicle targets**: Power halved **rounding down**, level −1 (SR3 p.149); AV ammo skips this.
 
 **Recoil** = `max(0, roundsBeforeThisShot − totalComp) × heavyMult` (BF adds its own +3 first). `totalComp = actor.system.recoilCompensation + weapon.system.recoilMod`, both editable inline in the fire dialog and persisted on confirm. Heavy weapons (LMG/MMG/HMG/MinG) double uncompensated recoil; shotguns (ShtG) double it in **BF mode only** (SR3 p.111). Actor comp is edited on the **Cyber tab**; weapon comp ("Recoil Comp") on the firearm item. `roundsFiredThisPhase` resets each combat phase (`SR3EActor.resetRecoil`).
 
@@ -510,28 +553,27 @@ Two entry points besides the sheet (both fire ready weapons via `_sr3eReadyWeapo
 ### Foundry integrations (tokens / statuses / enrichers)
 - **Token wound bars**: `preCreateActor` (sr3e.js) defaults character/npc prototype tokens to `bar1=wounds.physical`, `bar2=wounds.stun` (fill as damage rises), `OWNER_HOVER`. Only affects newly-created actors. Wounds are `{value,max}` so Foundry treats them as trackable.
 - **Status effects**: custom SR conditions appended to `CONFIG.statusEffects` (init): `sr3e-sustaining/-fulldefense/-dumpshock/-astral/-dual/-vr` + core (prone/unconscious/dead…). The `updateActor` hook (gated to `game.users.activeGM.isSelf`) auto-toggles `sr3e-astral`/`-dual` from `astralMode`, `sr3e-vr` from `matrixUserMode` (VR-Cold/Hot), `sr3e-fulldefense` from `fullDefense`, via `actor.toggleStatusEffect`.
-- **Auto-defeated**: same `updateActor` hook — when a wound track is full → combatant `defeated=true` + `unconscious` overlay; physical full AND overflow ≥ Body → `dead` overlay. Reversible on healing.
+- **Auto-defeated**: same `updateActor` hook — when a wound track is full → combatant `defeated=true` + `unconscious` overlay; physical full AND overflow > Body → `dead` overlay (SR3 p.126). Reversible on healing.
 - **Text enrichers**: actor Biography/Notes render as read-only enriched HTML (`_bioField` + `_enrichBioFields` in `_onRender`, via `TextEditor.enrichHTML`) with an ✎ Edit toggle revealing the textarea; submit-on-change re-renders back to enriched. Chat-card content is auto-enriched by core. Item/actor edit fields stay plain textareas by design.
 - **AoE / grenade flow (RAW scatter-first)**: requires a scene. `rollWeapon` AoE path:
   1. **Nominate** the blast point — `_placeBlastTemplate`: a plain **PIXI.Graphics circle** (added to `canvas.interface`) that follows the cursor — left-click detonates, right-click/Esc cancels, destroyed via PIXI. Records `aoeCenter` (scene coords) + the thrower token centre. *(Foundry v14 deprecated both the MeasuredTemplate **document** and **placeable** — merged into Region — so the aiming preview uses no MeasuredTemplate at all, avoiding every compatibility warning.)*
-  2. **Roll options** — `_promptWeaponRollOptionsAoE(rawDamage, actor, {throwDistance})`: grenade type (Standard/Aero/Launcher), damage code, **auto range-TN** by type (`SR3E.grenadeTypes[type].rangeMult × STR` or `rangeFixed`, recomputed on type change), and a Confined-Space tickbox. No targets chosen here.
+  2. **Roll options** — `_promptWeaponRollOptionsAoE(rawDamage, actor, {throwDistance})`: grenade type (Standard/Aero/Launcher), Blast (offensive/defensive), damage code, **auto range-TN** by type from `SR3E.grenadeRangeTN` = `[0,1,4,5]` (TN 4/5/8/9, SR3 p.118) (`SR3E.grenadeTypes[type].rangeMult × STR` or `rangeFixed`, recomputed on type change), and a Confined-Space tickbox. No targets chosen here.
   3. **Throw roll** (`rollPool`) carries `aoeCenter / aoeRadius / aoeThrowerCenter / grenadeType / aoeChunky` in the roll state.
-  4. **Resolution** (`SR3EActor._postWaveCard`, the `state.isAoE && state.aoeCenter` branch — runs **before** the `successes===0` check, so a grenade always detonates): rolls scatter (`scatterDice` d6) − `successes × scatterReduction`; **relocates the epicentre** along the throw axis (dir 1 = overthrow, 4 = short); creates a result template at the landing spot; **re-detects every token in range — including the thrower**; draws a landing marker as a **Region document** (circle shape, `visibility: ALWAYS` — synced & visible to **all players**, deleted warning-free since Region isn't deprecated). If the thrower lacks Region-create permission it falls back to a **local PIXI circle** (tracked in `game.sr3e._blastMarkers`). The chat 🧹 Clear button removes whichever was made (`data-region-id` → region `delete()`; `data-marker-id` → PIXI `destroy()`). Per-target power = base − distance (or the **Chunky Salsa GUI** `game.sr3e.openChunkySalsa({...returnOnly})` when confined). Posts a soak card per caught token. Damage is base power − distance, never success-staged (successes only tighten scatter).
+  4. **Resolution** (`SR3EActor._postWaveCard`, the `state.isAoE && state.aoeCenter` branch — runs **before** the `successes===0` check, so a grenade always detonates): rolls scatter (`scatterDice` d6) − `successes × scatterReduction`; **relocates the epicentre** along the throw axis (dir 1 = overthrow, 4 = short); creates a result template at the landing spot; **re-detects every token in range — including the thrower**; draws a landing marker as a **Region document** (circle shape, `visibility: ALWAYS` — synced & visible to **all players**, deleted warning-free since Region isn't deprecated). If the thrower lacks Region-create permission it falls back to a **local PIXI circle** (tracked in `game.sr3e._blastMarkers`). The chat 🧹 Clear button removes whichever was made (`data-region-id` → region `delete()`; `data-marker-id` → PIXI `destroy()`). Per-target power = base − distance × falloff (**offensive** −1/m, **defensive** −2/m, the Blast select; or the **Chunky Salsa GUI** `game.sr3e.openChunkySalsa({...returnOnly})` when confined). Posts a soak card per caught token (impact armour). Wound modifiers apply to the throw. Damage is base power − distance, never success-staged (successes only tighten scatter).
 - `_openChunkySalsaCalculator(opts)` posts soak cards itself when called with no `returnOnly` (the Rollable Tables button); returns per-target codes when `returnOnly:true`.
 - *(The dead remnants of the pre-scatter rework — `_promptTargetsAoE`, `_tokensInBlast`, the `aoeTargetIds`-gated branch in `_postWaveCard` and its `aoeTargetIds`/`chunkySalsa` payload plumbing, and `rollPool`'s inert `options.defaulting` +4 — have been removed.)*
 - **Shared blast-area marker**: `SR3EActor._drawBlastArea(center, radiusM, {name,color})` → `{regionId, markerId}` (Region with `visibility: ALWAYS`, local PIXI fallback) and `SR3EActor._clearBlastButton({regionId,markerId})` build the marker + chat 🧹 Clear button. Used by both grenade resolution and **spell AoE** (purple). Spell AoE has **no scatter/falloff** — `SR3EItem._actorsInRadius(center, radiusM, caster)` auto-detects targets at cast time; each resists at full Force.
 
-### Melee combat flow
-1. Attacker clicks melee weapon on sheet
-2. Target selection dialog. **Adjacency:** if both are tokens and the target isn't in an adjacent square (`SR3EItem._tokensAdjacent` via `canvas.grid.getOffset`), `rollMelee` **warns but proceeds** (minimal-guardrails). Reach affects TN only, not range.
-3. Defender auto-uses equipped melee weapon (equippedMelee field), falls back to unarmed/cyber item, then bare hands (STR + M)
-4. Boxing card shows both sides: skill name/rating, weapon, damage code, reach, skill dice, editable combat pool (0 default), editable TN
-5. TN = 4 − reach (your own reach reduces your TN) + wound modifier
-6. Both roll simultaneously when GM clicks Roll
-7. Compare: winner = most successes. Tie = no damage.
-8. Winner's weapon damage code stages up by net successes (winner hits − loser hits)
-9. Loser gets Resist Damage button → soak flow as above
-
+### Melee combat flow (SR3 pp.122–123)
+1. Attacker clicks melee weapon (or Unarmed) → target. Non-adjacent tokens warn but proceed
+2. Defender auto-uses equipped melee weapon, then unarmed/cyber, then bare hands (STR M)
+3. **Reach**: one modifier = the difference in reach (trolls +1 via `system.metatype`), applied by
+   default as −N to the **longer-reach side's** TN (`reachNote` on the card; the GM can move it to +N
+   on the other side by editing the TN)
+4. TN = 4 + reach modifier + wounds + sustaining (+ defaulting, + called shot)
+5. Combat Pool on each side is capped at that side's skill dice (p.43); over-cap warns
+6. Compare: 0–0 = nobody hits. Otherwise **ties go to the attacker** (p.123); net 0 = base damage
+7. Winner's damage stages up by net successes → loser gets Resist Damage
 ### Called shots (SR3 p.114)
 Available on **all single-target weapons except AoE/grenades** — firearms (any mode **except Full
 Auto**), bows/crossbows, thrown, and melee. Declared before the roll; **+4 TN**, with two
@@ -558,7 +600,10 @@ Power (number) + Level (L/M/S/D) + optional Stun flag
 - GM applies manually
 
 ### Combat pool
-- Derived: ⌊(QUI + INT + WIL) / 2⌋ + wound modifier
+- Derived: ⌊(QUI + INT + WIL) / 2⌋ + `combatPoolMod` − armour encumbrance (wounds do **not** reduce it)
+- **Armour encumbrance** (SR3 p.285): for every 2 full points the higher of Ballistic/Impact exceeds
+  Quickness, −1 Combat Pool die. Quickness itself is not reduced
+- Dice added to any one test are capped at that test's skill dice (p.43)
 - Tracked via `combatPoolSpent` on actor system
 - Available = derived − spent
 - Spent when allocated to attack, dodge, or melee
@@ -589,7 +634,13 @@ Power (number) + Level (L/M/S/D) + optional Stun flag
    - **Level** = the nominated Damage Level + the **modifier inside the brackets** (`(+1)` or `(DL+1)`/`(Damage Level +1)` both = +1 stage; `(DL)`/`()` = +0; `(DL-1)` = −1).
    - e.g. **Manaball `(DL+1)`** at Force 6 / Serious → TN ⌊6/2⌋=3, level Serious+1 = **Deadly** → "3D".
    - *Legacy:* a code with an explicit `F` formula (e.g. `(F/2+1)S`) uses that as the TN; level = nominated level (or a bare letter for non-damaging spells). Stage down by Willpower successes.
-   - Remaining drain = **Stun if Force ≤ Magic, Physical if Force > Magic** (SR3 RAW — the caster's Magic attribute, not Sorcery)
+   - Remaining drain = **Stun if Force ≤ Magic, Physical if Force > Magic** (SR3 RAW — the caster's Magic attribute, not Sorcery). **Astrally projecting** casters always take Physical drain.
+   - Drain TN also gets +2 after a Sorcery Rule of One (`drainTNMod`, p.182) and the sustaining modifier.
+9. Spell Pool dice per cast are capped at Sorcery (p.182); over-cap warns.
+10. **Elemental manipulations** (spell `elemental` checkbox, or Manipulation + a known elemental name;
+   `SR3EItem.isElementalSpell`): a **ranged attack** (SR3 p.196) at TN 4 using the Damage Level
+   dropdown, Power = Force, Physical. Each target gets a 🛡 Defend button (dodge allowed except for
+   AoE), then a soak with **half impact armour** (`halfImpact`). No Spell Resistance or Spell Defense.
 - Sheet displays as "available / total"
 
 ### Conjuring / Summoning flow (`SR3ESpiritSummoning.js`)
@@ -597,6 +648,10 @@ Wired in (Magic tab → summon). SR3 RAW:
 1. **Summon dialog** (`openSummonDialog`): pick spirit type + Force + **Hold back dice** (0…Conjuring−1, saved for the Drain Resist). Live preview shows the drain level (Force-vs-Charisma table) and Stun/Physical. Reminder that totem/foci dice may be added.
 2. **Conjuring Test** (`rollPool`, `isConjuringRoll`): pool = **Conjuring skill − held-back**, TN = **Force**. **Each success = one service** (straight success test — no spirit resistance). 0 successes → no spirit (Drain still applies).
 3. **Drain** (always, even on failure): **Level from the Force-vs-Charisma table** (`SR3ESpiritSummoning._conjuringDrainLevel`: F≤½C Light, ≤C Moderate, ≤1.5C Serious, else Deadly — computed at cast), **TN = Force**, resisted with **Charisma + held-back dice** (`_postDrainCard` with `resistAttr:'charisma'`, `bonusDice`). Physical if Force > Magic, else Stun.
+- Force above 2 × Magic warns (SR3 p.188).
+- **Spirit stats** come from the SR3 pp.264–268 tables (`ROW(b,q,s,r,init)` in `SR3ESpiritSummoning.js`:
+  Force + modifier per attribute). All spirits get Immunity to Normal Weapons
+  (`flags.The2ndChumming3e.armorNormal` = 2 × Force, applied on the soak card).
 4. **Result** (`confirmSummoning`): "Confirm Summoning" button creates the spirit actor bound for *successes* services and adds it to the tracker **only if a combat is already running** (`game.combat?.started`) — summoning never starts/activates combat.
 
 ---
@@ -631,6 +686,8 @@ system.astralMode                  ← persisted: '' | 'physical' | 'dual' | 'as
 system.matrixUserMode              ← persisted: '' | 'TRM' | 'AR' | 'VR-Cold' | 'VR-Hot'
 system.recoilCompensation          ← persisted, cyber/body recoil comp (edited on Cyber tab)
 system.roundsFiredThisPhase        ← persisted, recoil accumulator; reset each phase
+system.sustainedSpells             ← persisted, +2 TN per spell on all tests (SR3 p.180)
+system.wounds.overflow.value       ← persisted, Physical damage beyond the track (dead when > Body)
 ```
 
 ### Item types and key fields
@@ -674,7 +731,8 @@ CYB/UNA → Unarmed Combat
 - `handleSoakRollClick(btn)` — static, handles soak roll button
 - `postMeleeCard(ctx)` — static, posts boxing card
 - `handleMeleeRoll(btn)` — static, rolls both sides and posts result
-- `_rollDodge(targetActor, dodgeDice, dodgeContext)` — static, fires dodge roll
+- `handleDefendClick(payload, physicalDice)` — static, the post-attack Defend dialog (dodge dice + TN, or no dodge → soak)
+- `_rollDodge(targetActor, dodgeDice, dodgeContext)` — static, fires dodge roll (TN from `dodgeContext.dodgeTN`)
 - `rollInitiative(options)` — rolls initiative; `options.physicalDice` skips virtual roll and prompts for manual entry
 
 ### SR3EItem
@@ -697,7 +755,7 @@ CYB/UNA → Unarmed Combat
 - `stageDamage(base, netSuccesses)` — static, returns staged `{ power, level, isStun }`
 - `_getEquippedMelee(actor)` — static, finds equipped/fallback melee weapon
 - `_promptTarget(attacker)` — static, shows target selection dialog
-- `_promptDodgeDeclaration(defender, attackerName, weaponName)` — static, defender commits dodge dice
+- *(`_promptDodgeDeclaration` is no longer used by `rollWeapon`: the defender decides after the attack roll via `SR3EActor.handleDefendClick`)*
 
 ### SR3ECombat
 - `_nextTurnSR3()` — SR3 pass-based initiative advancement
@@ -776,7 +834,7 @@ The character sheet (`SR3EActorSheet`) renders its Matrix tab differently depend
 | Ultraviolet | 6 | Purple | Deadly. The Sixth World's greatest secrets. |
 
 ### Hacking Pool
-- Formula: `Intelligence + ⌊MPCP / 3⌋` (MPCP = cyberdeck's MPCP Rating)
+- Formula: `Intelligence + ⌊MPCP / 3⌋` (MPCP = cyberdeck's MPCP Rating; MD p.11). Orthodox uses ⌊(INT + MPCP) ÷ 3⌋.
 - Replaces the raw Intelligence roll — always pair with the appropriate skill
 
 ### User Modes and their effects
@@ -784,12 +842,18 @@ The character sheet (`SR3EActorSheet`) renders its Matrix tab differently depend
 |------|-----------|-------------|-----------|
 | Tortoise (TRM) | Physical | Immune | — |
 | AR | Physical | Immune | — |
-| VR-Cold | Matrix (Rating + Xd6) | Stun overflow | Stun |
+| VR-Cold | Physical (MD p.10) | Stun overflow | Stun |
 | VR-Hot | Matrix (Rating + Xd6) | Physical | Physical |
 
 - Tortoise mode: +2 TN to all Matrix actions, immune to Biofeedback
 - VR-Cold: overflow damage after stun track filled goes to physical; dumpshock = Stun
 - VR-Hot: all damage physical; dumpshock = physical; uses Matrix initiative formula
+
+**Dumpshock** (`SR3EActor._postDumpshockCard`, used by the GM trigger, Convergence and the Orthodox
+deck crash). **Defragged (MD p.27)**: Serious, Power = System Rating, Tortoise/AR immune, VR-Cold
+Stun / VR-Hot Physical, +2 TN for 10 minutes note. **Orthodox (SR3 p.227)**: Stun, Power = Security
+Value, level from the Security Code (Blue L, Green M, Orange S, Red/Black D). Armour never applies
+(`noArmor` soak payload). Neither book names the resisting attribute; Body is used.
 
 ### Hacking procedure (3 steps)
 1. **Declare action** — attacker picks a node prompt (e.g. Duplicate/Download on DS)
@@ -802,9 +866,10 @@ The character sheet (`SR3EActorSheet`) renders its Matrix tab differently depend
 - Box 10 = **Convergence**: Dumpshock attack (Power = System Rating) + GOD/corporate response + possible physical security
 
 ### Cybercombat procedure
-1. **Attack** — attacker rolls Cybercombat + Hacking Pool dice vs TN = target's System Rating
-2. **Defend** — defender rolls Cybercombat (or Firewall dice) vs same TN
-3. **Compare** — net successes (attacker hits − defender hits)
+1. **Attack** — attacker rolls Cybercombat + Hacking Pool dice vs base TN 4 (MD p.26)
+2. **Defend** — defender rolls Cybercombat (or Firewall dice) vs base TN 4
+3. **Compare** — net successes (attacker hits − defender hits). **Ties go to the defender** (MD p.26):
+   the defender wins with net 0. A defender with no damage code, or 0–0, deals nothing
 4. **Determine damage** — base = IC Rating + level (e.g. "6S"); stage up by net successes (every 2 net = +1 stage)
 5. **Resist** — target rolls Body (physical) or System Rating (Matrix entity) vs Power; each 2 soak hits = stage down
 
@@ -938,12 +1003,19 @@ button so the HUD never sprawls. (`runDrivingTest` warns if the vehicle has no l
 
 ---
 
+### Karma advancement (SR3 pp.244–245) — `SR3EActorSheet._onSpendKarmaCalculator`
+- Attributes: 2 × new rating up to the Racial Modified Limit (`RACIAL_LIMITS` by `system.metatype`),
+  3 × above it; past the Attribute Maximum (limit × 1.5) is flagged and warned.
+- Skills / specs: Skill Improvement Cost Table multiplier × new rating, **rounded down**.
+- New spec bought at base + 1. Number of specs ≤ the linked Attribute; spec rating ≤ 2 × base
+  (base 1 → 3). Both are warned, not blocked. Spec `level` (dice over base) has no schema max.
+
 ## What is NOT yet implemented
+- Knockdown, Surprise, racial Reach for anything but trolls, dermal armour vs flechette (noted only)
 - Full Defense (melee/ranged defensive posture — deferred)
 - Vehicle sheets
 - Matrix/hacking combat rolls (host sheet is GM reference/tracking only for now)
 - Magic combat (spellcasting rolls exist, combat application not wired)
-- Karma spending in character advancement
 - Pool refresh prompts for astral/hacking pools (only combat pool currently)
 
 ---

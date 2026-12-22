@@ -583,6 +583,7 @@ export class SR3EVehicleChase extends foundry.applications.api.ApplicationV2 {
         linkedAttr: 'reaction',
         title:      `Defaulting — ${driver?.name ?? 'Driver'}`,
         message:    `${driver?.name ?? 'Driver'} has no vehicle skill — choose how to default (Open Test: GM sets the threshold):`,
+        vehicleSkill: true,
       });
       if (!def) return;   // cancelled
       skillPool  = def.pool;

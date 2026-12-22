@@ -15,103 +15,66 @@
 // Spirit definitions
 // ---------------------------------------------------------------------------
 
-const BASE_STATS = (F) => ({
-  body:         F,
-  quickness:    F,
-  strength:     F,
-  charisma:     F,
-  intelligence: F,
-  willpower:    F,
-  essence:      F,
-  magic:        F,
-  reaction:     F,
-  initiative:   F * 2 + 20,
+// SR3 spirit Attribute tables (SR3 pp.267–269). C, I, W = Force; Essence = (F)A;
+// Magic = Force. `init` = the PHYSICAL Initiative bonus (Force + init + 1D6);
+// astral Initiative is always Force + 20 + 1D6. Spirits with Immunity to Normal
+// Weapons get Armor = 2 × Force against normal weapons (SR3 p.264).
+const ROW = (b, q, s, r, init) => (F) => ({
+  body: Math.max(1, F + b), quickness: Math.max(1, F + q), strength: Math.max(1, F + s),
+  charisma: F, intelligence: F, willpower: F, essence: F, magic: F,
+  reaction: Math.max(1, F + r),
+  initiative: F + init,            // physical: + 1D6
+  astralInitiative: F + 20,        // astral:   + 1D6
 });
+const EARTH = ROW(+4, -2, +4, -2, 8);    // Earth elemental / Spirits of the Land
+const FIRE  = ROW(+1, +2, -2, +1, 11);   // Fire elemental / Spirits of Man
+const WATER = ROW(+2,  0,  0, +1, 11);   // Water elemental
+const AIR   = ROW(-2, +3, -3, +2, 12);   // Air elemental / Spirits of the Sky
+const LAND  = ROW(+4, -2, +4, -2, 8);    // Spirits of the Land (Desert, Forest, Mountain, Prairie)
+const MAN   = ROW(+1, +2, -2, +1, 11);   // Spirits of Man (City, Field, Hearth)
+const SKY   = ROW(-2, +3, -3, +2, 12);   // Spirits of the Sky (Mist, Storm, Wind)
+const WATERS= ROW(+2,  0,  0, -1, 9);    // Spirits of the Waters (Lake, River, Sea, Swamp)
 
 export const SPIRIT_TYPES = {
-  // ---- Elementals (SR3 p.258-261) ----------------------------------------
-  earth_elemental: {
-    label:    'Earth Elemental',
-    category: 'elemental',
-    stats: (F) => ({ ...BASE_STATS(F), body: F + 2, strength: F + 2 }),
-    powers: ['Materialization', 'Engulf (Earth)', 'Movement', 'Concealment'],
-  },
-  air_elemental: {
-    label:    'Air Elemental',
-    category: 'elemental',
-    stats: (F) => ({ ...BASE_STATS(F), quickness: F + 2 }),
-    powers: ['Materialization', 'Engulf (Air)', 'Movement', 'Concealment', 'Immunity to Normal Weapons'],
-  },
-  fire_elemental: {
-    label:    'Fire Elemental',
-    category: 'elemental',
-    stats: (F) => ({ ...BASE_STATS(F), body: F + 1 }),
-    powers: ['Materialization', 'Engulf (Fire)', 'Movement', 'Concealment', 'Immunity to Normal Weapons'],
-  },
-  water_elemental: {
-    label:    'Water Elemental',
-    category: 'elemental',
-    stats: (F) => ({ ...BASE_STATS(F), body: F + 1 }),
-    powers: ['Materialization', 'Engulf (Water)', 'Movement', 'Concealment'],
-  },
+  // ---- Elementals (SR3 p.267) ---------------------------------------------
+  earth_elemental: { label: 'Earth Elemental', category: 'elemental', stats: EARTH,
+    powers: ['Materialization', 'Engulf (Earth)', 'Movement', 'Concealment', 'Immunity to Normal Weapons'] },
+  air_elemental:   { label: 'Air Elemental',   category: 'elemental', stats: AIR,
+    powers: ['Materialization', 'Engulf (Air)', 'Movement', 'Concealment', 'Immunity to Normal Weapons'] },
+  fire_elemental:  { label: 'Fire Elemental',  category: 'elemental', stats: FIRE,
+    powers: ['Materialization', 'Engulf (Fire)', 'Movement', 'Concealment', 'Immunity to Normal Weapons'] },
+  water_elemental: { label: 'Water Elemental', category: 'elemental', stats: WATER,
+    powers: ['Materialization', 'Engulf (Water)', 'Movement', 'Concealment', 'Immunity to Normal Weapons'] },
 
-  // ---- Nature Spirits (SR3 p.262-266) -------------------------------------
-  forest_spirit: {
-    label:    'Forest Spirit',
-    category: 'nature',
-    domain:   'Forest',
-    stats: (F) => ({ ...BASE_STATS(F), body: F + 2, strength: F + 2 }),
-    powers: ['Accident', 'Concealment', 'Confusion', 'Fear', 'Guard', 'Materialization', 'Movement'],
-  },
-  river_spirit: {
-    label:    'River Spirit',
-    category: 'nature',
-    domain:   'Water',
-    stats: (F) => ({ ...BASE_STATS(F), body: F + 1 }),
-    powers: ['Accident', 'Concealment', 'Confusion', 'Engulf (Water)', 'Guard', 'Materialization', 'Movement'],
-  },
-  wind_spirit: {
-    label:    'Wind Spirit',
-    category: 'nature',
-    domain:   'Air',
-    stats: (F) => ({ ...BASE_STATS(F), quickness: F + 2 }),
-    powers: ['Accident', 'Concealment', 'Confusion', 'Guard', 'Materialization', 'Movement'],
-  },
-  field_spirit: {
-    label:    'Field Spirit',
-    category: 'nature',
-    domain:   'Plains',
-    stats: (F) => BASE_STATS(F),
-    powers: ['Accident', 'Concealment', 'Confusion', 'Guard', 'Materialization', 'Movement'],
-  },
-  city_spirit: {
-    label:    'City Spirit',
-    category: 'nature',
-    domain:   'Urban',
-    stats: (F) => BASE_STATS(F),
-    powers: ['Accident', 'Concealment', 'Confusion', 'Fear', 'Guard', 'Materialization', 'Movement'],
-  },
-  desert_spirit: {
-    label:    'Desert Spirit',
-    category: 'nature',
-    domain:   'Desert',
-    stats: (F) => ({ ...BASE_STATS(F), body: F + 1 }),
-    powers: ['Accident', 'Concealment', 'Confusion', 'Guard', 'Materialization', 'Movement'],
-  },
-  mountain_spirit: {
-    label:    'Mountain Spirit',
-    category: 'nature',
-    domain:   'Mountain',
-    stats: (F) => ({ ...BASE_STATS(F), body: F + 3, strength: F + 3 }),
-    powers: ['Accident', 'Concealment', 'Confusion', 'Guard', 'Materialization', 'Movement'],
-  },
-  swamp_spirit: {
-    label:    'Swamp Spirit',
-    category: 'nature',
-    domain:   'Swamp',
-    stats: (F) => ({ ...BASE_STATS(F), body: F + 1 }),
-    powers: ['Accident', 'Concealment', 'Confusion', 'Fear', 'Guard', 'Materialization', 'Movement'],
-  },
+  // ---- Nature Spirits (SR3 pp.268–269) -----------------------------------
+  city_spirit:     { label: 'City Spirit',     category: 'nature', domain: 'Urban',    stats: MAN,
+    powers: ['Accident', 'Concealment', 'Confusion', 'Fear', 'Guard', 'Materialization', 'Search', 'Immunity to Normal Weapons'] },
+  field_spirit:    { label: 'Field Spirit',    category: 'nature', domain: 'Fields',   stats: MAN,
+    powers: ['Accident', 'Concealment', 'Guard', 'Materialization', 'Search', 'Immunity to Normal Weapons'] },
+  hearth_spirit:   { label: 'Hearth Spirit',   category: 'nature', domain: 'Hearth',   stats: MAN,
+    powers: ['Accident', 'Alienation', 'Concealment', 'Confusion', 'Guard', 'Materialization', 'Search', 'Immunity to Normal Weapons'] },
+  desert_spirit:   { label: 'Desert Spirit',   category: 'nature', domain: 'Desert',   stats: LAND,
+    powers: ['Concealment', 'Guard', 'Materialization', 'Movement', 'Search', 'Immunity to Normal Weapons'] },
+  forest_spirit:   { label: 'Forest Spirit',   category: 'nature', domain: 'Forest',   stats: LAND,
+    powers: ['Accident', 'Concealment', 'Confusion', 'Fear', 'Guard', 'Materialization', 'Immunity to Normal Weapons'] },
+  mountain_spirit: { label: 'Mountain Spirit', category: 'nature', domain: 'Mountain', stats: LAND,
+    powers: ['Accident', 'Concealment', 'Guard', 'Materialization', 'Movement', 'Search', 'Immunity to Normal Weapons'] },
+  prairie_spirit:  { label: 'Prairie Spirit',  category: 'nature', domain: 'Prairie',  stats: LAND,
+    powers: ['Accident', 'Concealment', 'Guard', 'Materialization', 'Movement', 'Search', 'Immunity to Normal Weapons'] },
+  mist_spirit:     { label: 'Mist Spirit',     category: 'nature', domain: 'Sky',      stats: SKY,
+    powers: ['Accident', 'Concealment', 'Confusion', 'Guard', 'Materialization', 'Movement', 'Immunity to Normal Weapons'] },
+  storm_spirit:    { label: 'Storm Spirit',    category: 'nature', domain: 'Sky',      stats: SKY,
+    powers: ['Concealment', 'Confusion', 'Elemental Attack (Lightning)', 'Fear', 'Materialization', 'Immunity to Normal Weapons'] },
+  wind_spirit:     { label: 'Wind Spirit',     category: 'nature', domain: 'Sky',      stats: SKY,
+    powers: ['Accident', 'Confusion', 'Guard', 'Materialization', 'Movement', 'Search', 'Immunity to Normal Weapons'] },
+  lake_spirit:     { label: 'Lake Spirit',     category: 'nature', domain: 'Waters',   stats: WATERS,
+    powers: ['Accident', 'Engulf', 'Fear', 'Guard', 'Materialization', 'Movement', 'Search', 'Immunity to Normal Weapons'] },
+  river_spirit:    { label: 'River Spirit',    category: 'nature', domain: 'Waters',   stats: WATERS,
+    powers: ['Accident', 'Concealment', 'Engulf', 'Fear', 'Guard', 'Materialization', 'Movement', 'Search', 'Immunity to Normal Weapons'] },
+  sea_spirit:      { label: 'Sea Spirit',      category: 'nature', domain: 'Waters',   stats: WATERS,
+    powers: ['Accident', 'Concealment', 'Confusion', 'Engulf', 'Fear', 'Guard', 'Materialization', 'Movement', 'Search', 'Immunity to Normal Weapons'] },
+  swamp_spirit:    { label: 'Swamp Spirit',    category: 'nature', domain: 'Waters',   stats: WATERS,
+    powers: ['Accident', 'Binding', 'Concealment', 'Confusion', 'Engulf', 'Fear', 'Guard', 'Materialization', 'Movement', 'Search', 'Immunity to Normal Weapons'] },
 };
 
 // ---------------------------------------------------------------------------
@@ -234,6 +197,11 @@ export class SR3ESpiritSummoning {
 
     const { force, heldBack, typeKey } = result;
 
+    // SR3 p.188: a magician can't conjure a spirit with a Force higher than twice their Magic.
+    if (force > 2 * magicBase) {
+      game.sr3e.SR3EItem.ruleWarn(`${conjurer.name} is conjuring at Force ${force}, but the limit is 2 × Magic = ${2 * magicBase} (SR3 p.188).`);
+    }
+
     // Conjuring Test dice = Conjuring skill minus dice held back for the Drain Resistance.
     const pool = Math.max(0, conjuringSkill - heldBack);
     if (pool < 1) { ui.notifications.warn(`${conjurer.name}: no Conjuring dice left to roll — hold back fewer.`); return; }
@@ -295,7 +263,7 @@ export class SR3ESpiritSummoning {
     const spirit = await Actor.create({
       name:   `${spiritDef.label} F${force} [${conjurer?.name ?? '?'}]`,
       type:   'npc',
-      img:    `systems/sr3e/assets/spirits/${spiritDef.category}.svg`,
+      img:    'icons/svg/aura.svg',
       system: {
         attributes: {
           body:         { value: stats.body,         base: stats.body },
@@ -310,7 +278,7 @@ export class SR3ESpiritSummoning {
         },
       },
       flags: {
-        sr3e: {
+        The2ndChumming3e: {
           isSpirit:       true,
           spiritType:     spiritDef.category === 'elemental' ? 'elemental' : 'nature',
           spiritTypeKey:  Object.keys(SPIRIT_TYPES).find(k => SPIRIT_TYPES[k] === spiritDef),
@@ -320,6 +288,9 @@ export class SR3ESpiritSummoning {
           services,
           conjurerId:     conjurer?.id ?? null,
           powers:         spiritDef.powers,
+          initPhysical:   stats.initiative,        // Force + n (+1D6)
+          initAstral:     stats.astralInitiative,  // Force + 20 (+1D6)
+          armorNormal:    spiritDef.powers.includes('Immunity to Normal Weapons') ? force * 2 : 0,
         },
       },
     });
@@ -347,7 +318,7 @@ export class SR3ESpiritSummoning {
     await combatant.update({
       initiative: initScore,
       flags: {
-        sr3e: {
+        The2ndChumming3e: {
           baseInitiative:    initScore,
           currentInitiative: initScore,
           passesRemaining:   Math.floor(initScore / 10) + 1,
@@ -388,7 +359,7 @@ export class SR3ESpiritSummoning {
   // Spend one service. Auto-dismisses at 0.
   // ---------------------------------------------------------------------------
   static async spendService(spiritActor) {
-    const current = spiritActor.flags?.sr3e?.services ?? 0;
+    const current = spiritActor.flags?.The2ndChumming3e?.services ?? 0;
     if (current <= 0) {
       ui.notifications.warn(`${spiritActor.name} has no services remaining.`);
       await SR3ESpiritSummoning.dismissSpirit(spiritActor);

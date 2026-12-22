@@ -1077,6 +1077,8 @@ async function _openFallingDamageCalculator() {
       linkedAttr: 'body',
       title:      `Defaulting — ${actor.name}`,
       message:    `${actor.name} has no <strong>Athletics</strong> skill — choose how to default:`,
+      baseTN:     res.distance,
+      skillName:  'Athletics',
     });
     if (!def) return;
     fallPool = def.pool;
@@ -1226,6 +1228,8 @@ async function _openEscapeArtistCalculator() {
       linkedAttr: 'body',
       title:      `Defaulting — ${actor.name}`,
       message:    `${actor.name} has no <strong>Athletics</strong> skill — choose how to default:`,
+      baseTN:     res.effectiveTN,
+      skillName:  'Athletics',
     });
     if (!def) return;
     eaPool = def.pool;
@@ -1857,7 +1861,7 @@ Hooks.on('updateActor', async (actor, changes) => {
     const body     = actor.system.attributes?.body?.value ?? actor.system.attributes?.body?.base ?? 6;
     const physFull = (w.physical?.value ?? 0) >= (w.physical?.max ?? 10);
     const stunFull = (w.stun?.value ?? 0) >= (w.stun?.max ?? 10);
-    const dead     = physFull && (w.overflow?.value ?? 0) >= body;
+    const dead     = physFull && (w.overflow?.value ?? 0) > body;   // death when overflow EXCEEDS Body (SR3 p.125)
     const down     = physFull || stunFull;
 
     await set('dead', dead, true);                // skull overlay
@@ -2011,7 +2015,35 @@ Hooks.on('renderChatMessageHTML', (message, html, _data) => {
     });
   });
 
-  // Dodge roll button — triggered by player after seeing attack hits
+  // Dodge / Resist button — the target sees the attacker's successes, then chooses
+  // whether to dodge (SR3 p.109). If the dialog is closed the button is released.
+  html.querySelectorAll('.sr-defend-btn').forEach((btn, i) => {
+    if (!_checkBtn(btn, mid, 'defend', i)) return;
+    btn.addEventListener('click', async event => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!_claimBtn(btn, mid, 'defend', i)) return;
+      const payload = btn.dataset.payload;
+      if (!payload) return;
+      const done = await SR3EActor.handleDefendClick(JSON.parse(payload), event.shiftKey);
+      if (!done) { _usedButtons.delete(`${mid}|defend|${i}`); btn.disabled = false; }
+    });
+  });
+
+  // Soak card: switching Ballistic/Impact recomputes the TN (Power − chosen armour).
+  html.querySelectorAll('.sr-soak-card .sr-soak-armor-type').forEach(sel => {
+    sel.addEventListener('change', () => {
+      const card = sel.closest('.sr-soak-card');
+      const btn  = card?.querySelector('.sr-soak-roll-btn');
+      const tnIn = card?.querySelector('.sr-soak-tn');
+      if (!btn?.dataset.payload || !tnIn) return;
+      const p = JSON.parse(btn.dataset.payload);
+      const armour = sel.value === 'impact' ? (p.impact ?? 0) : (p.ballistic ?? 0);
+      tnIn.value = Math.max(2, (p.stagedPower ?? 0) - armour);
+    });
+  });
+
+  // Dodge roll button (legacy cards) — triggered by player after seeing attack hits
   html.querySelectorAll('.sr-dodge-roll-btn').forEach((btn, i) => {
     if (!_checkBtn(btn, mid, 'dodge', i)) return;
     btn.addEventListener('click', async event => {
@@ -2326,7 +2358,8 @@ Hooks.on('renderChatMessageHTML', (message, html, _data) => {
       event.preventDefault();
       event.stopPropagation();
       if (!_claimBtn(btn, mid, 'rampassenger', i)) return;
-      await SR3EActor.handleRamPassengerResist(btn, event.shiftKey);
+      const done = await SR3EActor.handleRamPassengerResist(btn, event.shiftKey);
+      if (!done) { _usedButtons.delete(`${mid}|rampassenger|${i}`); btn.disabled = false; }
     });
   });
 

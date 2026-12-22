@@ -222,6 +222,7 @@ export class SR3EWard {
         linkedAttr: 'willpower',
         title:      `Defaulting — ${attacker.name} (attacking ${ward.name})`,
         message:    `${attacker.name} has no <strong>Sorcery</strong> skill — choose how to default:`,
+        skillName:  'Sorcery',
       });
       if (!def) return;
       pool  = def.pool;

@@ -354,7 +354,7 @@ export class SR3EActor extends Actor {
       ccRating      = def.pool;
       defTnMod      = def.tnMod;
       hackPoolAvail = def.allowPool ? (d.availableHackingPool ?? d.hackingPool ?? 0) : 0;
-      skillName     = def.label;
+      skillName     = `${def.label}${def.allowPool ? ` — ⚠ max ${def.poolCap} pool dice (SR3 p.85)` : ''}`;
     } else {
       ccRating      = ccSkill.system.rating ?? 0;
       hackPoolAvail = d.availableHackingPool ?? d.hackingPool ?? 0;
@@ -529,8 +529,8 @@ export class SR3EActor extends Actor {
 
     const atkOnes   = atkDice.filter(d => d.isOne).length;
     const defOnes   = defDice.filter(d => d.isOne).length;
-    const atkGlitch = atkOnes > Math.floor(atkPool / 2);
-    const defGlitch = defOnes > Math.floor(defPool / 2);
+    const atkGlitch = (atkPool > 0 && atkOnes === atkPool);
+    const defGlitch = (defPool > 0 && defOnes === defPool);
 
     // Post wave cards for both sides
     await atkActor._postWaveCard({
@@ -567,10 +567,13 @@ export class SR3EActor extends Actor {
 
     let resultHtml;
 
-    if (atkHits === defHits) {
+    // MD p.26: ties are resolved in favour of the DEFENDER (net 0 = base damage if the
+    // defender has an attack). 0 vs 0 = nobody hits.
+    const defNoAttack = atkHits === defHits && !ctx.defDamageBase;
+    if ((atkHits === 0 && defHits === 0) || defNoAttack) {
       resultHtml = `
         <div class="sr-melee-result sr-melee-tie">
-          🤝 Tie! ${atkHits} vs ${defHits} — no damage dealt.
+          🤝 ${atkHits} vs ${defHits}: ${defNoAttack && atkHits > 0 ? 'the tie goes to the defender (Matrix Defragged p.26), who has no attack to deal damage with' : 'nobody hits'}.
         </div>`;
     } else {
       const atkWins = atkHits > defHits;
@@ -668,7 +671,7 @@ export class SR3EActor extends Actor {
       ccRating      = def.pool;
       defTnMod      = def.tnMod;
       availHackPool = def.allowPool ? (d.availableHackingPool ?? d.hackingPool ?? 0) : 0;
-      ccNote        = ` <span style="color:var(--sr-amber)">(${def.label})</span>`;
+      ccNote        = ` <span style="color:var(--sr-amber)">(${def.label}${def.allowPool ? ` — ⚠ max ${def.poolCap} pool dice (SR3 p.85)` : ''})</span>`;
     } else {
       ccRating      = ccSkill.system.rating ?? 0;
       availHackPool = d.availableHackingPool ?? d.hackingPool ?? 0;
@@ -827,7 +830,7 @@ export class SR3EActor extends Actor {
       hackRating    = def.pool;
       defTnMod      = def.tnMod;
       availHackPool = def.allowPool ? (d.availableHackingPool ?? d.hackingPool ?? 0) : 0;
-      hackNote      = ` <span style="color:var(--sr-amber)">(${def.label})</span>`;
+      hackNote      = ` <span style="color:var(--sr-amber)">(${def.label}${def.allowPool ? ` — ⚠ max ${def.poolCap} pool dice (SR3 p.85)` : ''})</span>`;
     } else {
       hackRating    = hackSkill.system.rating ?? 0;
       availHackPool = d.availableHackingPool ?? d.hackingPool ?? 0;
@@ -976,7 +979,7 @@ export class SR3EActor extends Actor {
       skillRating   = def.pool;
       defTnMod      = def.tnMod;
       availHackPool = def.allowPool ? (d.availableHackingPool ?? d.hackingPool ?? 0) : 0;
-      skillNote     = ` <span style="color:var(--sr-amber)">(${def.label})</span>`;
+      skillNote     = ` <span style="color:var(--sr-amber)">(${def.label}${def.allowPool ? ` — ⚠ max ${def.poolCap} pool dice (SR3 p.85)` : ''})</span>`;
     } else {
       skillRating   = skill.system.rating ?? 0;
       availHackPool = d.availableHackingPool ?? d.hackingPool ?? 0;
@@ -1063,77 +1066,116 @@ export class SR3EActor extends Actor {
   /*  Dumpshock — manual trigger for GM                                   */
   /* ------------------------------------------------------------------ */
 
-  async rollDumpshock() {
-    const isVRHot = (this.system.matrixUserMode ?? '') === 'VR-Hot';
-    const isStun  = !isVRHot;
-
-    const hostActors = game.actors.filter(a => a.type === 'host' && game.sr3e.isLiveActor(a));
-    const hostOptions = hostActors.length
-      ? hostActors.map(a => `<option value="${a.system.systemRating ?? 6}">${a.name} (Sys ${a.system.systemRating ?? 6})</option>`).join('')
-      : `<option value="6">Manual (default 6)</option>`;
-
-    let power     = 6;
-    let confirmed = false;
-
-    await foundry.applications.api.DialogV2.wait({
-      window: { title: `${this.name}: Dumpshock` },
-      content: `
-        <div style="padding:8px 0">
-          <p style="margin:0 0 8px">
-            Mode: <strong>${this.system.matrixUserMode || 'Unknown'}</strong> → damage type: <strong>${isStun ? 'Stun' : 'Physical'}</strong>
-          </p>
-          ${hostActors.length ? `<label style="display:block;margin-bottom:8px">
-            Host (sets Power):
-            <select id="ds-host" style="width:100%;margin-top:4px">${hostOptions}</select>
-          </label>` : ''}
-          <label>Dumpshock Power (System Rating):
-            <input type="number" id="ds-power" value="6" min="1" style="width:60px;margin-left:4px">
-          </label>
-        </div>`,
-      buttons: [
-        {
-          label: 'Apply Dumpshock',
-          action: 'confirm',
-          default: true,
-          callback: (_e, _b, dlg) => {
-            confirmed = true;
-            const hostSel = dlg.element.querySelector('#ds-host');
-            if (hostSel) power = parseInt(hostSel.value) || 6;
-            const manualPower = parseInt(dlg.element.querySelector('#ds-power')?.value);
-            if (!isNaN(manualPower) && manualPower > 0) power = manualPower;
-          },
-        },
-        { label: 'Cancel', action: 'cancel' },
-      ],
-    });
-
-    if (!confirmed) return;
-
+  /**
+   * Shared dumpshock card. Rules differ by Matrix ruleset:
+   *  - Matrix Defragged p.27: Serious Biofeedback, Power = System Rating of the grid/host;
+   *    Tortoise/AR immune; VR-Cold → Stun, VR-Hot → Physical; +2 TN for 10 minutes.
+   *  - Orthodox SR3 p.227: Stun, Power = host Security Value, Level by Security Code
+   *    (Blue L, Green M, Orange S, Red D).
+   * Neither book names the resistance attribute; Body is used (editable on the soak card).
+   * Armour never applies.
+   */
+  static async _postDumpshockCard(actor, { power, level, orthodox = false, header = '⚡ Dumpshock', sourceActorId = null, lead = '' }) {
+    if (!actor) return;
+    const mode = actor.system.matrixUserMode ?? '';
+    const ref  = orthodox ? 'SR3 p.227' : 'Matrix Defragged p.27';
+    if (!orthodox && (mode === 'TRM' || mode === 'AR')) {
+      await ChatMessage.create({
+        speaker: ChatMessage.getSpeaker({ actor }),
+        content: `<div class="sr-roll-card"><div class="sr-roll-header" style="color:var(--sr-red)">${header} — ${actor.name}</div>
+          ${lead}<div class="sr-staging-result">${actor.name} is in ${mode === 'TRM' ? 'Tortoise' : 'AR'} mode: immune to dumpshock damage (${ref}).</div></div>`,
+        style: CONST.CHAT_MESSAGE_STYLES.OTHER,
+      });
+      return;
+    }
+    const isStun     = orthodox ? true : mode !== 'VR-Hot';
     const trackLabel = isStun ? 'Stun' : 'Physical';
+    const modeNote   = orthodox ? 'Stun' : (mode === 'VR-Hot' ? 'VR-Hot → Physical' : mode === 'VR-Cold' ? 'VR-Cold → Stun' : 'user mode not set, treated as VR-Cold → Stun');
     const soakCtx = JSON.stringify({
-      attackerActorId: null,
-      targetActorId:   this.id,
+      attackerActorId: sourceActorId,
+      targetActorId:   actor.id,
       isMelee:         false,
       stagedPower:     power,
-      stagedLevel:     'M',
+      stagedLevel:     level,
       isStun,
-      rawDamage:       `${power}M`,
+      rawDamage:       `${power}${level}`,
+      noArmor:         true,
+      noArmorNote:     `Dumpshock: armour doesn't apply (${ref})`,
     }).replace(/'/g, '&#39;');
-
     await ChatMessage.create({
-      speaker: ChatMessage.getSpeaker({ actor: this }),
+      speaker: ChatMessage.getSpeaker({ actor }),
       content: `
         <div class="sr-roll-card">
-          <div class="sr-roll-header" style="color:var(--sr-red)">⚡ Dumpshock — ${this.name}</div>
-          <div class="sr-staging-result">
-            Dumpshock ${isVRHot ? '(VR-Hot → Physical)' : '(VR-Cold → Stun)'}: <strong>${power}M ${trackLabel}</strong>
-          </div>
+          <div class="sr-roll-header" style="color:var(--sr-red)">${header} — ${actor.name}</div>
+          ${lead}
+          <div class="sr-staging-result">Dumpshock (${modeNote}): <strong>${power}${level} ${trackLabel}</strong> (${ref})</div>
+          ${orthodox ? '' : `<div class="sr-staging-result" style="color:var(--sr-amber);font-size:11px">⚠ ${actor.name} has +2 to all target numbers for the next 10 minutes (Matrix Defragged p.27). The Biofeedback Filtering utility can absorb this damage.</div>`}
           <div class="sr-soak-action">
-            <button class="sr-soak-btn" data-payload='${soakCtx}'>🛡 ${this.name}: Resist Dumpshock (Body)</button>
+            <button class="sr-soak-btn" data-payload='${soakCtx}'>🛡 ${actor.name}: Resist Dumpshock (Body, TN ${power})</button>
           </div>
         </div>`,
       style: CONST.CHAT_MESSAGE_STYLES.ROLL,
     });
+  }
+
+  static _orthodoxDumpLevel(code) {
+    return ({ blue: 'L', green: 'M', orange: 'S', red: 'D', black: 'D' })[String(code ?? '').toLowerCase()] ?? 'M';
+  }
+
+  async rollDumpshock() {
+    const orthodox = (() => { try { return game.settings.get('The2ndChumming3e', 'matrixRuleset') === 'orthodox'; } catch { return false; } })();
+    const hostActors = game.actors.filter(a => a.type === 'host' && game.sr3e.isLiveActor(a));
+    const hostPower  = h => orthodox ? (h.system.orthodoxSecurityValue ?? 6) : (h.system.systemRating ?? 6);
+    const hostLevel  = h => orthodox ? SR3EActor._orthodoxDumpLevel(h.system.orthodoxSecurityCode) : 'S';
+    const hostOptions = hostActors.map(h =>
+      `<option value="${h.id}" data-power="${hostPower(h)}" data-level="${hostLevel(h)}">${h.name} (${orthodox ? `${h.system.orthodoxSecurityCode ?? '?'}-${hostPower(h)}` : `Sys ${hostPower(h)}`})</option>`).join('');
+    const p0 = hostActors[0] ? hostPower(hostActors[0]) : 6;
+    const l0 = hostActors[0] ? hostLevel(hostActors[0]) : (orthodox ? 'M' : 'S');
+
+    // Picking a host fills the Power/Level fields; the fields are always the value used.
+    let hookId = Hooks.on('renderDialogV2', (_app, html) => {
+      const el = html?.querySelector ? html : html?.[0];
+      if (!el?.querySelector?.('#ds-power')) return;
+      Hooks.off('renderDialogV2', hookId);
+      el.querySelector('#ds-host')?.addEventListener('change', ev => {
+        const o = ev.target.selectedOptions[0];
+        if (!o?.dataset.power) return;
+        el.querySelector('#ds-power').value = o.dataset.power;
+        el.querySelector('#ds-level').value = o.dataset.level;
+      });
+    });
+
+    let res = null;
+    await foundry.applications.api.DialogV2.wait({
+      window: { title: `${this.name}: Dumpshock` },
+      content: `
+        <div style="padding:8px 0;font-size:12px">
+          <p style="margin:0 0 8px">${orthodox
+            ? 'Orthodox SR3 (p.227): Stun damage, Power = host Security Value, Level from the Security Code.'
+            : `Matrix Defragged (p.27): Serious, Power = System Rating. Mode <strong>${this.system.matrixUserMode || 'not set'}</strong>: Tortoise/AR immune, VR-Cold Stun, VR-Hot Physical.`}</p>
+          ${hostActors.length ? `<label style="display:block;margin-bottom:8px">Host
+            <select id="ds-host" style="width:100%;margin-top:4px">${hostOptions}<option value="">Manual</option></select>
+          </label>` : ''}
+          <label>Power <input type="number" id="ds-power" value="${p0}" min="1" style="width:60px;margin-left:4px"></label>
+          <label style="margin-left:10px">Level
+            <select id="ds-level">${['L','M','S','D'].map(l => `<option value="${l}" ${l === l0 ? 'selected' : ''}>${l}</option>`).join('')}</select>
+          </label>
+        </div>`,
+      buttons: [
+        { label: 'Apply Dumpshock', action: 'confirm', default: true, callback: (_e, _b, dlg) => {
+          const el = dlg.element;
+          res = {
+            power:  Math.max(1, parseInt(el.querySelector('#ds-power')?.value) || p0),
+            level:  el.querySelector('#ds-level')?.value || l0,
+            hostId: el.querySelector('#ds-host')?.value || null,
+          };
+        } },
+        { label: 'Cancel', action: 'cancel' },
+      ],
+    });
+    if (hookId) Hooks.off('renderDialogV2', hookId);
+    if (!res) return;
+    await SR3EActor._postDumpshockCard(this, { power: res.power, level: res.level, orthodox, sourceActorId: res.hostId });
   }
 
   /* ------------------------------------------------------------------ */
@@ -1230,36 +1272,20 @@ export class SR3EActor extends Actor {
     const systemRating  = hostActor.system.systemRating ?? 6;
     const attacker      = game.actors.get(attackerActorId);
     const attackerName  = attacker?.name ?? 'Decker';
-    const isVRHot       = (attacker?.system?.matrixUserMode ?? '') === 'VR-Hot';
-    const isStun        = !isVRHot;
-    const damageCode    = `${systemRating}M`;
-    const trackLabel    = isStun ? 'Stun' : 'Physical';
-
-    const soakCtx = JSON.stringify({
-      attackerActorId: hostActor.id,
-      targetActorId:   attackerActorId,
-      isMelee:         false,
-      stagedPower:     systemRating,
-      stagedLevel:     'M',
-      isStun,
-      rawDamage:       damageCode,
-    }).replace(/'/g, '&#39;');
-
-    await ChatMessage.create({
-      content: `
-        <div class="sr-roll-card">
-          <div class="sr-roll-header" style="color:var(--sr-red)">⚠ CONVERGENCE — ${hostActor.name}</div>
-          <div class="sr-roll-result" style="color:var(--sr-red)">GOD Response activated! Overwatch reached 10.</div>
-          <div class="sr-staging-result">
-            Dumpshock on ${attackerName}${isVRHot ? ' (VR-Hot → Physical)' : ' (VR-Cold → Stun)'}: <strong>${systemRating}M ${trackLabel}</strong>
-          </div>
-          <div class="sr-soak-action">
-            <button class="sr-soak-btn" data-payload='${soakCtx}'>
-              🛡 ${attackerName}: Resist Dumpshock (Body, TN ${systemRating})
-            </button>
-          </div>
-        </div>`,
-      style: CONST.CHAT_MESSAGE_STYLES.OTHER,
+    if (!attacker) {
+      await ChatMessage.create({
+        content: `<div class="sr-roll-card"><div class="sr-roll-header" style="color:var(--sr-red)">⚠ CONVERGENCE — ${hostActor.name}</div>
+          <div class="sr-roll-result" style="color:var(--sr-red)">GOD Response activated! Overwatch reached 10. (No decker actor found for dumpshock.)</div></div>`,
+        style: CONST.CHAT_MESSAGE_STYLES.OTHER,
+      });
+      return;
+    }
+    await SR3EActor._postDumpshockCard(attacker, {
+      power:         systemRating,
+      level:         'S',
+      header:        `⚠ CONVERGENCE — ${hostActor.name}`,
+      sourceActorId: hostActor.id,
+      lead:          `<div class="sr-roll-result" style="color:var(--sr-red)">GOD Response activated! Overwatch reached 10.</div>`,
     });
   }
 
@@ -1631,7 +1657,8 @@ _prepareCharacter(sys, attr) {
     }
   }
 
-  // Armor encumbrance: per 2 pts (or fraction) that max(ballistic, impact) > QUI, reduce QUI by 1
+  // Armor encumbrance (SR3 p.285): for every 2 FULL points that the separate Ballistic or
+  // Impact rating exceeds Quickness, lose one Combat Pool die. Quickness itself is NOT reduced.
   let armorEncPenalty = 0;
   {
     const armorItem = sys.equippedArmor
@@ -1641,8 +1668,7 @@ _prepareCharacter(sys, attr) {
       const armorRating = Math.max(armorItem.system?.ballistic ?? 0, armorItem.system?.impact ?? 0);
       const quickVal    = attr.quickness?.value ?? 0;
       if (armorRating > quickVal) {
-        armorEncPenalty = Math.ceil((armorRating - quickVal) / 2);
-        if (attr.quickness) attr.quickness.value = Math.max(1, quickVal - armorEncPenalty);
+        armorEncPenalty = Math.floor((armorRating - quickVal) / 2);
       }
     }
   }
@@ -1700,7 +1726,7 @@ _prepareCharacter(sys, attr) {
      (attr.intelligence?.value ?? 0) +
      (attr.willpower?.value    ?? 0)) / 2
   ));
-  const combatPool          = combatPoolBase + (sys.combatPoolMod ?? 0);
+  const combatPool          = Math.max(0, combatPoolBase + (sys.combatPoolMod ?? 0) - armorEncPenalty);   // armour encumbrance (SR3 p.285)
   const combatPoolSpent     = sys.combatPoolSpent ?? 0;
   const availableCombatPool = Math.max(0, combatPool - combatPoolSpent);
 
@@ -1719,7 +1745,7 @@ _prepareCharacter(sys, attr) {
   const deckItem        = sys.equippedCyberdeck ? this.items?.get(sys.equippedCyberdeck) : null;
   const mpcp            = deckItem?.system?.attributes?.mpcp?.base ?? null;
   const hackingPoolBase = mpcp !== null
-    ? Math.max(0, Math.floor(((attr.intelligence?.value ?? 0) + mpcp) / 3))
+    ? Math.max(0, (attr.intelligence?.value ?? 0) + Math.floor(mpcp / 3))   // Matrix Defragged p.11
     : null;
   // Orthodox SR3 hacking pool: derived from actor-stored deck stats (same formula, different source)
   const orthodoxMccp         = sys.orthodoxDeck?.mccp ?? 0;
@@ -1801,10 +1827,13 @@ _prepareCharacter(sys, attr) {
 
     // Simsense degradation on a VCR-jacked rigger applies to ALL their actions (wound-like).
     const signalMod    = options.skipSignalMod ? 0 : SR3EActor._jackedSignalMod(this);
+    // Sustained spells: +2 TN each on all tests (SR3 p.180). Spell Resistance takes no
+    // target modifiers (SR3 p.183), so it opts out along with wounds.
+    const sustainMod   = (options.skipSustainMod || options.isSpellResist) ? 0 : SR3EActor.sustainMod(this);
     const effectiveTN  = options.skipWoundMod
-      ? Math.max(2, tn + signalMod)
-      : Math.max(2, tn - (this.system.woundMod ?? 0) + signalMod);
-    const woundDisplay = (options.skipWoundMod ? 0 : -(this.system.woundMod ?? 0)) + signalMod;
+      ? Math.max(2, tn + signalMod + sustainMod)
+      : Math.max(2, tn - (this.system.woundMod ?? 0) + signalMod + sustainMod);
+    const woundDisplay = (options.skipWoundMod ? 0 : -(this.system.woundMod ?? 0)) + signalMod + sustainMod;
 
     if (options.physicalDice) {
       const successes = await SR3EActor._promptPhysicalSuccesses(pool, effectiveTN, label, tn, woundDisplay);
@@ -1834,6 +1863,10 @@ _prepareCharacter(sys, attr) {
         attackerActorId:     this.id,
         targetActorId:       options.targetActorId      ?? null,
         committedDodgeDice:  options.committedDodgeDice ?? 0,
+        fireRounds:          options.fireRounds         ?? 0,
+      blastFalloff:        options.blastFalloff       ?? 1,
+        blastFalloff:        options.blastFalloff       ?? 1,
+        calledShot:          options.calledShot         ?? null,
         isSpellRoll:         options.isSpellRoll        ?? false,
         spellContext:        options.spellContext        ?? null,
         isSpellResist:       options.isSpellResist      ?? false,
@@ -1880,7 +1913,7 @@ _prepareCharacter(sys, attr) {
 
     const dice = this._rollWave(pool, effectiveTN, /* isFirstWave */ true);
     const ones   = dice.filter(d => d.isOne).length;
-    const glitch = ones > Math.floor(pool / 2);
+    const glitch = (pool > 0 && ones === pool);
 
     await this._postWaveCard({
       actorId:         this.id,
@@ -1905,6 +1938,8 @@ _prepareCharacter(sys, attr) {
       attackerActorId:       this.id,
       targetActorId:         options.targetActorId         ?? null,
       committedDodgeDice:    options.committedDodgeDice    ?? 0,
+      fireRounds:          options.fireRounds         ?? 0,
+      calledShot:          options.calledShot         ?? null,
       isSpellRoll:           options.isSpellRoll           ?? false,
       spellContext:          options.spellContext          ?? null,
       isSpellResist:         options.isSpellResist         ?? false,
@@ -2057,6 +2092,11 @@ _prepareCharacter(sys, attr) {
   // For a rigger jumped into a VCR drone, the Simsense degradation acts exactly like a wound
   // modifier (R3 p.145): +N to ALL their target numbers and −N to initiative. Returns +N (0 if
   // not jacked in or no degradation). The VCR is exclusive, so at most one drone applies.
+  /** +2 TN per sustained spell (SR3 p.180). */
+  static sustainMod(actor) {
+    return 2 * Math.max(0, actor?.system?.sustainedSpells ?? 0);
+  }
+
   static _jackedSignalMod(actor) {
     if (!actor || (actor.type !== 'character' && actor.type !== 'npc')) return 0;
     const veh = game.actors?.find(a =>
@@ -2162,12 +2202,11 @@ _prepareCharacter(sys, attr) {
     // Result block — only shown when all dice are resolved.
     let resultHtml = '';
     if (allDone) {
-      const criticalGlitch = glitch && successes === 0;
-      const glitchHtml     = criticalGlitch
-        ? '<div class="sr-critical-glitch">⚠ CRITICAL GLITCH! ⚠</div>'
-        : glitch
-          ? '<div class="sr-glitch">⚠ Glitch</div>'
-          : '';
+      // SR3 Rule of One (p.38): only when EVERY die shows 1 does disaster strike.
+      // (There is no partial "glitch" in SR3 — that is an SR4 mechanic.)
+      const glitchHtml = glitch
+        ? '<div class="sr-critical-glitch">⚠ RULE OF ONE — every die rolled a 1: disaster! (SR3 p.38) ⚠</div>'
+        : '';
 
       // Weapon roll result — dodge was pre-declared, so we resolve immediately
       let stagingHtml = '';
@@ -2230,7 +2269,7 @@ _prepareCharacter(sys, attr) {
               power: basePower, level, actorIds: hits.map(h => h.actor.id), returnOnly: true,
             })) ?? [];
           } else {
-            codes = hits.map(h => ({ actorId: h.actor.id, name: h.actor.name, power: Math.max(0, basePower - h.dist), level, dist: h.dist }))
+            codes = hits.map(h => ({ actorId: h.actor.id, name: h.actor.name, power: Math.max(0, basePower - h.dist * (state.blastFalloff ?? 1)), level, dist: h.dist }))
                         .filter(t => t.power > 0);
           }
 
@@ -2243,11 +2282,16 @@ _prepareCharacter(sys, attr) {
           for (const t of codes) {
             const tActor = game.actors.get(t.actorId);
             if (!tActor) continue;
+            // SR3 p.119: the thrower's successes stage the damage against each target's
+            // Damage Resistance (Body + Combat Pool vs Power − IMPACT armour). No dodge.
             const soakCtx = JSON.stringify({
               attackerActorId: state.attackerActorId,
               targetActorId:   t.actorId,
               weaponItemId:    state.weaponItemId,
               isMelee:         false,
+              armorType:       'impact',
+              attackSuccesses: successes,
+              dodgeSuccesses:  0,
               stagedPower:     t.power,
               stagedLevel:     t.level,
               isStun,
@@ -2256,63 +2300,42 @@ _prepareCharacter(sys, attr) {
             postRollHtml += `<div class="sr-soak-action"><button class="sr-soak-btn" data-payload='${soakCtx}'>🛡 ${tActor.name}: Resist Damage (${t.power}${t.level})</button></div>`;
           }
         } else if (successes === 0) {
-          stagingHtml = '<div class="sr-staging-result">0 hits — no damage</div>';
+          stagingHtml = '<div class="sr-staging-result">0 hits — the attack misses</div>';
+          if (state.glitch && ['explosive', 'exExplosive'].includes(state.ammoType)) {
+            stagingHtml += '<div class="sr-staging-result sr-warn">💥 Explosive rounds and every die rolled a 1: the round misfires and explodes in the weapon (SR3 p.116). The GM resolves the damage.</div>';
+          }
         } else {
-          const staged     = SR3EItem.stageDamage(state.damageBase, successes);
-          const trackLabel = staged.isStun ? 'Stun' : 'Physical';
-          const stagedStr  = `${staged.power}${staged.level}`;
-          stagingHtml = `
-            <div class="sr-staging-result">
-              📊 ${state.rawDamage} + ${successes} hits → <strong>${stagedStr} ${trackLabel}</strong>
-            </div>`;
-
+          // SR3 p.109–110: damage is NOT staged yet. The target may now dodge (Combat Pool,
+          // TN 4 + modifiers) and then resists (Body + Combat Pool). Net successes =
+          // attacker − (dodge + resistance) stage the BASE damage; a tie = base damage.
+          const base         = state.damageBase;
+          const trackLabel   = base.isStun ? 'Stun' : 'Physical';
           const targetActor  = game.actors.get(state.targetActorId);
           const targetName   = targetActor?.name ?? 'Target';
-          const attackerName = game.actors.get(state.attackerActorId)?.name ?? 'Attacker';
-
-          if ((state.committedDodgeDice ?? 0) > 0) {
-            // Defender committed dice — show a button to trigger the dodge roll
-            const dodgeContext = JSON.stringify({
-              attackerActorId: state.attackerActorId,
-              targetActorId:   state.targetActorId,
-              weaponItemId:    state.weaponItemId,
-              ammoType:        state.ammoType ?? null,
-              isMelee:         state.isMelee,
-              attackSuccesses: successes,
-              committedDodgeDice: state.committedDodgeDice,
-              stagedPower:     staged.power,
-              stagedLevel:     staged.level,
-              isStun:          staged.isStun,
-              rawDamage:       state.rawDamage,
-            }).replace(/'/g, '&#39;');
-
-            postRollHtml = `
-              <div class="sr-soak-action">
-                <button class="sr-dodge-roll-btn" data-payload='${dodgeContext}'>
-                  🎯 ${targetName}, roll to dodge.
-                </button>
-              </div>`;
-          } else {
-            // No dodge — show resist button
-            const soakContext = JSON.stringify({
-              attackerActorId: state.attackerActorId,
-              targetActorId:   state.targetActorId,
-              weaponItemId:    state.weaponItemId,
-              ammoType:        state.ammoType ?? null,
-              isMelee:         state.isMelee,
-              stagedPower:     staged.power,
-              stagedLevel:     staged.level,
-              isStun:          staged.isStun,
-              rawDamage:       state.rawDamage,
-            }).replace(/'/g, '&#39;');
-
-            postRollHtml = `
-              <div class="sr-soak-action">
-                <button class="sr-soak-btn" data-payload='${soakContext}'>
-                  🛡 ${targetName}: Resist Damage
-                </button>
-              </div>`;
-          }
+          stagingHtml = `
+            <div class="sr-staging-result">
+              🎯 <strong>${successes}</strong> attack success${successes !== 1 ? 'es' : ''} — base damage <strong>${base.power}${base.level} ${trackLabel}</strong>
+              <div style="font-size:11px;color:var(--sr-muted);margin-top:2px">The target may dodge, then resists. Net = ${successes} − (dodge + resistance successes); each 2 net stage the damage (a tie = base damage) (SR3 p.110).</div>
+            </div>`;
+          const defendCtx = JSON.stringify({
+            attackerActorId: state.attackerActorId,
+            targetActorId:   state.targetActorId,
+            weaponItemId:    state.weaponItemId,
+            ammoType:        state.ammoType ?? null,
+            isMelee:         false,
+            attackSuccesses: successes,
+            fireRounds:      state.fireRounds ?? 0,
+            stagedPower:     base.power,    // BASE power — used for the resistance TN
+            stagedLevel:     base.level,    // BASE level — staged by net successes at the end
+            isStun:          base.isStun,
+            rawDamage:       state.rawDamage,
+          }).replace(/'/g, '&#39;');
+          postRollHtml = `
+            <div class="sr-soak-action">
+              <button class="sr-defend-btn" data-payload='${defendCtx}'>
+                🛡 ${targetName}: Dodge / Resist
+              </button>
+            </div>`;
         }
       } else if (state.isWeaponRoll && !state.damageBase) {
         stagingHtml = '<div class="sr-staging-result sr-warn">⚠ No damage code set on this weapon</div>';
@@ -2339,11 +2362,33 @@ _prepareCharacter(sys, attr) {
               ${stageLine}
             </div>`;
 
+          // Elemental manipulations are RANGED ATTACKS (SR3 p.183/196): the target dodges
+          // (single target only; area elementals hit like grenades) and resists with
+          // Body + Combat Pool vs Power − ½ Impact armour. Net successes stage the damage.
+          if (sc.elemental) {
+            stagingHtml = `
+              <div class="sr-staging-result">
+                🔥 ${sc.spellName ?? 'Spell'} (${sc.rawDamage}): <strong>${successes}</strong> success${successes !== 1 ? 'es' : ''} on the ranged attack (TN ${tn}).
+                <div style="font-size:11px;color:var(--sr-muted);margin-top:2px">Elemental manipulation (SR3 p.183, p.196): the target can dodge${sc.isAoE ? ' (not area spells)' : ''}, then resists with Body + Combat Pool against Power − ½ Impact armour. Net successes stage the damage. Secondary effects are up to the GM.</div>
+              </div>`;
+            for (const targetId of (sc.targetActorIds ?? [])) {
+              const tA = game.actors.get(targetId);
+              const ctx = JSON.stringify({
+                attackerActorId: sc.attackerActorId, targetActorId: targetId, isMelee: false,
+                attackSuccesses: successes, stagedPower: sc.damageBase.power, stagedLevel: sc.damageBase.level,
+                isStun: false, rawDamage: sc.rawDamage, armorType: 'impact', halfImpact: true,
+                noDodge: !!sc.isAoE,
+              }).replace(/'/g, '&#39;');
+              postRollHtml += `<div class="sr-soak-action"><button class="sr-defend-btn" data-payload='${ctx}'>🛡 ${tA?.name ?? 'Target'}: ${sc.isAoE ? 'Resist' : 'Dodge / Resist'}</button></div>`;
+            }
+          }
           // Counterspelling (Spell Defense) reduces the caster's successes first, if anyone has it.
-          const spellDefenders = game.actors.contents.filter(
+          const spellDefenders = sc.elemental ? [] : game.actors.contents.filter(
             a => (a.system.spellDefensePool ?? 0) > 0 && a.id !== sc.attackerActorId
           );
-          if (spellDefenders.length > 0) {
+          if (sc.elemental) {
+            // handled above
+          } else if (spellDefenders.length > 0) {
             state._pendingDefenseCard = { currentSuccesses: successes, sc, force: sc.force };
           } else {
             for (const targetId of (sc.targetActorIds ?? [])) {
@@ -2367,6 +2412,7 @@ _prepareCharacter(sys, attr) {
           drainIsPhysical:  sc.drainIsPhysical,
           spellName:        sc.spellName,
           spellPoolForDrain: sc.spellPoolForDrain ?? 0,
+          drainTNMod:       state.glitch ? 2 : 0,   // Rule of One → +2 drain TN (SR3 p.182)
         }).replace(/'/g, '&#39;');
         const casterName = game.actors.get(sc.attackerActorId)?.name ?? 'Caster';
         postRollHtml += `
@@ -2786,62 +2832,13 @@ _prepareCharacter(sys, attr) {
     // Explosion button with full state payload.
     let explodeBtn = '';
     if (!allDone) {
+      // Carry the WHOLE roll state forward (minus transient `_` keys) so no context
+      // field is ever lost between waves (dodge/ammo/falling contexts used to be dropped).
+      const carry = Object.fromEntries(Object.entries(state).filter(([k]) => !k.startsWith('_')));
       const payload = JSON.stringify({
+        ...carry,
         actorId, label, tn, pool, wave: wave + 1, dice, ones, glitch,
         explodeIdx: explodingDice.map(d => d.index),
-        isWeaponRoll:       state.isWeaponRoll       ?? false,
-        isMelee:            state.isMelee            ?? false,
-        isAoE:              state.isAoE              ?? false,
-        aoeCenter:          state.aoeCenter          ?? null,
-        aoeRadius:          state.aoeRadius          ?? null,
-        aoeThrowerCenter:   state.aoeThrowerCenter   ?? null,
-        aoeChunky:          state.aoeChunky          ?? false,
-        rawDamage:          state.rawDamage          ?? '',
-        damageBase:         state.damageBase         ?? null,
-        weaponItemId:       state.weaponItemId       ?? null,
-        attackerActorId:    state.attackerActorId    ?? null,
-        targetActorId:      state.targetActorId      ?? null,
-        committedDodgeDice: state.committedDodgeDice ?? 0,
-        isSoakRoll:         state.isSoakRoll         ?? false,
-        soakPayload:        state.soakPayload        ?? null,
-        isSpellRoll:        state.isSpellRoll        ?? false,
-        spellContext:       state.spellContext        ?? null,
-        isSpellResist:      state.isSpellResist       ?? false,
-        spellResistContext: state.spellResistContext  ?? null,
-        isDrainRoll:        state.isDrainRoll         ?? false,
-        drainPayload:       state.drainPayload        ?? null,
-        isDispelRoll:       state.isDispelRoll        ?? false,
-        dispelContext:      state.dispelContext       ?? null,
-        isConjuringRoll:    state.isConjuringRoll     ?? false,
-        conjuringContext:   state.conjuringContext    ?? null,
-        isBanishingRoll:    state.isBanishingRoll     ?? false,
-        banishContext:      state.banishContext       ?? null,
-        isWardCastRoll:     state.isWardCastRoll      ?? false,
-        wardCastContext:    state.wardCastContext     ?? null,
-        isWardAttackRoll:   state.isWardAttackRoll    ?? false,
-        wardAttackContext:  state.wardAttackContext   ?? null,
-        isWardSoakRoll:     state.isWardSoakRoll      ?? false,
-        wardSoakContext:    state.wardSoakContext     ?? null,
-        isAssensingRoll:    state.isAssensingRoll     ?? false,
-        isAuraReadingRoll:  state.isAuraReadingRoll   ?? false,
-        auraReadingContext: state.auraReadingContext   ?? null,
-        isRammingRoll:      state.isRammingRoll       ?? false,
-        rammingContext:     state.rammingContext       ?? null,
-        isCrashRoll:        state.isCrashRoll          ?? false,
-        crashContext:       state.crashContext          ?? null,
-        isVehicleSoakRoll:    state.isVehicleSoakRoll    ?? false,
-        vehicleSoakContext:   state.vehicleSoakContext   ?? null,
-        isMatrixSoakRoll:          state.isMatrixSoakRoll          ?? false,
-        matrixSoakContext:         state.matrixSoakContext         ?? null,
-        isDeckerMatrixSoakRoll:    state.isDeckerMatrixSoakRoll    ?? false,
-        deckerMatrixSoakContext:   state.deckerMatrixSoakContext   ?? null,
-        isProgramRoll:             state.isProgramRoll             ?? false,
-        programContext:            state.programContext            ?? null,
-        isHackingActionRoll:       state.isHackingActionRoll       ?? false,
-        hackingActionContext:      state.hackingActionContext      ?? null,
-        barrierContext:            state.barrierContext            ?? null,
-        grenadeType:               state.grenadeType               ?? 'standard',
-        footerNote:                state.footerNote                ?? null,
       }).replace(/'/g, '&#39;');
       explodeBtn = `
         <div class="sr-explode-action">
@@ -2858,23 +2855,20 @@ _prepareCharacter(sys, attr) {
       const dp          = state.dodgePayload;
       const dodgerName  = game.actors.get(dp.targetActorId)?.name   ?? 'Defender';
       const attackerName = game.actors.get(dp.attackerActorId)?.name ?? 'Attacker';
-      const netHits     = dp.attackSuccesses - successes;
-
-      if (netHits <= 0) {
-        // Dodge cancelled all hits — miss
+      const A           = dp.attackSuccesses ?? 0;
+      if (successes > A) {
+        // SR3 p.109: a clean miss requires MORE dodge successes than the attacker's.
         dodgeResultHtml = `
           <div class="sr-dodge-result sr-dodge-success">
-            ✅ Dodge Successful! No damage taken.
+            ✅ Clean miss! ${successes} dodge success${successes !== 1 ? 'es' : ''} beat ${A} attack success${A !== 1 ? 'es' : ''}. No damage (SR3 p.109).
           </div>`;
       } else {
-        // Dodge failed — full hit lands, staging based on raw attack successes (dodge doesn't reduce staging)
-        const trackLabel = dp.isStun ? 'Stun' : 'Physical';
-        const soakBtn    = dp.isSpellSoak
-          ? SR3EActor._spellSoakButtonHtml(dp)
-          : SR3EActor._soakButtonHtml(dp);
+        // Not a clean miss — dodge successes count toward the target's side of the net (SR3 p.110).
+        const ctx     = { ...dp, dodgeSuccesses: successes };
+        const soakBtn = dp.isSpellSoak ? SR3EActor._spellSoakButtonHtml(ctx) : SR3EActor._soakButtonHtml(ctx);
         dodgeResultHtml = `
           <div class="sr-dodge-result sr-dodge-fail">
-            ❌ Dodge Failed! Incoming: <strong>${dp.stagedPower}${dp.stagedLevel} ${trackLabel}</strong>
+            ❌ Not a clean miss (${successes} vs ${A}). Your ${successes} dodge success${successes !== 1 ? 'es are' : ' is'} added to your Damage Resistance successes.
           </div>
           ${soakBtn}`;
       }
@@ -2915,7 +2909,38 @@ _prepareCharacter(sys, attr) {
 
     // Soak result announcement — shown when soak wave fully resolves
     let soakResultHtml = '';
-    if (allDone && state.isSoakRoll && state.soakPayload) {
+    if (allDone && state.isSoakRoll && state.soakPayload && state.soakPayload.attackSuccesses != null) {
+      // Net mode (ranged / grenade): attacker − (dodge + resistance) stages BASE damage (SR3 p.110, p.119).
+      const sp   = state.soakPayload;
+      const A    = sp.attackSuccesses ?? 0;
+      const D    = sp.dodgeSuccesses  ?? 0;
+      const net  = A - D - successes;
+      const base = { power: sp.stagedPower, level: sp.stagedLevel, isStun: sp.isStun };
+      const res  = SR3EItem.netStage(base, net);
+      const calc = `${A} attack − ${D ? `${D} dodge − ` : ''}${successes} resist = net ${net}`;
+      const tName = game.actors.get(sp.actorId)?.name ?? 'Target';
+      const isVeh = game.actors.get(sp.actorId)?.type === 'vehicle';
+      if (!res) {
+        soakResultHtml = `<div class="sr-soak-result sr-soak-blocked">🛡 ${calc}: the damage is staged below Light. No damage!</div>`;
+      } else {
+        const trackLabel = res.isStun ? 'Stun' : 'Physical';
+        const boxes      = ({ L: 1, M: 3, S: 6, D: 10 })[res.level] ?? 1;
+        const track      = res.isStun ? 'stun' : 'physical';
+        const assign     = isVeh
+          ? JSON.stringify({ vehicleActorId: sp.actorId, boxes }).replace(/'/g, '&#39;')
+          : JSON.stringify({ actorId: sp.actorId, track, boxes }).replace(/'/g, '&#39;');
+        const crash = isVeh && (res.level === 'S' || res.level === 'D')
+          ? `<div class="sr-roll-meta" style="color:var(--sr-amber);font-size:11px">⚠ Serious or worse damage from one attack: the driver must make a Crash Test (SR3 p.149).</div>` : '';
+        soakResultHtml = `
+          <div class="sr-soak-result">🛡 ${calc} → <strong>${res.power}${res.level} ${trackLabel}</strong>${net === 0 ? ' (tie = base damage)' : ''}</div>
+          ${crash}
+          <div class="sr-soak-action">
+            <button class="sr-assign-damage-btn" data-payload='${assign}'>
+              🩸 Assign ${SR3EActor._woundName(res.level)} ${isVeh ? 'vehicle damage' : `${trackLabel} Wound`} to ${tName}
+            </button>
+          </div>`;
+      }
+    } else if (allDone && state.isSoakRoll && state.soakPayload) {
       const sp      = state.soakPayload;
       const STAGES  = ['L', 'M', 'S', 'D'];
       let idx       = STAGES.indexOf(sp.stagedLevel);
@@ -3218,53 +3243,55 @@ _prepareCharacter(sys, attr) {
   /* ------------------------------------------------------------------ */
 
   static _buildRamDamageHtml(successes, ctx) {
-    // speeds in km/ct; standard SR3 impact table in km/ct
+    // Speeds are in metres per Combat Turn (m/turn × 1.2 = km/h). SR3 p.143 / p.147:
+    //   Power = speed difference ÷ 10, rounded up. Level from the Impact Damage Levels Table.
+    //   The RAMMER reduces the Power (not the level) by its Body × Ramming Test successes.
+    //   Power is a TN, so it never drops below 2. The target takes the full code.
     const speedDiff = Math.abs((ctx.attackerSpeed ?? 0) - (ctx.defenderSpeed ?? 0));
     const power     = Math.max(1, Math.ceil(speedDiff / 10));
-    const STAGES    = ['L', 'M', 'S', 'D'];
     const baseLevel = speedDiff >= 201 ? 'D' : speedDiff >= 61 ? 'S' : speedDiff >= 21 ? 'M' : 'L';
+    const atkVeh    = game.actors.get(ctx.attackerVehicleActorId);
+    const atkBody   = atkVeh?.system?.attributes?.body?.base ?? 0;
+    const reduction = atkBody * successes;
+    const atkPower  = Math.max(2, power - reduction);
 
-    // Attacker benefits: stage DOWN by floor(successes/2)
-    let atkIdx    = STAGES.indexOf(baseLevel);
-    const stageDn = Math.floor(successes / 2);
-    atkIdx = Math.max(-1, atkIdx - stageDn);
-
-    const atkDamage = atkIdx >= 0 ? `${power}${STAGES[atkIdx]} Physical` : 'No damage (completely staged off)';
-
-    const _ctx = (soakPool, power, level, isAtk) => JSON.stringify({
+    const _ctx = (soakPool, pwr, level, isAtk) => JSON.stringify({
       vehicleActorId:    isAtk ? ctx.attackerVehicleActorId : ctx.defenderVehicleActorId,
       vehicleName:       isAtk ? ctx.attackerVehicleName    : ctx.defenderVehicleName,
       driverActorId:     isAtk ? ctx.attackerDriverActorId  : ctx.defenderDriverActorId,
       soakPool,
-      power,
+      power:             pwr,
       level,
+      isRam:             true,
       passengerActorIds: isAtk ? (ctx.attackerPassengerActorIds ?? []) : (ctx.defenderPassengerActorIds ?? []),
     }).replace(/'/g, '&#39;');
 
     let html = `
       <div class="sr-staging-result">
-        💥 Speed difference: ${Math.round(speedDiff * 1.2)} km/h (${speedDiff.toFixed(1)} km/ct) → Base damage: <strong>${power}${baseLevel} Physical</strong>
+        💥 Speed difference: ${Math.round(speedDiff)} m/turn (${Math.round(speedDiff * 1.2)} km/h) → collision damage <strong>${power}${baseLevel}</strong> (SR3 p.143)
       </div>
       <div class="sr-staging-result">
-        Attacker ${successes} success${successes !== 1 ? 'es' : ''}: −${stageDn} stage${stageDn !== 1 ? 's' : ''} → <strong>${atkDamage}</strong>
+        Rammer: ${successes} success${successes !== 1 ? 'es' : ''} × Body ${atkBody} = Power −${reduction} → <strong>${atkPower}${baseLevel}</strong>${power - reduction < 2 ? ' (TN minimum 2)' : ''}
+      </div>
+      <div class="sr-staging-result" style="font-size:11px;color:var(--sr-muted)">
+        Resist with vehicle Body + Control Pool (up to the rigger's Vehicle Skill); armour doesn't reduce the Power. Every 2 successes stage the level down by one (SR3 p.147).
+      </div>
+      <div class="sr-soak-action">
+        <button class="sr-ram-vehicle-soak-btn" data-payload='${_ctx(ctx.attackerSoakPool ?? 4, atkPower, baseLevel, true)}'>
+          🚗 ${ctx.attackerVehicleName}: Resist Damage (${atkPower}${baseLevel}, TN ${atkPower})
+        </button>
       </div>`;
 
-    if (atkIdx >= 0) {
+    if (ctx.defenderVehicleActorId) {
       html += `
       <div class="sr-soak-action">
-        <button class="sr-ram-vehicle-soak-btn" data-payload='${_ctx(ctx.attackerSoakPool ?? 4, power, STAGES[atkIdx], true)}'>
-          🚗 ${ctx.attackerVehicleName}: Soak Damage (${power}${STAGES[atkIdx]}, TN ${power})
-        </button>
-      </div>`;
-    }
-
-    html += `
-      <div class="sr-soak-action">
         <button class="sr-ram-vehicle-soak-btn" data-payload='${_ctx(ctx.defenderSoakPool ?? 4, power, baseLevel, false)}'>
-          🚗 ${ctx.defenderVehicleName}: Soak Damage (${power}${baseLevel}, TN ${power})
+          🚗 ${ctx.defenderVehicleName}: Resist Damage (${power}${baseLevel}, TN ${power})
         </button>
       </div>`;
-
+    } else {
+      html += `<div class="sr-staging-result" style="font-size:11px">Target isn't a vehicle: the GM resolves its ${power}${baseLevel} damage.</div>`;
+    }
     return html;
   }
 
@@ -3325,10 +3352,16 @@ _prepareCharacter(sys, attr) {
         </div>`;
     }
 
-    // Occupants resist the staged-down level (ctx.useStaged=true for crash)
-    // or the original level (ramming default).
-    const resistLevel = (ctx.useStaged && idx >= 0) ? STAGES[idx] : ctx.level;
+    // SR3 p.147: occupants resist ONLY if the vehicle took damage, against the Power the
+    // vehicle faced at the Damage Level the vehicle actually took (after its resistance).
+    const resistLevel = idx >= 0 ? STAGES[idx] : null;
     const resistLabel = resistLevel ? `${ctx.power}${resistLevel}` : 'No damage';
+    if (idx >= 0 && ctx.isRam) {
+      html += `<div class="sr-staging-result" style="color:var(--sr-amber)">⚠ ${ctx.vehicleName} took damage from the ram: its driver must make a Crash Test (SR3 p.147).</div>`;
+    }
+    if (idx < 0) {
+      html += `<div class="sr-staging-result" style="font-size:11px">The vehicle took no damage, so its driver and passengers take none (SR3 p.147).</div>`;
+    }
 
     // Driver resists damage as a passenger would
     const driverActor = game.actors.get(ctx.driverActorId);
@@ -3368,26 +3401,72 @@ _prepareCharacter(sys, attr) {
     if (!rollActor) { ui.notifications.warn('No driver/vehicle actor found for soak.'); return; }
     const pool = ctx.soakPool ?? 4;
     const tn   = Math.max(2, ctx.power ?? 4);
-    await rollActor.rollPool(pool, tn, `🛡 ${ctx.vehicleName}: Vehicle Soak`, {
+    // Damage Resistance Tests take no wound modifiers (SR3 p.126).
+    await rollActor.rollPool(pool, tn, `🛡 ${ctx.vehicleName}: Vehicle Damage Resistance`, {
       isVehicleSoakRoll:  true,
       vehicleSoakContext: ctx,
+      skipWoundMod:       true,
       physicalDice,
     });
   }
 
+  /**
+   * Occupant Damage Resistance after a collision (SR3 p.147): Body dice (no Combat Pool,
+   * plus any Control Pool the rigger used in the Crash Test) vs TN = Power − Impact armour.
+   * A seat belt or other restraint stages the level down one more.
+   */
   static async handleRamPassengerResist(btn, physicalDice = false) {
     const ctx    = JSON.parse(btn.dataset.payload);
+    const pActor = game.actors.get(ctx.passengerActorId);
+    if (!pActor) { ui.notifications.warn('Passenger actor not found.'); return false; }
+    const body    = ctx.body ?? pActor.system?.attributes?.body?.value ?? pActor.system?.attributes?.body?.base ?? 3;
+    const armorId = pActor.system?.equippedArmor;
+    const impact  = (armorId ? pActor.items.get(armorId)?.system?.impact : 0) ?? 0;
+
+    let opts = null;
+    await foundry.applications.api.DialogV2.wait({
+      window: { title: `${pActor.name}: Collision Damage` },
+      content: `
+        <p style="font-size:12px">Damage the vehicle took: <strong>${ctx.power}${ctx.level}</strong>. Only Impact armour applies. Passengers can't use Combat Pool (SR3 p.147).</p>
+        <div style="display:grid;grid-template-columns:1fr 70px;gap:6px;align-items:center;font-size:12px">
+          <label>Body dice</label><input type="number" id="rp-body" value="${body}" min="0"/>
+          <label>Control Pool dice the rigger used in the Crash Test</label><input type="number" id="rp-cp" value="0" min="0"/>
+          <label>Impact armour (reduces Power)</label><input type="number" id="rp-imp" value="${impact}" min="0"/>
+          <label>Wearing a seat belt or restraint (−1 level)</label><input type="checkbox" id="rp-belt"/>
+        </div>`,
+      buttons: [
+        { label: 'Roll', action: 'roll', default: true, callback: (_e, _b, d) => {
+          const el = d.element;
+          opts = {
+            dice:   Math.max(0, parseInt(el.querySelector('#rp-body').value) || 0) + Math.max(0, parseInt(el.querySelector('#rp-cp').value) || 0),
+            impact: Math.max(0, parseInt(el.querySelector('#rp-imp').value) || 0),
+            belt:   el.querySelector('#rp-belt').checked,
+          };
+        } },
+        { label: 'Cancel', action: 'cancel' },
+      ],
+    });
+    if (!opts) return false;
     btn.disabled    = true;
     btn.textContent = '⏳ Rolling…';
-    const pActor = game.actors.get(ctx.passengerActorId);
-    if (!pActor) { ui.notifications.warn('Passenger actor not found.'); return; }
-    const pool = ctx.body ?? pActor.system?.attributes?.body?.value ?? pActor.system?.attributes?.body?.base ?? 3;
-    const tn   = Math.max(2, ctx.power ?? 4);
-    await pActor.rollPool(pool, tn, `🧑 ${pActor.name}: Resist Passenger Damage`, {
-      isSoakRoll:  true,
-      soakPayload: { stagedPower: ctx.power, stagedLevel: ctx.level, isStun: false },
+
+    const STAGES = ['L', 'M', 'S', 'D'];
+    const lvlIdx = STAGES.indexOf(ctx.level) - (opts.belt ? 1 : 0);
+    if (lvlIdx < 0) {
+      await ChatMessage.create({
+        speaker: ChatMessage.getSpeaker({ actor: pActor }),
+        content: `<div class="sr3e-roll"><div class="sr-roll-header">🧑 ${pActor.name}</div><div class="sr-soak-result sr-soak-blocked">The seat belt stages ${ctx.power}${ctx.level} below Light: no damage (SR3 p.147).</div></div>`,
+      });
+      return true;
+    }
+    const power = Math.max(2, (ctx.power ?? 4) - opts.impact);
+    await pActor.rollPool(Math.max(1, opts.dice), power, `🧑 ${pActor.name}: Resist Collision Damage (${power}${STAGES[lvlIdx]})`, {
+      isSoakRoll:   true,
+      soakPayload:  { stagedPower: power, stagedLevel: STAGES[lvlIdx], isStun: false },
+      skipWoundMod: true,
       physicalDice,
     });
+    return true;
   }
 
   /**
@@ -3480,7 +3559,8 @@ _prepareCharacter(sys, attr) {
       const skillDice = info?.skillDice ?? 1;
       const tnCalc    = [
         '4',
-        reach > 0 ? ` −${reach} reach` : '',
+        info?.reachMod ? ` −${-info.reachMod} reach` : '',
+        info?.woundTN ? ` +${info.woundTN} wounds` : '',
         (info?.isDefault && info?.defaultTnMod) ? ` +${info.defaultTnMod} defaulting` : '',
       ].join('');
       const displayDamage = damageBase && /STR/i.test(rawDamage)
@@ -3537,6 +3617,8 @@ _prepareCharacter(sys, attr) {
                 ? ' — stage damage up (+4 TN)'
                 : `${ctx.calledShotTarget ? `: ${ctx.calledShotTarget}` : ''} (+4 TN)`}
             </div>` : ''}
+          ${ctx.reachNote ? `<div style="font-size:11px;color:var(--sr-muted);margin:-2px 0 6px;text-align:center">📏 ${ctx.reachNote}</div>` : ''}
+          <div style="font-size:11px;color:var(--sr-muted);margin:-2px 0 6px;text-align:center">Combat Pool on the attack: max = skill rating (SR3 p.43). Ties go to the attacker (SR3 p.123).</div>
           <div class="sr-melee-boxing">
             ${_corner(atk.name, ctx.atkInfo, ctx.atkWeaponName, ctx.atkRawDamage, ctx.atkDamageBase,
                       ctx.atkReach ?? 0, ctx.atkTN, 'sr-melee-atk-pool', 'sr-melee-atk-tn', 'sr-melee-atk-damage', 'sr-melee-atk-skill-dice')}
@@ -3585,6 +3667,12 @@ _prepareCharacter(sys, attr) {
     // Spend combat pool
     const atkActor = game.actors.get(ctx.attackerActorId);
     const defActor = game.actors.get(ctx.defenderActorId);
+    const _capWarn = (who, n, info) => {
+      const cap = info?.poolCap;
+      if (cap != null && n > cap) game.sr3e.SR3EItem.ruleWarn(`${who} adds ${n} Combat Pool dice; the rules maximum is ${cap} (skill rating, SR3 p.43; ½ the default skill when defaulting, p.85).`);
+    };
+    _capWarn(atkActor?.name ?? 'Attacker', atkCombatPool, ctx.atkInfo);
+    _capWarn(defActor?.name ?? 'Defender', defCombatPool, ctx.defInfo);
     if (atkCombatPool > 0 && atkActor) await atkActor.spendCombatPool(atkCombatPool);
     if (defCombatPool > 0 && defActor) await defActor.spendCombatPool(defCombatPool);
 
@@ -3607,8 +3695,8 @@ _prepareCharacter(sys, attr) {
 
     const atkOnes   = atkDice.filter(d => d.isOne).length;
     const defOnes   = defDice.filter(d => d.isOne).length;
-    const atkGlitch = atkOnes > Math.floor(atkPool / 2);
-    const defGlitch = defOnes > Math.floor(defPool / 2);
+    const atkGlitch = (atkPool > 0 && atkOnes === atkPool);
+    const defGlitch = (defPool > 0 && defOnes === defPool);
 
     // Post both wave cards with melee context (use edited damage codes)
     const meleeCtx = {
@@ -3668,14 +3756,15 @@ _prepareCharacter(sys, attr) {
 
     let resultHtml;
 
-    if (atkSuccesses === defSuccesses) {
-      // Tie — no damage
+    if (atkSuccesses === 0 && defSuccesses === 0) {
+      // Nobody scored a success — no one is hit.
       resultHtml = `
         <div class="sr-melee-result sr-melee-tie">
-          🤝 Tie! ${atkSuccesses} vs ${defSuccesses} — no damage dealt.
+          🤝 0 vs 0 — neither side lands a blow.
         </div>`;
     } else {
-      const winnerIsAtk  = atkSuccesses > defSuccesses;
+      // Ties go to the attacker (SR3 p.122–123): net 0 = the weapon's base damage.
+      const winnerIsAtk  = atkSuccesses >= defSuccesses;
       const winner       = winnerIsAtk ? atk : def;
       const loser        = winnerIsAtk ? def : atk;
       const winnerName   = winner?.name ?? 'Winner';
@@ -3689,7 +3778,7 @@ _prepareCharacter(sys, attr) {
       let stagingHtml = '';
       let soakBtn     = '';
 
-      if (winnerDmgBase && net > 0) {
+      if (winnerDmgBase) {
         // Stage damage — need SR3EItem, use inline fallback if import failed
         const STAGES = ['L','M','S','D'];
         let idx   = STAGES.indexOf(winnerDmgBase.level);
@@ -3735,7 +3824,7 @@ _prepareCharacter(sys, attr) {
 
       resultHtml = `
         <div class="sr-melee-result sr-melee-win">
-          ⚔ ${winnerName} wins! ${atkSuccesses} vs ${defSuccesses} (net ${net})
+          ⚔ ${winnerName} wins! ${atkSuccesses} vs ${defSuccesses} (net ${net})${net === 0 ? ' (tie goes to the attacker, SR3 p.123)' : ''}
         </div>
         ${stagingHtml}
         ${soakBtn}`;
@@ -3770,17 +3859,8 @@ _prepareCharacter(sys, attr) {
   static _soakButtonHtml(payload) {
     const targetActor = game.actors.get(payload.targetActorId);
     const targetName  = targetActor?.name ?? 'Target';
-    const soakPayload = JSON.stringify({
-      attackerActorId: payload.attackerActorId,
-      targetActorId:   payload.targetActorId,
-      weaponItemId:    payload.weaponItemId,
-      ammoType:        payload.ammoType ?? null,
-      isMelee:         payload.isMelee,
-      stagedPower:     payload.stagedPower,
-      stagedLevel:     payload.stagedLevel,
-      isStun:          payload.isStun,
-      rawDamage:       payload.rawDamage,
-    }).replace(/'/g, '&#39;');
+    const { actorId: _drop, ...rest } = payload;
+    const soakPayload = JSON.stringify(rest).replace(/'/g, '&#39;');
 
     return `
       <div class="sr-soak-action">
@@ -3818,8 +3898,107 @@ _prepareCharacter(sys, attr) {
    * Roll committed dodge dice and post result card.
    * Called automatically after the attack roll resolves.
    */
+  /** The character/NPC driving or rigging a vehicle (system.driverActorId), or null. */
+  static _vehicleController(veh) {
+    const id = veh?.system?.driverActorId;
+    return id ? game.actors.get(id) ?? null : null;
+  }
+
+  /**
+   * Control Pool available to the rigger of a vehicle: Reaction (unaugmented) +
+   * 2 × VCR rating (SR3 p.63), only when the rigger has a VCR and is rigged in
+   * (jumped in or via remote-control deck) (SR3 p.44). 0 otherwise.
+   */
+  static _controlPoolFor(veh) {
+    const rig  = SR3EActor._vehicleController(veh);
+    const vcr  = rig?.system?.derived?.vcrRating ?? 0;
+    const mode = veh?.system?.controlMode ?? '';
+    if (!rig || vcr <= 0 || !['vcr', 'rcd'].includes(mode)) return 0;
+    return Math.max(0, (rig.system.attributes?.reaction?.base ?? 0) + 2 * vcr);
+  }
+
+  /** True when a character is jumped into (VCR) any vehicle. */
+  static _isJackedIn(actor) {
+    if (!actor || (actor.type !== 'character' && actor.type !== 'npc')) return false;
+    return !!game.actors?.find(a => a.type === 'vehicle' && a.system?.driverActorId === actor.id && a.system?.controlMode === 'vcr');
+  }
+
+  /**
+   * "Dodge / Resist" — SR3 p.109/113. The target has seen the attacker's successes and
+   * now chooses how many Combat Pool dice (vehicles: rigger's Control Pool, SR3 p.149)
+   * to dodge with, at TN 4 + wound modifier + 1 per full 3 rounds of BF/FA (vehicles:
+   * Handling). 0 dice = no dodge, straight to Damage Resistance.
+   */
+  static async handleDefendClick(payload, physicalDice = false) {
+    const target = game.actors.get(payload.targetActorId);
+    if (!target) { ui.notifications.warn('Target not found.'); return false; }
+    if (payload.noDodge) { await target._postSoakCard({ ...payload, dodgeSuccesses: 0 }); return true; }
+    const attackerName = game.actors.get(payload.attackerActorId)?.name ?? 'Attacker';
+    const A         = payload.attackSuccesses ?? 0;
+    const isVehicle = target.type === 'vehicle';
+    const parts     = [];
+    let tn, poolAvail, poolName;
+    if (isVehicle) {
+      const handling = target.system.attributes?.handling?.base ?? 4;
+      tn        = handling;
+      parts.push(`Handling ${handling}`);
+      poolName  = 'Control Pool';
+      poolAvail = SR3EActor._controlPoolFor(target);
+    } else {
+      tn        = 4;
+      parts.push('Base 4');
+      const wound = -(target.system.woundMod ?? 0);
+      if (wound > 0) { tn += wound; parts.push(`Wounds +${wound}`); }   // SR3 p.113
+      const sus = SR3EActor.sustainMod(target);
+      if (sus > 0) { tn += sus; parts.push(`Sustaining +${sus}`); }     // SR3 p.180
+      poolName  = 'Combat Pool';
+      poolAvail = target.system.derived?.availableCombatPool ?? 0;
+    }
+    const burst = Math.floor((payload.fireRounds ?? 0) / 3);
+    if (burst > 0) { tn += burst; parts.push(`Burst/auto ${payload.fireRounds} rounds +${burst}`); }   // SR3 p.113
+    const jacked = !isVehicle && SR3EActor._isJackedIn(target);
+    const WARN_S = 'background:var(--sr-amber-bg,#3a2e10);border:1px solid var(--sr-amber,#c8a040);border-radius:4px;padding:4px 6px;margin:6px 0;font-size:11px;color:var(--sr-amber,#c8a040)';
+
+    let choice = null;
+    await foundry.applications.api.DialogV2.wait({
+      window: { title: `${target.name} — Dodge?` },
+      content: `
+        <div style="padding:6px 0;font-size:13px">
+          <p style="margin:0 0 6px"><strong>${attackerName}</strong> hit with <strong>${A}</strong> success${A !== 1 ? 'es' : ''}.
+            A clean miss needs <strong>more</strong> dodge successes than that (${A + 1}+). Otherwise dodge successes are added to your resistance (SR3 p.109–110).</p>
+          ${jacked ? `<div style="${WARN_S}">⚠ ${target.name} is jacked into a vehicle and can't dodge (SR3 p.149).</div>` : ''}
+          ${isVehicle && poolAvail === 0 ? `<div style="${WARN_S}">⚠ Only a rigger who is rigged in (with a VCR) can dodge for a vehicle, using Control Pool (SR3 p.149).</div>` : ''}
+          <label style="display:block;margin-bottom:6px">${poolName} dice to dodge with (available ${poolAvail}, 0 = don't dodge):
+            <input type="number" id="dg-dice" value="0" min="0" max="${Math.max(0, poolAvail)}" style="width:60px;margin-left:6px"/></label>
+          <label style="display:block">Dodge TN:
+            <input type="number" id="dg-tn" value="${Math.max(2, tn)}" min="2" style="width:60px;margin-left:6px"/></label>
+          <div style="font-size:11px;color:var(--sr-muted);margin-top:2px">${parts.join(' · ')}</div>
+        </div>`,
+      buttons: [
+        { label: 'Dodge', action: 'dodge', default: true, callback: (_e, _b, dlg) => {
+            choice = { dice: Math.max(0, parseInt(dlg.element.querySelector('#dg-dice')?.value) || 0),
+                       tn:   Math.max(2, parseInt(dlg.element.querySelector('#dg-tn')?.value) || tn) };
+        } },
+        { label: 'No dodge — resist', action: 'resist', callback: () => { choice = { dice: 0, tn }; } },
+      ],
+    });
+    if (!choice) return false;   // closed → let the button be used again
+
+    if (choice.dice > 0) {
+      let dice = choice.dice;
+      if (!isVehicle) dice = await target.spendCombatPool(choice.dice);
+      if (dice <= 0) { ui.notifications.warn(`${target.name} has no ${poolName} dice left — resisting without a dodge.`); }
+      else {
+        await SR3EActor._rollDodge(target, dice, { ...payload, dodgeTN: choice.tn }, physicalDice);
+        return true;
+      }
+    }
+    await target._postSoakCard({ ...payload, dodgeSuccesses: 0 });
+    return true;
+  }
+
   static async _rollDodge(targetActor, dodgeDice, dodgeContext, physicalDice = false) {
-    const DODGE_TN = 4;
+    const DODGE_TN = Math.max(2, dodgeContext?.dodgeTN ?? 4);
     const label    = `🎯 ${targetActor.name} dodges`;
 
     let dice, ones, glitch;
@@ -3830,7 +4009,7 @@ _prepareCharacter(sys, attr) {
     } else {
       dice   = targetActor._rollWave(dodgeDice, DODGE_TN, true);
       ones   = dice.filter(d => d.isOne).length;
-      glitch = ones > Math.floor(dodgeDice / 2);
+      glitch = (dodgeDice > 0 && ones === dodgeDice);
     }
 
     await targetActor._postWaveCard({
@@ -3867,14 +4046,16 @@ _prepareCharacter(sys, attr) {
     const { stagedPower, stagedLevel, isStun, isMelee, rawDamage } = payload;
     const trackLabel = isStun ? 'Stun' : 'Physical';
     let   effStagedLevel = stagedLevel;
+    const isVehicle  = this.type === 'vehicle';
+    const netMode    = payload.attackSuccesses != null;   // ranged/grenade: one net comparison (SR3 p.110)
 
     // Ensure derived data is current — prepareDerivedData now guarantees sys.attributes exists
     this.prepareDerivedData();
     const bodyAttr = this.system.attributes?.body;
-    const body     = Math.max(bodyAttr?.value ?? 0, bodyAttr?.base ?? 0, 1);
+    const body     = Math.max(bodyAttr?.value ?? 0, bodyAttr?.base ?? 0, isVehicle ? 0 : 1);
 
     let ballistic, impact;
-    if (this.type === 'vehicle') {
+    if (isVehicle) {
       // Vehicles use their Armor attribute directly; no equipped-armor item
       const vArmor = this.system.attributes?.armor?.base ?? 0;
       ballistic = vArmor;
@@ -3885,36 +4066,94 @@ _prepareCharacter(sys, attr) {
       ballistic = armorItem?.system?.ballistic ?? 0;
       impact    = armorItem?.system?.impact    ?? 0;
     }
-    // Ammo armour interactions (APDS / Flechette). Other types resolve at attack time.
+    // Ammo armour interactions. Other ammo effects resolve at attack time.
     const ammoRules = game.sr3e.SR3E.ammoTypes[payload.ammoType] ?? {};
-    let ammoNote = '';
-    if (ammoRules.armorEffect === 'apds') {
+    const notes = [];
+    // Spirits with Immunity to Normal Weapons: Armor = 2 × Force against normal weapons (SR3 p.264).
+    const spiritArmor = this.flags?.The2ndChumming3e?.armorNormal ?? 0;
+    if (spiritArmor > 0 && !payload.halfImpact) {
+      ballistic = Math.max(ballistic, spiritArmor);
+      impact    = Math.max(impact, spiritArmor);
+      notes.push(`Immunity to Normal Weapons: Armor ${spiritArmor} (2 × Force). Doesn't apply against magic or enchanted weapons; edit the TN if so (SR3 p.264)`);
+    }
+    if (payload.halfImpact) {
+      impact = Math.floor(impact / 2);
+      notes.push(`Elemental manipulation: Impact armour counts at half, rounding down (${impact}) (SR3 p.196)`);
+    }
+    if (payload.noArmor) {
+      ballistic = 0;
+      impact    = 0;
+      notes.push(payload.noArmorNote ?? 'Armour doesn\'t apply to this damage');
+    }
+    let armorEffect = ammoRules.armorEffect;
+    if (armorEffect === 'antiVehicle') {
+      if (isVehicle) {
+        // SR3 p.149: AV munitions — vehicle armour halved (round down), no Power/2.
+        ballistic = impact = Math.floor(ballistic / 2);
+        notes.push(`Anti-vehicle: vehicle armour halved, rounding down (now ${ballistic}) (SR3 p.149)`);
+      } else {
+        armorEffect = 'apds';   // AV rounds act as APDS against non-vehicles (Cannon Companion p.36)
+        notes.push('Anti-vehicle rounds act as APDS against non-vehicles (Cannon Companion p.36)');
+      }
+    }
+    if (armorEffect === 'apds') {
       ballistic = Math.floor(ballistic / 2);
-      ammoNote  = `APDS — ballistic armour halved (now ${ballistic})`;
-    } else if (ammoRules.armorEffect === 'flechette') {
-      const maxArmor = Math.max(ballistic, impact);
-      if (maxArmor <= 0) {
+      notes.push(`APDS: ballistic armour halved (now ${ballistic}) (SR3 p.116)`);
+    } else if (armorEffect === 'flechette') {
+      if (isVehicle) {
+        ballistic = impact = ballistic * 2;
+        notes.push(`Flechette against vehicle armour: armour doubled (now ${ballistic}) (SR3 p.116)`);
+      } else if (ballistic <= 0 && impact <= 0) {
         // Unarmoured target — damage level stages up one
         const STAGES = ['L', 'M', 'S', 'D'];
         const li = STAGES.indexOf(effStagedLevel);
         if (li >= 0) effStagedLevel = STAGES[Math.min(3, li + 1)];
-        ammoNote = `Flechette vs unarmoured — damage level raised to ${effStagedLevel}`;
+        notes.push(`Flechette against an unarmoured target: Damage Level raised to ${effStagedLevel}. Dermal armour cancels this (SR3 p.116)`);
       } else {
-        // Armoured target — effective armour = highest of ballistic/impact, doubled
-        const doubled = maxArmor * 2;
-        ballistic = doubled;
-        impact    = doubled;
-        ammoNote  = `Flechette vs armour — effective armour ×2 (now ${doubled})`;
+        // Armoured — use the higher of Ballistic or double Impact (SR3 p.116)
+        const eff = Math.max(ballistic, impact * 2);
+        ballistic = impact = eff;
+        notes.push(`Flechette against armour: uses the higher of Ballistic or 2 × Impact (${eff}) (SR3 p.116)`);
       }
     }
 
-    const defaultArmor = isMelee ? impact : ballistic;
+    // Default armour: explicit (grenades → impact, SR3 p.119), Gel → impact (SR3 p.116),
+    // melee → impact, everything else → ballistic.
+    const armorType   = payload.armorType ?? ((ammoRules.impactArmor || isMelee) ? 'impact' : 'ballistic');
+    const defaultArmor = armorType === 'impact' ? impact : ballistic;
+    if (ammoRules.impactArmor) notes.push('Gel: Impact armour applies (SR3 p.116)');
 
     const soakTN = Math.max(2, stagedPower - defaultArmor);
+    // Vehicle armour is hardened: no damage unless the (reduced) Power exceeds it (SR3 p.149).
+    if (isVehicle && armorEffect !== 'antiVehicle' && stagedPower <= defaultArmor) {
+      notes.push(`⚠ Power ${stagedPower} doesn't exceed vehicle armour ${defaultArmor}, so the attack does no damage (SR3 p.149).`);
+    }
+    if (isVehicle && armorEffect === 'antiVehicle' && stagedPower <= defaultArmor) {
+      notes.push(`⚠ AV Power ${stagedPower} doesn't exceed the halved armour ${defaultArmor}, so the attack does no damage (SR3 p.149).`);
+    }
+
+    // Pool dice added to Body: Combat Pool for characters (SR3 p.109/123); vehicles use the
+    // rigger's Control Pool, up to their Driving (vehicle) skill rating (SR3 p.149).
+    let poolName = 'Combat Pool', poolAvail = 0, poolCapNote = '';
+    if (isVehicle) {
+      poolName  = 'Control Pool';
+      poolAvail = SR3EActor._controlPoolFor(this);
+      const rig = SR3EActor._vehicleController(this);
+      const veh = rig?.items?.find(i => i.type === 'skill' && /car|bike|hover|rotor|wing|vector|boat|ship|sub|lta|drone|vehicle|driv/i.test(i.name));
+      if (veh) poolCapNote = ` (max ${veh.system.rating ?? 0}, ${rig.name}'s ${veh.name}; SR3 p.149)`;
+    } else {
+      poolAvail = this.system.derived?.availableCombatPool ?? 0;
+    }
+
+    const A = payload.attackSuccesses ?? 0;
+    const D = payload.dodgeSuccesses  ?? 0;
+    const netLine = netMode
+      ? `<div class="sr-roll-meta" style="font-size:11px">Attacker <strong>${A}</strong> success${A !== 1 ? 'es' : ''}${D ? ` − your dodge <strong>${D}</strong>` : ''} − your resistance successes = net. Each 2 net stage the base damage up (you're ahead: down); a tie = base damage (SR3 p.110).</div>`
+      : '';
 
     const soakPayload = JSON.stringify({
+      ...payload,
       actorId:         this.id,
-      attackerActorId: payload.attackerActorId,
       targetActorId:   payload.targetActorId ?? this.id,
       isMelee,
       stagedPower,
@@ -3923,6 +4162,7 @@ _prepareCharacter(sys, attr) {
       rawDamage,
       ballistic,
       impact,
+      poolName,
     }).replace(/'/g, '&#39;');
 
     await ChatMessage.create({
@@ -3931,13 +4171,18 @@ _prepareCharacter(sys, attr) {
         <div class="sr-roll-card sr-soak-card">
           <div class="sr-roll-header">🛡 ${this.name} — Resist Damage</div>
           <div class="sr-roll-meta">
-            Incoming: <strong>${stagedPower}${effStagedLevel} ${trackLabel}</strong>
+            ${netMode ? 'Base damage' : 'Incoming'}: <strong>${stagedPower}${effStagedLevel} ${trackLabel}</strong>
           </div>
-          ${ammoNote ? `<div class="sr-roll-meta" style="color:var(--sr-gold);font-size:11px">🔸 ${ammoNote}</div>` : ''}
+          ${netLine}
+          ${notes.map(n => `<div class="sr-roll-meta" style="color:var(--sr-gold);font-size:11px">🔸 ${n}</div>`).join('')}
           <div class="sr-soak-fields">
             <label class="sr-soak-label">
-              Resist Pool (Body ${body} + bonuses):
-              <input type="number" class="sr-soak-pool" value="${body}" min="1" max="30" style="width:55px"/>
+              ${isVehicle ? 'Body' : 'Body'} dice (${body} + bonuses):
+              <input type="number" class="sr-soak-pool" value="${body}" min="0" max="40" style="width:55px"/>
+            </label>
+            <label class="sr-soak-label">
+              ${poolName} dice (available ${poolAvail})${poolCapNote}:
+              <input type="number" class="sr-soak-cpool" value="0" min="0" max="${Math.max(0, poolAvail)}" style="width:55px"/>
             </label>
             <label class="sr-soak-label">
               TN (Power ${stagedPower} − Armour):
@@ -3946,8 +4191,8 @@ _prepareCharacter(sys, attr) {
             <label class="sr-soak-label">
               Armour type:
               <select class="sr-soak-armor-type">
-                <option value="ballistic" ${!isMelee ? 'selected' : ''}>Ballistic (${ballistic})</option>
-                <option value="impact"    ${isMelee  ? 'selected' : ''}>Impact (${impact})</option>
+                <option value="ballistic" ${armorType === 'ballistic' ? 'selected' : ''}>Ballistic (${ballistic})</option>
+                <option value="impact"    ${armorType === 'impact'    ? 'selected' : ''}>Impact (${impact})</option>
               </select>
             </label>
           </div>
@@ -3968,7 +4213,8 @@ _prepareCharacter(sys, attr) {
   static async handleSoakRollClick(btn, physicalDice = false) {
     const payload   = JSON.parse(btn.dataset.payload);
     const card      = btn.closest('.sr-soak-card');
-    const pool      = parseInt(card.querySelector('.sr-soak-pool')?.value) || 1;
+    const bodyDice  = Math.max(0, parseInt(card.querySelector('.sr-soak-pool')?.value) || 0);
+    let   poolDice  = Math.max(0, parseInt(card.querySelector('.sr-soak-cpool')?.value) || 0);
     const tn        = parseInt(card.querySelector('.sr-soak-tn')?.value)   || 2;
 
     btn.disabled    = true;
@@ -3976,6 +4222,16 @@ _prepareCharacter(sys, attr) {
 
     const actor = game.actors.get(payload.actorId);
     if (!actor) return;
+    // Combat Pool dice are spent from the character's pool (vehicles' Control Pool isn't tracked).
+    if (poolDice > 0 && actor.type !== 'vehicle') poolDice = await actor.spendCombatPool(poolDice);
+    const pool = bodyDice + poolDice;
+    payload.resistBreakdown = poolDice > 0 ? `Body ${bodyDice} + ${payload.poolName ?? 'pool'} ${poolDice}` : `Body ${bodyDice}`;
+    if (pool < 1) {
+      // Zero dice: no resistance successes; resolve immediately via a 0-success card.
+      await actor._postWaveCard({ actorId: payload.actorId, label: `🛡 ${actor.name} resists (no dice)`, tn: Math.max(2, tn), pool: 0,
+        wave: 0, dice: [], ones: 0, glitch: false, isWeaponRoll: false, isSoakRoll: true, soakPayload: payload });
+      return;
+    }
 
     const effectiveTN = Math.max(2, tn);
     const label       = `🛡 ${actor.name} resists`;
@@ -3988,7 +4244,7 @@ _prepareCharacter(sys, attr) {
     } else {
       dice  = actor._rollWave(pool, effectiveTN, true);
       ones  = dice.filter(d => d.isOne).length;
-      glitch = ones > Math.floor(pool / 2);
+      glitch = (pool > 0 && ones === pool);
     }
 
     await actor._postWaveCard({
@@ -4041,9 +4297,30 @@ _prepareCharacter(sys, attr) {
     } else {
       const actor = game.actors.get(p.actorId);
       if (!actor) return;
-      const current = actor.system.wounds?.[p.track]?.value ?? 0;
-      const max     = actor.system.wounds?.[p.track]?.max ?? 10;
-      await actor.update({ [`system.wounds.${p.track}.value`]: Math.min(max, current + p.boxes) });
+      // SR3 p.125: Stun beyond a full Stun track overflows into the Physical track;
+      // Physical beyond a full track is recorded as overflow (death when overflow > Body).
+      const w       = actor.system.wounds ?? {};
+      const upd     = {};
+      let   boxes   = p.boxes;
+      let   track   = p.track;
+      if (track === 'stun') {
+        const cur = w.stun?.value ?? 0, max = w.stun?.max ?? 10;
+        const take = Math.min(boxes, Math.max(0, max - cur));
+        upd['system.wounds.stun.value'] = cur + take;
+        boxes -= take;
+        track  = 'physical';
+      }
+      if (track === 'physical' && boxes > 0) {
+        const cur = w.physical?.value ?? 0, max = w.physical?.max ?? 10;
+        const take = Math.min(boxes, Math.max(0, max - cur));
+        upd['system.wounds.physical.value'] = cur + take;
+        boxes -= take;
+        if (boxes > 0) upd['system.wounds.overflow.value'] = (w.overflow?.value ?? 0) + boxes;
+      }
+      await actor.update(upd);
+      if (p.track === 'stun' && (upd['system.wounds.physical.value'] != null)) {
+        ui.notifications.info(`${actor.name}: Stun track full. The extra damage overflows into Physical (SR3 p.125).`);
+      }
     }
   }
 
@@ -4607,6 +4884,11 @@ _prepareCharacter(sys, attr) {
       drainTN    = parsed.tn;
       drainLevel = parsed.level;
     }
+    // Rule of One on the Sorcery Test: the spell fails and the drain TN is +2 (SR3 p.182).
+    const drainTNNote = (payload.drainTNMod ? ` +${payload.drainTNMod} (Rule of One on the Sorcery Test, SR3 p.182)` : '')
+      + ((this.system.sustainedSpells ?? 0) > 0 ? ` +${SR3EActor.sustainMod(this)} (sustaining, SR3 p.180)` : '');
+    const sustainTN = SR3EActor.sustainMod(this);   // sustained spells add to Drain TN too (SR3 p.180)
+    drainTN = Math.max(2, drainTN + (payload.drainTNMod ?? 0) + sustainTN);
     const trackLabel = drainIsPhysical ? 'Physical' : 'Stun';
 
     // Drain is normally resisted with Willpower (spells); conjuring overrides to Charisma and
@@ -4652,7 +4934,7 @@ _prepareCharacter(sys, attr) {
           <div class="sr-roll-header">⚡ ${this.name} — Resist Drain</div>
           <div class="sr-roll-meta">
             Drain: <strong>${drainLevel} ${trackLabel}</strong>
-            (${drainStr ? `formula: ${drainStr}, F=${force} → ` : ''}TN ${drainTN})
+            (${drainStr ? `formula: ${drainStr}, F=${force} → ` : ''}TN ${drainTN}${drainTNNote})
             ${physWarning}
           </div>
           ${payload.drainNote ? `<div style="color:var(--sr-muted);font-size:11px;margin:2px 0 4px">${payload.drainNote}</div>` : ''}
@@ -4708,7 +4990,7 @@ _prepareCharacter(sys, attr) {
     } else {
       dice   = actor._rollWave(pool, effectiveTN, true);
       ones   = dice.filter(d => d.isOne).length;
-      glitch = ones > Math.floor(pool / 2);
+      glitch = (pool > 0 && ones === pool);
     }
 
     await actor._postWaveCard({
@@ -4761,7 +5043,7 @@ _prepareCharacter(sys, attr) {
             const reactionBase = rigger.system.attributes?.reaction?.base ?? 0;
             // Simsense jamming on this drone lowers the jacked rigger's initiative (wound-like).
             const jam = SR3EActor._vehicleSimsenseMod(this);
-            const base = reactionBase + wm + vcrLevel - jam;
+            const base = reactionBase + wm + 2 * vcrLevel - jam;   // +2 Reaction per VCR level (SR3 p.301)
             const dice = 1 + vcrLevel;
 
             const rolls    = Array.from({ length: dice }, () => Math.floor(Math.random() * 6) + 1);
@@ -4878,9 +5160,17 @@ _prepareCharacter(sys, attr) {
       const reactionBase = this.system.attributes?.reaction?.base ?? 0;
       // Simsense jamming on the jumped-in drone lowers initiative (wound-like).
       const jam = SR3EActor._vehicleSimsenseMod(vcrVehicle);
-      base = reactionBase + vcrLevel + wm - jam;
+      // SR3 p.301: each VCR level adds +2 Reaction and +1D6 while rigging.
+      base = reactionBase + 2 * vcrLevel + wm - jam;
       dice = 1 + vcrLevel;
-      modeNote = `<div class="sr-roll-meta" style="color:var(--sr-accent)">🎮 VCR Lv${vcrLevel} — REA base ${reactionBase}${vcrLevel ? ` + VCR ${vcrLevel}` : ''}${jam ? ` − Simsense jam (${jam})` : ''}</div>`;
+      modeNote = `<div class="sr-roll-meta" style="color:var(--sr-accent)">🎮 VCR Lv${vcrLevel} — REA base ${reactionBase}${vcrLevel ? ` + VCR ${vcrLevel}×2` : ''}${jam ? ` − Simsense jam (${jam})` : ''} (SR3 p.301)</div>`;
+    } else if (this.getFlag?.('The2ndChumming3e', 'isSpirit')) {
+      // Spirits (SR3 pp.267–269): physical Force + n + 1D6, astral Force + 20 + 1D6.
+      const f = this.flags?.The2ndChumming3e ?? {};
+      const astral = useAstral;
+      base = (astral ? f.initAstral : f.initPhysical) ?? ((f.force ?? 1) + (astral ? 20 : 10));
+      dice = 1;
+      modeNote = `<div class="sr-roll-meta" style="color:#c070f5">✦ Spirit Init (${astral ? 'astral' : 'physical'}) — ${base} + 1D6 (SR3 p.267)</div>`;
     } else if (useAstral) {
       // Astral initiative: Intelligence + 20 + 1d6
       const intel = this.system.attributes?.intelligence?.value ?? 0;
@@ -4909,9 +5199,10 @@ _prepareCharacter(sys, attr) {
       dice = 1 + response;
       modeNote = `<div class="sr-roll-meta" style="color:var(--sr-accent)">💻 VR-Hot Init — REA ${reactionBase} + Response ${response}×2</div>`;
     } else if (useMatrixJacked) {
-      // TRM / AR / VR-Cold: Reaction (with wired reflexes) + 1d6 (Response does not apply)
+      // TRM / AR / VR-Cold: normal meat-world Initiative (wired reflexes etc. apply);
+      // Response does not (Matrix Defragged p.10).
       base = d.initiative ?? 0;
-      dice = 1;
+      dice = d.initiativeDice ?? 1;
       modeNote = `<div class="sr-roll-meta" style="color:var(--sr-accent)">🔌 Matrix Init (${matrixMode})</div>`;
     } else {
       base = d.initiative     ?? 0;
@@ -5117,7 +5408,7 @@ _prepareCharacter(sys, attr) {
     // Find spirits in the active combat tracker
     const spiritCombatants = (game.combat?.combatants ?? [])
       .map(c => c.actor)
-      .filter(a => a && a.getFlag('sr3e', 'isSpirit'));
+      .filter(a => a && a.getFlag('The2ndChumming3e', 'isSpirit'));
     if (!spiritCombatants.length) {
       ui.notifications.warn('No spirits found in the active combat tracker.');
       return null;
@@ -5127,7 +5418,7 @@ _prepareCharacter(sys, attr) {
     let spirit = spiritCombatants.length === 1 ? spiritCombatants[0] : null;
     if (!spirit) {
       const opts = spiritCombatants
-        .map(s => `<option value="${s.id}">${s.name} [F${s.getFlag('sr3e', 'force') ?? '?'}]</option>`)
+        .map(s => `<option value="${s.id}">${s.name} [F${s.getFlag('The2ndChumming3e', 'force') ?? '?'}]</option>`)
         .join('');
       let cancelled = true;
       let spiritId = '';
@@ -5145,8 +5436,8 @@ _prepareCharacter(sys, attr) {
       if (!spirit) return null;
     }
 
-    const spiritForce  = spirit.getFlag('sr3e', 'force') ?? 4;
-    const isSummoner   = spirit.getFlag('sr3e', 'conjurerId') === this.id;
+    const spiritForce  = spirit.getFlag('The2ndChumming3e', 'force') ?? 4;
+    const isSummoner   = spirit.getFlag('The2ndChumming3e', 'conjurerId') === this.id;
     const tempLoss     = this.getFlag('The2ndChumming3e', 'tempMagicLoss') ?? 0;
     const effectiveMagic = Math.max(1, magicBase - tempLoss);
 
@@ -5301,6 +5592,7 @@ _prepareCharacter(sys, attr) {
         linkedAttr: 'strength',
         title:      `Defaulting — ${dActor.name} (${who})`,
         message:    `${dActor.name} has no <strong>Unarmed Combat</strong> or <strong>Sorcery</strong> skill — choose how to default:`,
+        skillName:  'Unarmed Combat',
       });
       if (!def) return false;   // cancelled
       info.skillDice    = def.pool;
@@ -5433,8 +5725,8 @@ _prepareCharacter(sys, attr) {
 
     const atkOnes   = atkDice.filter(d => d.isOne).length;
     const defOnes   = defDice.filter(d => d.isOne).length;
-    const atkGlitch = atkOnes > Math.floor(atkPool / 2);
-    const defGlitch = defOnes > Math.floor(defPool / 2);
+    const atkGlitch = (atkPool > 0 && atkOnes === atkPool);
+    const defGlitch = (defPool > 0 && defOnes === defPool);
 
     const astralCtx = { ...ctx, atkPool, atkTN, defPool, defTN, atkRawDamage, defRawDamage, isPhysical };
 
@@ -5467,13 +5759,14 @@ _prepareCharacter(sys, attr) {
 
     let resultHtml;
 
-    if (atkSuccesses === defSuccesses) {
+    if (atkSuccesses === 0 && defSuccesses === 0) {
       resultHtml = `
         <div class="sr-melee-result sr-melee-tie">
-          🤝 Tie! ${atkSuccesses} vs ${defSuccesses} — no damage dealt.
+          🤝 0 vs 0 — neither side lands a blow.
         </div>`;
     } else {
-      const winnerIsAtk = atkSuccesses > defSuccesses;
+      // Astral combat uses the melee rules: ties go to the attacker (SR3 p.123, p.174).
+      const winnerIsAtk = atkSuccesses >= defSuccesses;
       const winner      = winnerIsAtk ? atk : def;
       const loser       = winnerIsAtk ? def : atk;
       const winnerName  = winner?.name ?? 'Winner';
@@ -5601,7 +5894,7 @@ _prepareCharacter(sys, attr) {
     } else {
       dice   = actor._rollWave(pool, effectiveTN, true);
       ones   = dice.filter(d => d.isOne).length;
-      glitch = ones > Math.floor(pool / 2);
+      glitch = (pool > 0 && ones === pool);
     }
 
     await actor._postWaveCard({
@@ -6149,8 +6442,8 @@ _prepareCharacter(sys, attr) {
 
     const atkOnes   = atkDice.filter(d => d.isOne).length;
     const oppOnes   = oppDice.filter(d => d.isOne).length;
-    const atkGlitch = atkOnes > Math.floor(atkPool / 2);
-    const oppGlitch = oppOnes > Math.floor(oppPool / 2);
+    const atkGlitch = (atkPool > 0 && atkOnes === atkPool);
+    const oppGlitch = (oppPool > 0 && oppOnes === oppPool);
 
     await atkActor._postWaveCard({
       actorId: ctx.atkActorId, label: `⚔ ${ctx.atkActorName}`,
@@ -6852,34 +7145,13 @@ _prepareCharacter(sys, attr) {
       // Cyberdeck just crashed — trigger dumpshock
       const host      = ctx.hostActorId ? game.actors.get(ctx.hostActorId) : null;
       const secVal    = host?.system?.orthodoxSecurityValue ?? 6;
-      const isVRHot   = (deckerActor.system.matrixUserMode ?? '') === 'VR-Hot';
-      const isStun    = !isVRHot;
-      const trackLabel = isStun ? 'Stun' : 'Physical';
-      const soakCtx    = JSON.stringify({
-        attackerActorId: null,
-        targetActorId:   ctx.deckerActorId,
-        isMelee:         false,
-        stagedPower:     secVal,
-        stagedLevel:     'M',
-        isStun,
-        rawDamage:       `${secVal}M`,
-      }).replace(/'/g, '&#39;');
-
-      await ChatMessage.create({
-        speaker: { alias: 'Matrix' },
-        content: `<div class="sr-roll-card">
-          <div class="sr-roll-header" style="color:var(--sr-red)">⚡ Cyberdeck Crashed — ${ctx.deckerName}</div>
-          <div class="sr-staging-result">
-            Matrix CM full — ${ctx.deckerName} is forcibly disconnected.
-            Dumpshock ${isVRHot ? '(VR-Hot → Physical)' : '(VR-Cold → Stun)'}: <strong>${secVal}M ${trackLabel}</strong>
-          </div>
-          <div class="sr-soak-action">
-            <button class="sr-soak-btn" data-payload='${soakCtx}'>
-              🛡 ${ctx.deckerName}: Resist Dumpshock (Body)
-            </button>
-          </div>
-        </div>`,
-        style: CONST.CHAT_MESSAGE_STYLES.ROLL,
+      await SR3EActor._postDumpshockCard(deckerActor, {
+        power:         secVal,
+        level:         SR3EActor._orthodoxDumpLevel(host?.system?.orthodoxSecurityCode),
+        orthodox:      true,
+        header:        '⚡ Cyberdeck Crashed',
+        sourceActorId: host?.id ?? null,
+        lead:          `<div class="sr-staging-result">Matrix CM full: ${ctx.deckerName} is forcibly disconnected.</div>`,
       });
     } else if (newVal > cur) {
       ui.notifications.info(`${ctx.deckerName}: Matrix CM ${cur} → ${newVal}/10 (${ctx.dmgCode})`);

@@ -514,7 +514,7 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
 
     const body         = sys.attributes?.body?.value ?? 0;
     const overflowVal  = w.overflow?.value ?? 0;
-    const isDead       = body > 0 && overflowVal >= body;
+    const isDead       = body > 0 && overflowVal > body;   // SR3 p.125: dead when overflow exceeds Body
     const deadHtml     = isDead
       ? `<span style="color:var(--sr-red);font-weight:bold;font-size:12px;letter-spacing:1px;margin-left:6px;">☠ DEAD</span>`
       : '';
@@ -667,7 +667,7 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
         ${aug > 0 ? `<span class="attr-force-sep" title="Cyber/bio augmentation">+</span>
         <span class="attr-aug" title="Cyber/bio augmentation">${aug}</span>` : ''}
         ${showTotal ? `<span class="attr-force-total" title="Effective">(${base + adept + aug})</span>` : ''}
-        ${key === 'quickness' && (d.armorEncPenalty ?? 0) > 0 ? `<span class="attr-enc-penalty" title="Armor encumbrance penalty (equipped armor exceeds Quickness)">−${d.armorEncPenalty}</span>` : ''}
+        
         <i class="fas fa-dice-d6 rollable" data-action="rollAttr" data-attr="${key}" title="Shift-Click to use Phys. Dice" ${label}"></i>
       </div>
     </div>`;
@@ -746,7 +746,7 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
           d.combatPool ?? 0,
           d.combatPoolBase ?? 0,
           'system.combatPoolSpent', 'system.combatPoolMod',
-          `floor((QUI ${qui} + INT ${intl} + WIL ${wil}) / 2) = ${d.combatPoolBase ?? 0}`)}
+          `floor((QUI ${qui} + INT ${intl} + WIL ${wil}) / 2) = ${d.combatPoolBase ?? 0}${(d.armorEncPenalty ?? 0) > 0 ? ` − ${d.armorEncPenalty} armour encumbrance (SR3 p.285)` : ''}`)}
         ${this._derivedBlock('Karma Pool',
           `<input type="number" name="system.karmaPool" value="${sys.karmaPool ?? 0}" class="pool-input" style="width:45px"/>`)}
         ${d.spellPool !== null && d.spellPool !== undefined
@@ -756,6 +756,11 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
               d.spellPoolBase ?? 0,
               'system.spellPoolSpent', 'system.spellPoolMod',
               `floor((INT ${intl} + WIL ${wil} + MAG ${mag}) / 3) = ${d.spellPoolBase ?? 0}`)
+          : ''}
+        ${d.spellPool !== null && d.spellPool !== undefined
+          ? this._derivedBlock('Spells Sustained',
+              `<input type="number" name="system.sustainedSpells" value="${sys.sustainedSpells ?? 0}" min="0" class="pool-input" style="width:45px"/>`,
+              '', `+2 TN per sustained spell on all tests, including Drain but not Damage Resistance (SR3 p.180)`)
           : ''}
         ${d.astralPool !== null && d.astralPool !== undefined
           ? this._poolBlock('Astral Pool',
@@ -771,7 +776,7 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
           d.hackingPool ?? 0,
           d.hackingPoolBase ?? 0,
           'system.hackingPoolSpent', null,
-          `floor((INT ${intl} + MPCP) / 3) = ${d.hackingPoolBase ?? 0}`) : ''}
+          `INT ${intl} + floor(MPCP / 3) = ${d.hackingPoolBase ?? 0} (Matrix Defragged p.11)`) : ''}
       </div>
     </div>
 
@@ -3939,18 +3944,34 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
     return !c.includes('knowledge') && !c.includes('language');
   }
 
+  // SR3 p.245 Skill Improvement Cost Table: multiplier × new rating, fractions rounded DOWN.
   static _skillCost(newRating, attrRating, isActive) {
     const m = newRating <= attrRating        ? (isActive ? 1.5 : 1)
             : newRating <= 2 * attrRating    ? (isActive ? 2   : 1.5)
             :                                  (isActive ? 2.5 : 2);
-    return Math.ceil(newRating * m);
+    return Math.floor(newRating * m);
   }
 
   static _specCost(newRating, attrRating) {
     const m = newRating <= attrRating     ? 0.5
             : newRating <= 2 * attrRating ? 1
             :                               1.5;
-    return Math.ceil(newRating * m);
+    return Math.floor(newRating * m);
+  }
+
+  // SR3 p.245 Racial Attribute Limit Table: Racial Modified Limit (Attribute Maximum = ×1.5).
+  static RACIAL_LIMITS = {
+    human: { body: 6,  quickness: 6, strength: 6,  charisma: 6, intelligence: 6, willpower: 6 },
+    elf:   { body: 6,  quickness: 7, strength: 6,  charisma: 8, intelligence: 6, willpower: 6 },
+    dwarf: { body: 7,  quickness: 6, strength: 8,  charisma: 6, intelligence: 6, willpower: 7 },
+    ork:   { body: 9,  quickness: 6, strength: 8,  charisma: 5, intelligence: 5, willpower: 6 },
+    troll: { body: 11, quickness: 5, strength: 10, charisma: 4, intelligence: 4, willpower: 6 },
+  };
+
+  static _racialLimit(actor, key) {
+    const m = String(actor.system.metatype ?? 'human').toLowerCase();
+    const race = ['troll', 'ork', 'dwarf', 'elf'].find(r => m.includes(r)) ?? 'human';
+    return SR3EActorSheet.RACIAL_LIMITS[race][key] ?? 6;
   }
 
   static async _onAwardKarma() {
@@ -4015,11 +4036,23 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
         <span style="font-size:12px;color:${canAfford ? 'var(--sr-gold)' : 'var(--sr-dim)'};font-weight:600;white-space:nowrap">${cost}</span>
       </label>`;
 
+    // 2 × new rating up to the Racial Modified Limit, 3 × above it, up to the Attribute
+    // Maximum (limit × 1.5, rounded down). Past the maximum is flagged, not blocked (SR3 p.244).
+    const attrWarn = {};
     const attrHtml = IMPROVABLE_ATTRS.map(a => {
-      const cur  = attrs[a.key]?.base ?? 0;
-      const next = cur + 1;
-      const cost = 2 * next;
-      return row(`attr:${a.key}`, a.label, `${cur} → ${next}`, cost, cost <= karma);
+      const cur   = attrs[a.key]?.base ?? 0;
+      const next  = cur + 1;
+      const limit = SR3EActorSheet._racialLimit(actor, a.key);
+      const max   = Math.floor(limit * 1.5);
+      const cost  = (next > limit ? 3 : 2) * next;
+      let label   = a.label;
+      if (next > max) {
+        label = `⚠ ${a.label} (over Attribute Maximum ${max})`;
+        attrWarn[a.key] = `${a.label} ${next} is above the Attribute Maximum of ${max} (SR3 p.244).`;
+      } else if (next > limit) {
+        label = `${a.label} (above racial limit ${limit}: ×3)`;
+      }
+      return row(`attr:${a.key}`, label, `${cur} → ${next}`, cost, cost <= karma);
     }).join('');
 
     const skillHtml = [];
@@ -4036,19 +4069,23 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
       const skillCost = SR3EActorSheet._skillCost(rating + 1, attrRating, isActive);
       skillHtml.push(row(`skill:${sk.id}:rating`, sk.name, `${rating} → ${rating + 1}`, skillCost, skillCost <= karma));
 
-      // Add new specialisation (up to rating specs max)
-      if (specs.length < rating) {
+      // Add a new specialisation, bought at base + 1. Max number = linked Attribute (SR3 p.245);
+      // past that it's flagged, not hidden.
+      {
         const specRating = rating + 1;
         const cost = SR3EActorSheet._specCost(specRating, attrRating);
-        skillHtml.push(row(`skill:${sk.id}:addspec`, `${sk.name} + specialisation`, `new (${specRating} dice)`, cost, cost <= karma));
+        const over = specs.length >= attrRating;
+        skillHtml.push(row(`skill:${sk.id}:addspec`, `${over ? '⚠ ' : ''}${sk.name} + specialisation${over ? ` (already ${specs.length}, max ${attrRating})` : ''}`, `new (${specRating} dice)`, cost, cost <= karma));
       }
 
-      // Improve existing lv1 specs to lv2
+      // Raise an existing specialisation by 1. Rating max = 2 × base (base 1 → 3) (SR3 p.245).
+      const specMax = rating === 1 ? 3 : 2 * rating;
       specs.forEach((sp, specIdx) => {
-        if ((sp.level ?? 1) >= 2) return;
-        const specRating = rating + 2;
-        const cost = SR3EActorSheet._specCost(specRating, attrRating);
-        skillHtml.push(row(`skill:${sk.id}:improvespec:${specIdx}`, `${sk.name} — ${sp.name}`, `${rating+1} → ${rating+2} dice`, cost, cost <= karma));
+        const curR = rating + (sp.level ?? 1);
+        const newR = curR + 1;
+        const cost = SR3EActorSheet._specCost(newR, attrRating);
+        const over = newR > specMax;
+        skillHtml.push(row(`skill:${sk.id}:improvespec:${specIdx}`, `${over ? '⚠ ' : ''}${sk.name} — ${sp.name}${over ? ` (over max ${specMax})` : ''}`, `${curR} → ${newR} dice`, cost, cost <= karma));
       });
     }
 
@@ -4060,7 +4097,7 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
       content: `
         <div style="max-height:480px;overflow-y:auto;padding:4px 8px">
           <p style="margin:4px 0 8px;color:var(--sr-gold);font-weight:600">Available karma: ${karma}</p>
-          <h4 style="margin:6px 0 4px;color:var(--sr-accent);font-size:12px;text-transform:uppercase;letter-spacing:.05em">Attributes (2 × new rating)</h4>
+          <h4 style="margin:6px 0 4px;color:var(--sr-accent);font-size:12px;text-transform:uppercase;letter-spacing:.05em">Attributes (2 × new rating; 3 × above racial limit)</h4>
           <div style="display:flex;flex-direction:column;gap:1px">${attrHtml}</div>
           <h4 style="margin:10px 0 4px;color:var(--sr-accent);font-size:12px;text-transform:uppercase;letter-spacing:.05em">Skills</h4>
           <div style="display:flex;flex-direction:column;gap:1px">${skillHtml.join('') || '<p style="color:var(--sr-muted);font-size:12px">No improvable skills.</p>'}</div>
@@ -4088,6 +4125,7 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
     if (type === 'attr') {
       const key  = parts[1];
       const cur  = attrs[key]?.base ?? 0;
+      if (attrWarn[key]) game.sr3e.SR3EItem.ruleWarn(attrWarn[key]);
       await actor.update({ [`system.attributes.${key}.base`]: cur + 1, 'system.karma': karma - chosenCost });
       ui.notifications.info(`${actor.name}: ${key} raised to ${cur + 1} (${chosenCost} karma spent).`);
       return;
@@ -4143,6 +4181,8 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
         });
         if (!specName) return;
         const specs = [...(skill.system.specialisations ?? [])];
+        const cap   = attrs[skill.system.linkedAttribute ?? 'quickness']?.base ?? 0;
+        if (specs.length >= cap) game.sr3e.SR3EItem.ruleWarn(`${skill.name} now has ${specs.length + 1} specialisations; the maximum is the linked Attribute (${cap}) (SR3 p.245).`);
         specs.push({ name: specName, level: 1 });
         await skill.update({ 'system.specialisations': specs });
         await actor.update({ 'system.karma': karma - chosenCost });
@@ -4153,10 +4193,14 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
         const specs   = [...(skill.system.specialisations ?? [])];
         if (isNaN(specIdx) || specIdx < 0 || specIdx >= specs.length) return;
         const specName = specs[specIdx].name;
-        specs[specIdx] = { ...specs[specIdx], level: 2 };
+        const base     = skill.system.rating ?? 0;
+        const newLevel = (specs[specIdx].level ?? 1) + 1;
+        const specMax  = base === 1 ? 3 : 2 * base;
+        if (base + newLevel > specMax) game.sr3e.SR3EItem.ruleWarn(`${skill.name} (${specName}) ${base + newLevel} is above the maximum of ${specMax}: raise the base skill first (SR3 p.245).`);
+        specs[specIdx] = { ...specs[specIdx], level: newLevel };
         await skill.update({ 'system.specialisations': specs });
         await actor.update({ 'system.karma': karma - chosenCost });
-        ui.notifications.info(`${skill.name} "${specName}" improved to level 2 (${chosenCost} karma spent).`);
+        ui.notifications.info(`${skill.name} "${specName}" raised to ${base + newLevel} (${chosenCost} karma spent).`);
       }
     }
   }

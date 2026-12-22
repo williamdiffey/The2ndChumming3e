@@ -671,6 +671,14 @@ export const SR3E = {
   // Grenade types (Grenade Range/Scatter tables). scatterDice = Nd6 scatter; scatterReduction =
   // metres removed per net hit; range bands [S,M,L,E] are STR multipliers, or fixed metres for the
   // launcher. Damage code/level come from the weapon item; falloff is −1 power per metre.
+  // Grenade range TN modifiers (SR3 p.119 Grenade Range Table): TN 4 / 5 / 8 / 9.
+  grenadeRangeTN: [0, 1, 4, 5],
+  // Blast falloff (SR3 p.119 Grenade Damage Table): Power −1 per metre (offensive)
+  // or −1 per half metre (defensive). Value = Power lost per metre.
+  grenadeBlast: {
+    offensive: { label: 'Offensive (−1 Power/m)',      perMetre: 1 },
+    defensive: { label: 'Defensive (−1 Power/½ m)',    perMetre: 2 },
+  },
   grenadeTypes: {
     standard:    { label: 'Standard',          scatterDice: 1, scatterReduction: 2, rangeMult:  [3, 5, 10, 20] },
     aerodynamic: { label: 'Aerodynamic',       scatterDice: 2, scatterReduction: 4, rangeMult:  [3, 5, 20, 30] },
@@ -718,15 +726,18 @@ export const SR3E = {
   //   armorEffect — resolved on the soak card against the known target armour:
   //                   'apds'        halve target ballistic (round down)
   //                   'flechette'   unarmoured → level +1; armoured → effective armour ×2
-  //                   'antiVehicle' bypass the vehicle Power/2 reduction
+  //                   'antiVehicle' vs vehicles: no Power/2, armour halved (SR3 p.149);
+  //                                 vs everything else: acts as APDS (Cannon Companion p.36)
+  //   impactArmor — resisted with Impact rather than Ballistic armour (Gel, SR3 p.116)
+  //   misfire     — all 1s on the attack = the round explodes in the weapon (SR3 p.116)
   //   faOnly      — only legal in Full Auto (Tracer)
   //   tracer      — FA damage: tracer rounds add to Damage Level but NOT to Power;
   //                 non-smartgun TN −1 per 3 rounds at ranges beyond Short
   ammoTypes: {
     regular:     { label: 'Regular' },
-    explosive:   { label: 'Explosive',    powerMod: 1 },
-    exExplosive: { label: 'EX Explosive', powerMod: 2 },
-    gel:         { label: 'Gel',          powerMod: -2, isStun: true },
+    explosive:   { label: 'Explosive',    powerMod: 1, misfire: true },
+    exExplosive: { label: 'EX Explosive', powerMod: 2, misfire: true },
+    gel:         { label: 'Gel',          powerMod: -2, isStun: true, impactArmor: true },   // SR3 p.116: Impact armour applies
     apds:        { label: 'APDS',         armorEffect: 'apds' },
     flechette:   { label: 'Flechette',    armorEffect: 'flechette' },
     tracer:      { label: 'Tracer',       faOnly: true, tracer: true },

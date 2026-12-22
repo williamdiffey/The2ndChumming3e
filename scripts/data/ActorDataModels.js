@@ -28,6 +28,8 @@ function _pools() {
     combatPoolMod:           new NumberField({ integer: true, initial: 0 }),
     spellPoolSpent:          new NumberField({ integer: true, initial: 0, min: 0 }),
     spellPoolMod:            new NumberField({ integer: true, initial: 0 }),
+    // Spells currently sustained: +2 TN per spell to ALL tests incl. Drain, not Damage Resistance (SR3 p.180).
+    sustainedSpells:         new NumberField({ integer: true, initial: 0, min: 0 }),
     astralPoolSpent:         new NumberField({ integer: true, initial: 0, min: 0 }),
     astralPoolMod:           new NumberField({ integer: true, initial: 0 }),
     hackingPoolSpent:        new NumberField({ integer: true, initial: 0, min: 0 }),

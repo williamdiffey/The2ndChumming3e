@@ -213,7 +213,7 @@ export class SkillData extends foundry.abstract.TypeDataModel {
       specialisation:  new StringField({ initial: '' }),
       specialisations: new ArrayField(new SchemaField({
         name:  new StringField({ initial: '' }),
-        level: new NumberField({ integer: true, initial: 1, min: 1, max: 2 }),
+        level: new NumberField({ integer: true, initial: 1, min: 1 }),   // dice over base; max 2×base is warned (SR3 p.245)
       }), { initial: [] }),
       description:     new HTMLField({ initial: '', required: false }),
     };
@@ -303,6 +303,9 @@ export class SpellData extends foundry.abstract.TypeDataModel {
       duration:    new StringField({ initial: 'Instant' }),
       drain:       new StringField({ initial: '' }),
       target:      new StringField({ initial: '' }),
+      // Elemental manipulation (SR3 p.183/196): resolved as a ranged attack — TN 4, dodgeable,
+      // Body + Combat Pool vs Power − ½ Impact. Auto-detected by name if left unticked.
+      elemental:   new BooleanField({ initial: false }),
       bookPage:    new StringField({ initial: '' }),
       description: new HTMLField({ initial: '', required: false }),
     };

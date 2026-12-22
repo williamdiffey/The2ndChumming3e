@@ -541,6 +541,16 @@ export class SR3EItemSheet extends foundry.applications.sheets.ItemSheetV2 {
           ${s.skillName ? (() => {
             const specs = s.specialisations ?? [];
             const rating = s.rating ?? 0;
+            // SR3 p.245: spec rating ≤ 2 × base (base 1 may have 3) → max level over base;
+            // number of specs ≤ the linked Attribute. Over-limit choices are allowed but flagged.
+            const maxLvl   = rating === 1 ? 2 : Math.max(1, rating);
+            const linkAttr = this.item.actor?.system?.attributes?.[s.linkedAttribute ?? 'quickness']?.base ?? null;
+            const specCap  = linkAttr ?? rating;
+            const lvlOpts  = sp => {
+              const top = Math.max(maxLvl + 1, sp.level ?? 1, 2);
+              return Array.from({ length: top }, (_, k) => k + 1).map(l =>
+                `<option value="${l}" ${(sp.level ?? 1) === l ? 'selected' : ''}>${l > maxLvl ? '⚠ ' : ''}Lv${l} (${rating + l} dice)</option>`).join('');
+            };
             return `
               <div class="form-field" style="grid-column:1/-1">
                 <span class="field-label">Purchased Specialisations</span>
@@ -553,14 +563,16 @@ export class SR3EItemSheet extends foundry.applications.sheets.ItemSheetV2 {
                           <select class="spec-level-select" data-spec-idx="${i}"
                                   style="width:130px;flex:0 0 130px;font-size:11px;color:var(--sr-accent);background:var(--sr-surface);border:1px solid var(--sr-border);border-radius:var(--r);padding:1px 3px"
                                   title="Specialisation level">
-                            <option value="1" ${(sp.level ?? 1) === 1 ? 'selected' : ''}>Lv1 (${rating + 1} dice)</option>
-                            <option value="2" ${(sp.level ?? 1) === 2 ? 'selected' : ''}>Lv2 (${rating + 2} dice)</option>
+                            ${lvlOpts(sp)}
                           </select>
                           <button type="button" class="btn-xs spec-remove-btn" data-spec-idx="${i}"
                                   style="padding:0 5px;line-height:1.4" title="Remove">×</button>
                         </div>`).join('')}
                 </div>
-                ${specs.length < rating ? `<button type="button" class="btn-xs" id="spec-add-btn">+ Add Specialisation</button>` : `<span style="font-size:11px;color:var(--sr-muted)">Max specialisations reached (${rating})</span>`}
+                <button type="button" class="btn-xs" id="spec-add-btn">+ Add Specialisation</button>
+                <span style="font-size:11px;color:${specs.length >= specCap ? 'var(--sr-amber)' : 'var(--sr-muted)'}">
+                  ${specs.length >= specCap ? '⚠ ' : ''}Max ${specCap} specialisations (${linkAttr != null ? 'linked Attribute' : 'skill rating; no owning actor'}); spec rating max ${rating + maxLvl} (SR3 p.245)
+                </span>
               </div>
             `;
           })() : ''}
@@ -653,6 +665,7 @@ export class SR3EItemSheet extends foundry.applications.sheets.ItemSheetV2 {
           ${this._f('Target', 'target', s.target, 'text', 'placeholder="W / B / F / number" title="Resisted attribute & cast TN — W=Willpower, B=Body, F=Force, or a fixed number"')}
           ${this._sel('Duration', 'duration', s.duration, SR3E.spellDurations)}
           ${this._f('Drain Code', 'drain', s.drain, 'text', 'placeholder="(F/2) or (DL+1)"')}
+          ${this._check('Elemental manipulation (ranged attack, SR3 p.196)', 'elemental', s.elemental)}
         </div>
         <div class="notes-field">
           <label class="bio-label">Description</label>

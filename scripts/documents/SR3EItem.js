@@ -54,8 +54,10 @@ export class SR3EItem extends Item {
     const isLan     = attrKey === 'lan';
     const attrValue = isLan ? 0 : (actor.system.attributes?.[attrKey]?.value ?? 0);
 
+    // Specialisation rating = base + level (first listed spec drives the display pool).
+    const firstSpec = SR3EItem.skillSpecs(this)[0] ?? null;
     let basePool = s.rating || 0;
-    if (s.specialisation && basePool > 0) basePool += 2;
+    if (firstSpec && basePool > 0) basePool += firstSpec.level;
 
     s.dicePool        = basePool;
     s.canDefault      = !isLan && s.skillType !== 'language';
@@ -63,7 +65,7 @@ export class SR3EItem extends Item {
     s.defaultingPool  = s.canDefault ? Math.max(1, attrValue) : 0;
     s.skillRating     = s.rating || 0;
     s.attributeValue  = attrValue;
-    s.specializationBonus = (s.specialisation && s.rating > 0) ? 2 : 0;
+    s.specializationBonus = (firstSpec && s.rating > 0) ? firstSpec.level : 0;
   }
 
   /**
@@ -91,8 +93,11 @@ export class SR3EItem extends Item {
     if (isDefaulting) {
       // SR3 Default Table — let the user choose specialization / skill / attribute.
       const def = await SR3EItem.promptDefaultChoice(actor, {
-        linkedAttr: s.linkedAttribute,
-        message:    `No <strong>${this.name}</strong> skill — choose how to default:`,
+        linkedAttr:   s.linkedAttribute,
+        message:      `No <strong>${this.name}</strong> skill — choose how to default:`,
+        baseTN:       tn,
+        skillName:    this.name,
+        vehicleSkill: /vehicle/i.test(s.category ?? ''),
       });
       if (!def) return null;   // cancelled
       pool     = def.pool;
@@ -100,14 +105,10 @@ export class SR3EItem extends Item {
       label   += ` — ${def.label}`;
     } else if (options.pool != null) {
       pool   = Math.max(1, options.pool);
-      label += s.specialisation
-        ? ` ${s.skillRating} (${s.skillRating + 2}) — ${s.specialisation}`
-        : ` (Rating ${s.skillRating} = ${pool} dice)`;
+      label += ` (Rating ${s.skillRating} = ${pool} dice)`;
     } else {
       pool   = Math.max(1, s.skillRating ?? 0);
-      label += s.specialisation
-        ? ` ${s.skillRating} (${s.skillRating + 2}) — ${s.specialisation}`
-        : ` (Rating ${s.skillRating} = ${pool} dice)`;
+      label += ` (Rating ${s.skillRating} = ${pool} dice)`;
     }
 
     if (pool < 1) {
@@ -193,13 +194,15 @@ export class SR3EItem extends Item {
       const def = await SR3EItem.promptDefaultChoice(dActor, {
         linkedAttr: 'strength',
         title:      `Defaulting — ${dActor.name} (${who})`,
-        message:    `${dActor.name} has no Unarmed Combat / Martial Arts skill — choose how to default:`,
+        message:    `${dActor.name} has no ${info.skillName} skill — choose how to default:`,
+        skillName:  info.skillName,
       });
       if (!def) return false;   // cancelled → abort the whole attack
       info.skillDice    = def.pool;
       info.skillName    = def.label;
       info.defaultTnMod = def.tnMod;
       info.availPool    = def.allowPool ? (dActor.system.derived?.availableCombatPool ?? 0) : 0;
+      info.poolCap      = def.allowPool ? (def.poolCap ?? 0) : 0;   // ½ default skill (SR3 p.85)
       return true;
     };
     if (!await _applyMeleeDefault(atkInfo, actor, 'attacker'))       return null;
@@ -209,6 +212,23 @@ export class SR3EItem extends Item {
     // at a sub-component. Take-aim folds in as −1 TN each. Cancelling aborts the attack.
     const calledShot = await SR3EItem._promptCalledShot(actor);
     if (!calledShot) return null;
+
+    // Reach (SR3 p.123): ONE modifier equal to the difference. The longer-reach side picks
+    // either −diff to its own TN or +diff to the opponent's. Default: own TN (editable on
+    // the card). Trolls have a natural Reach of 1, cumulative with weapon Reach.
+    const trollReach = a => /troll/i.test(a?.system?.metatype ?? '') ? 1 : 0;
+    const aReach = atkReach + trollReach(actor);
+    const dReach = defReach + trollReach(targetActor);
+    const diff   = aReach - dReach;
+    atkInfo.reachMod = diff > 0 ? -diff : 0;
+    defInfo.reachMod = diff < 0 ?  diff : 0;
+    const longer = diff > 0 ? actor.name : targetActor.name;
+    const reachNote = diff !== 0
+      ? `Reach: ${longer} is ${Math.abs(diff)} longer, applied as −${Math.abs(diff)} to their own TN. They may instead put +${Math.abs(diff)} on the opponent's TN; edit the TNs to do that (SR3 p.123).`
+      : '';
+    // Wound + sustained-spell modifiers (SR3 p.126, p.180) — shown together as "wounds".
+    atkInfo.woundTN = -(actor.system.woundMod ?? 0) + game.sr3e.SR3EActor.sustainMod(actor);
+    defInfo.woundTN = -(targetActor.system.woundMod ?? 0) + game.sr3e.SR3EActor.sustainMod(targetActor);
 
     await game.sr3e.SR3EActor.postMeleeCard({
       attackerActorId:  actor.id,
@@ -221,12 +241,14 @@ export class SR3EItem extends Item {
       atkDamageBase:    damageBase,
       defRawDamage:     defWeapon?.system?.damage ?? '',
       defDamageBase:    defWeapon ? SR3EItem.parseDamageCode(defWeapon.system?.damage ?? '', targetActor) : null,
-      atkReach,
-      defReach,
+      atkReach:         aReach,
+      defReach:         dReach,
+      reachNote,
       // Defaulting adds the chosen TN modifier (+2 skill / +3 spec / +4 attribute);
       // a called shot adds +4 (less take-aim) to the attacker's TN only.
-      atkTN:            Math.max(2, 4 - atkReach + (atkInfo.defaultTnMod ?? 0) + (calledShot.tnMod ?? 0)),
-      defTN:            Math.max(2, 4 - defReach + (defInfo.defaultTnMod ?? 0)),
+      // Wound modifiers apply to both sides' melee tests (SR3 p.123/126).
+      atkTN:            Math.max(2, 4 + atkInfo.reachMod + atkInfo.woundTN + (atkInfo.defaultTnMod ?? 0) + (calledShot.tnMod ?? 0)),
+      defTN:            Math.max(2, 4 + defInfo.reachMod + defInfo.woundTN + (defInfo.defaultTnMod ?? 0)),
       calledShot:       calledShot.calledShot,
       calledShotTarget: calledShot.calledShotTarget,
       atkInfo,
@@ -295,33 +317,34 @@ export class SR3EItem extends Item {
     const isDefault = !skill;
     // Defaulting to Strength uses the FULL attribute (SR3); +4 TN and no combat pool.
     const basePool  = isDefault ? Math.max(1, str) : (skill.system.skillRating ?? skill.system.rating ?? 0);
-    let specBonus   = 0;
-    let specName    = '';
-    if (skill?.system?.specialisation &&
-        weapon?.name?.toLowerCase().includes(skill.system.specialisation.toLowerCase())) {
-      specBonus = 2;
-      specName  = skill.system.specialisation;
-    }
+    const sp        = skill ? SR3EItem.matchSpec(skill, weapon?.name) : null;
+    const specBonus = sp?.level ?? 0;
+    const specName  = sp?.name ?? '';
     const skillDice  = Math.max(1, basePool + specBonus);
     const availPool  = isDefault ? 0 : (actor.system.derived?.availableCombatPool ?? 0);
+    // Combat Pool cap on an offensive test = skill rating used (SR3 p.43).
+    const poolCap    = isDefault ? 0 : skillDice;
     // Display the actual martial-art skill name when one was used instead of "Unarmed Combat".
     const displayName = (skill && skill.name !== skillName && /^MA:/i.test(skill.name)) ? skill.name : skillName;
-    return { skillName: displayName, skillRating: basePool, specName, specBonus, skillDice, availPool, isDefault };
+    return { skillName: displayName, skillRating: basePool, specName, specBonus, skillDice, availPool, poolCap, isDefault };
   }
 
   /**
-   * SR3 Default Table — interactive defaulting prompt.
+   * SR3 Default Table — interactive defaulting prompt (SR3 pp.84–85).
    * Shown whenever an actor lacks the appropriate skill for a test. The user
    * chooses to default to:
-   *   - a Specialization  (+3 TN, ½ the underlying skill's base rating, pool allowed)
-   *   - a related Skill   (+2 TN, ½ the chosen skill's rating, pool allowed)
-   *   - an Attribute      (+4 TN, full attribute, NO extra pool dice)
-   * "½ rating" rounds down. Lists ALL of the actor's active skills/specialisations
-   * (the GM judges relevance — minimal guardrails).
+   *   - a Specialization  (+3 TN, roll the specialization's FULL rating;
+   *                        pool dice capped at ½ the related base skill)
+   *   - a related Skill   (+2 TN, roll the skill's FULL rating; pool dice capped at ½ it)
+   *   - an Attribute      (+4 TN, full LINKED attribute, NO extra pool dice)
+   *   - VCR → Reaction    (+2 TN, vehicle skills only, needs a vehicle control rig — SR3 p.301)
+   * "½" rounds down and only limits extra pool dice. Every skill/attribute is listed
+   * (the GM judges relevance — minimal guardrails); rule breaches are shown as warnings.
    *
    * @param {Actor}  actor
-   * @param {object} opts   { message, linkedAttr, title }
-   * @returns {Promise<null|{mode,pool,tnMod,allowPool,label}>}  null if cancelled.
+   * @param {object} opts   { message, linkedAttr, title, baseTN, skillName, vehicleSkill }
+   * @returns {Promise<null|{mode,pool,tnMod,allowPool,poolCap,label}>}  null if cancelled.
+   *   poolCap = the RAW maximum number of pool dice (0 when no pool is allowed).
    */
   static async promptDefaultChoice(actor, opts = {}) {
     const half   = r => Math.floor((r ?? 0) / 2);
@@ -330,24 +353,41 @@ export class SR3EItem extends Item {
         && (i.system.skillType ?? 'active') === 'active'
         && (i.system.rating ?? 0) > 0)
       .sort((a, b) => a.name.localeCompare(b.name));
-    const specSkills = skills.filter(s => (s.system.specialisation ?? '').trim() !== '');
 
     const skillOpts = skills.map(s => {
       const r = s.system.rating ?? 0;
-      return `<option value="${s.id}" data-dice="${half(r)}">${s.name} ${r} → ${half(r)} dice</option>`;
+      return `<option value="${s.id}" data-dice="${r}" data-cap="${half(r)}">${s.name} ${r} → ${r} dice (pool ≤ ${half(r)})</option>`;
     }).join('');
-    const specOpts = specSkills.map(s => {
+    // One option per specialization (rating = base + level).
+    const specOpts = skills.flatMap(s => SR3EItem.skillSpecs(s).map((sp, i) => {
       const r = s.system.rating ?? 0;
-      return `<option value="${s.id}" data-dice="${half(r)}">${s.name} (${s.system.specialisation}) — base ${r} → ${half(r)} dice</option>`;
-    }).join('');
+      const sr = r + sp.level;
+      return `<option value="${s.id}|${i}" data-dice="${sr}" data-cap="${half(r)}">${s.name} (${sp.name}) ${sr} → ${sr} dice (pool ≤ ${half(r)})</option>`;
+    })).join('');
 
+    const linked = opts.linkedAttr ?? '';
     const ATTRS = ['body', 'quickness', 'strength', 'charisma', 'intelligence', 'willpower', 'reaction'];
     const attrOpts = ATTRS.map(k => {
       const v   = actor.system.attributes?.[k]?.value ?? actor.system.attributes?.[k]?.base ?? 0;
-      const sel = k === (opts.linkedAttr ?? '') ? ' selected' : '';
+      const sel = k === linked ? ' selected' : '';
       const lbl = k.charAt(0).toUpperCase() + k.slice(1);
-      return `<option value="${k}" data-dice="${Math.max(1, v)}"${sel}>${lbl} ${v} → ${Math.max(1, v)} dice</option>`;
+      return `<option value="${k}" data-dice="${Math.max(1, v)}"${sel}>${lbl} ${v} → ${Math.max(1, v)} dice${k === linked ? ' (linked)' : ''}</option>`;
     }).join('');
+
+    // VCR riggers may default a Vehicle Skill to Reaction at +2 instead of +4 (SR3 p.301).
+    const vcrRating = actor.system.derived?.vcrRating ?? 0;
+    const vcrOk     = !!opts.vehicleSkill && vcrRating > 0;
+    const reaVal    = actor.system.attributes?.reaction?.value ?? actor.system.attributes?.reaction?.base ?? 0;
+
+    // Static rule warnings (shown, never blocking).
+    const staticWarn = [];
+    if ((opts.baseTN ?? 0) >= 8) {
+      staticWarn.push(`The target number is ${opts.baseTN} before the default modifier. You can't default on a test with a TN of 8 or more (SR3 p.85).`);
+    }
+    if (/sorcery|conjuring|aura\s*reading/i.test(opts.skillName ?? '')) {
+      staticWarn.push(`${opts.skillName} has "Default: None". It can't be defaulted (SR3 p.87).`);
+    }
+    const WARN_S = 'background:var(--sr-amber-bg,#3a2e10);border:1px solid var(--sr-amber,#c8a040);border-radius:4px;padding:4px 6px;margin-bottom:6px;font-size:11px;color:var(--sr-amber,#c8a040)';
 
     let hookId = Hooks.on('renderDialogV2', (app, html) => {
       if (!html.querySelector?.('#def-mode')) return;   // not our dialog
@@ -359,36 +399,45 @@ export class SR3EItem extends Item {
       const diceEl   = html.querySelector('#def-dice');
       const tnEl     = html.querySelector('#def-tn');
       const poolEl   = html.querySelector('#def-pool');
+      const warnEl   = html.querySelector('#def-attr-warn');
 
       const refresh = () => {
         const mode = modeSel.value;
         rowSpec.style.display  = mode === 'specialization' ? 'block' : 'none';
         rowSkill.style.display = mode === 'skill'          ? 'block' : 'none';
         rowAttr.style.display  = mode === 'attribute'      ? 'block' : 'none';
-        let sel, tnMod, allowPool;
-        if (mode === 'specialization') { sel = html.querySelector('#def-spec');  tnMod = 3; allowPool = true; }
-        else if (mode === 'skill')     { sel = html.querySelector('#def-skill'); tnMod = 2; allowPool = true; }
-        else                           { sel = html.querySelector('#def-attr');  tnMod = 4; allowPool = false; }
+        let sel = null, tnMod, cap = 0;
+        if (mode === 'specialization') { sel = html.querySelector('#def-spec');  tnMod = 3; }
+        else if (mode === 'skill')     { sel = html.querySelector('#def-skill'); tnMod = 2; }
+        else if (mode === 'vcr')       { tnMod = 2; }
+        else                           { sel = html.querySelector('#def-attr');  tnMod = 4; }
         const opt = sel?.options[sel.selectedIndex];
-        diceEl.textContent = opt ? (opt.dataset.dice ?? '0') : '0';
+        diceEl.textContent = mode === 'vcr' ? String(Math.max(1, reaVal)) : (opt ? (opt.dataset.dice ?? '0') : '0');
+        if (opt?.dataset.cap != null) cap = parseInt(opt.dataset.cap) || 0;
         tnEl.textContent   = `+${tnMod}`;
-        poolEl.textContent = allowPool ? 'allowed' : 'not allowed';
+        poolEl.textContent = (mode === 'specialization' || mode === 'skill') ? `up to ${cap}` : 'not allowed';
+        const attrKey = html.querySelector('#def-attr')?.value;
+        const showWarn = mode === 'attribute' && linked && attrKey !== linked;
+        if (warnEl) warnEl.style.display = showWarn ? 'block' : 'none';
       };
       modeSel.addEventListener('change', refresh);
       html.querySelectorAll('#def-spec,#def-skill,#def-attr').forEach(s => s.addEventListener('change', refresh));
       refresh();
     });
 
+    const linkedLbl = linked ? linked.charAt(0).toUpperCase() + linked.slice(1) : '';
     let result = null;
     await foundry.applications.api.DialogV2.wait({
       window: { title: opts.title ?? `Defaulting — ${actor.name}` },
       content: `
         <div style="padding:6px 0;font-size:13px;">
+          ${staticWarn.map(w => `<div style="${WARN_S}">⚠ ${w}</div>`).join('')}
           <p style="margin:0 0 8px;">${opts.message ?? 'No appropriate skill detected — choose how to default:'}</p>
           <label style="display:block;margin-bottom:8px;">Default to:
             <select id="def-mode" style="width:100%;margin-top:3px;">
-              <option value="specialization"${specOpts ? '' : ' disabled'}>Specialization (+3 TN, ½ base skill)</option>
-              <option value="skill"${skillOpts ? '' : ' disabled'}>Skill (+2 TN, ½ skill rating)</option>
+              <option value="specialization"${specOpts ? '' : ' disabled'}>Specialization (+3 TN, full spec rating)</option>
+              <option value="skill"${skillOpts ? '' : ' disabled'}>Skill (+2 TN, full skill rating)</option>
+              ${vcrOk ? `<option value="vcr">Reaction via VCR ${vcrRating} (+2 TN, no pool dice) — SR3 p.301</option>` : ''}
               <option value="attribute" selected>Attribute (+4 TN, no pool dice)</option>
             </select>
           </label>
@@ -400,6 +449,7 @@ export class SR3EItem extends Item {
           </label>
           <label id="def-row-attr" style="display:block;margin-bottom:8px;">Attribute:
             <select id="def-attr" style="width:100%;margin-top:3px;">${attrOpts}</select>
+            <div id="def-attr-warn" style="${WARN_S};display:none;margin-top:4px;">⚠ You can only default to the skill's linked Attribute${linkedLbl ? ` (${linkedLbl})` : ''} (SR3 p.85).</div>
           </label>
           <div style="background:var(--sr-surface,#1c2030);border:1px solid var(--sr-border,#3a3f55);border-radius:6px;padding:6px;font-size:12px;">
             Dice pool: <strong id="def-dice">?</strong> &nbsp;·&nbsp; TN modifier: <strong id="def-tn">+4</strong> &nbsp;·&nbsp; Extra pool dice: <strong id="def-pool">not allowed</strong>
@@ -414,22 +464,29 @@ export class SR3EItem extends Item {
             if (mode === 'specialization') {
               const sel = el.querySelector('#def-spec');
               const opt = sel?.options[sel.selectedIndex];
-              const sk  = opt ? actor.items.get(opt.value) : null;
-              result = { mode, pool: parseInt(opt?.dataset.dice) || 0, tnMod: 3, allowPool: true,
-                         label: sk ? `Defaulting → ${sk.name} spec (½ base ${sk.system.rating}), TN +3` : 'Defaulting → specialization, TN +3' };
+              const [sid, si] = (opt?.value ?? '').split('|');
+              const sk  = sid ? actor.items.get(sid) : null;
+              const sp  = sk ? SR3EItem.skillSpecs(sk)[parseInt(si) || 0] : null;
+              const dice = parseInt(opt?.dataset.dice) || 0;
+              result = { mode, pool: dice, tnMod: 3, allowPool: true, poolCap: parseInt(opt?.dataset.cap) || 0,
+                         label: sk ? `Defaulting → ${sk.name} (${sp?.name ?? 'spec'}) ${dice}, TN +3` : 'Defaulting → specialization, TN +3' };
             } else if (mode === 'skill') {
               const sel = el.querySelector('#def-skill');
               const opt = sel?.options[sel.selectedIndex];
               const sk  = opt ? actor.items.get(opt.value) : null;
-              result = { mode, pool: parseInt(opt?.dataset.dice) || 0, tnMod: 2, allowPool: true,
-                         label: sk ? `Defaulting → ${sk.name} (½ of ${sk.system.rating}), TN +2` : 'Defaulting → skill, TN +2' };
+              result = { mode, pool: parseInt(opt?.dataset.dice) || 0, tnMod: 2, allowPool: true, poolCap: parseInt(opt?.dataset.cap) || 0,
+                         label: sk ? `Defaulting → ${sk.name} ${sk.system.rating}, TN +2` : 'Defaulting → skill, TN +2' };
+            } else if (mode === 'vcr') {
+              result = { mode, pool: Math.max(1, reaVal), tnMod: 2, allowPool: false, poolCap: 0,
+                         label: `Defaulting → Reaction ${reaVal} via VCR, TN +2 (no pool)` };
             } else {
               const sel = el.querySelector('#def-attr');
               const opt = sel?.options[sel.selectedIndex];
-              const key = opt?.value ?? (opts.linkedAttr ?? 'body');
+              const key = opt?.value ?? (linked || 'body');
               const lbl = key.charAt(0).toUpperCase() + key.slice(1);
-              result = { mode: 'attribute', pool: parseInt(opt?.dataset.dice) || 1, tnMod: 4, allowPool: false,
-                         label: `Defaulting → ${lbl} ${opt?.dataset.dice ?? ''}, TN +4 (no pool)` };
+              const off = linked && key !== linked ? ' ⚠ not the linked Attribute' : '';
+              result = { mode: 'attribute', pool: parseInt(opt?.dataset.dice) || 1, tnMod: 4, allowPool: false, poolCap: 0,
+                         label: `Defaulting → ${lbl} ${opt?.dataset.dice ?? ''}, TN +4 (no pool)${off}` };
             }
           },
         },
@@ -438,6 +495,40 @@ export class SR3EItem extends Item {
     });
     Hooks.off('renderDialogV2', hookId);
     return result;
+  }
+
+  /**
+   * A skill's specialisations as [{ name, level }], where the specialisation's
+   * rating = base rating + level. Falls back to the legacy single `specialisation`
+   * string (treated as +2, the historical behaviour).
+   */
+  static skillSpecs(skill) {
+    const s = skill?.system ?? {};
+    const list = (s.specialisations ?? []).filter(sp => (sp?.name ?? '').trim() !== '');
+    if (list.length) return list.map(sp => ({ name: sp.name, level: Math.max(1, sp.level ?? 1) }));
+    if ((s.specialisation ?? '').trim()) return [{ name: s.specialisation, level: 2 }];
+    return [];
+  }
+
+  /**
+   * Find the specialisation of `skill` whose name matches `text` (case-insensitive,
+   * either direction of substring). Returns { name, level } or null.
+   */
+  static matchSpec(skill, text) {
+    const t = (text ?? '').toLowerCase().trim();
+    if (!t) return null;
+    return SR3EItem.skillSpecs(skill).find(sp => {
+      const n = sp.name.toLowerCase();
+      return t === n || t.includes(n) || n.includes(t);
+    }) ?? null;
+  }
+
+  /**
+   * Hard-rule warning helper: posts a UI warning carrying a page reference.
+   * Used wherever the book says "can't" but the system lets the GM proceed.
+   */
+  static ruleWarn(text) {
+    ui.notifications.warn(`⚠ ${text}`);
   }
 
     static _buildMeleePool(actor, weapon) {
@@ -529,6 +620,20 @@ export class SR3EItem extends Item {
     return { power, level: STAGES[idx], isStun, staged };
   }
 
+  /**
+   * Stage base damage by a SIGNED net-success count (SR3 p.110):
+   *   net > 0 → stage up one level per 2 (past Deadly: +1 Power per 2);
+   *   net < 0 → stage down one level per 2; below Light = no damage (returns null);
+   *   net = 0 → base damage (a tie goes to the attacker).
+   */
+  static netStage(base, net) {
+    if (net >= 0) return SR3EItem.stageDamage(base, net);
+    const STAGES = ['L', 'M', 'S', 'D'];
+    const idx = STAGES.indexOf(base.level) - Math.floor(-net / 2);
+    if (idx < 0) return null;
+    return { power: base.power, level: STAGES[idx], isStun: base.isStun, staged: idx - STAGES.indexOf(base.level) };
+  }
+
   async rollWeapon(options = {}) {
   if (this.type === 'vehicleweapon') return this.rollVehicleWeapon(options);
 
@@ -593,52 +698,10 @@ export class SR3EItem extends Item {
       return null;
     }
 
-    // Step 3: Build attacker (throwing) pool
-    const skillName = this._getWeaponSkill();
-    const skill     = actor.items.find(i =>
-      i.type === 'skill' && (i.name === skillName || i.name.includes(skillName))
-    );
-
-    let pool  = 0;
-    let label = `${this.name} [${effectiveRawDamage}] — Throw`;
-    let defTnMod = 0, defAllowPool = false;
-    if (skill) {
-      pool = skill.system.skillRating || 0;
-      const skillSpec  = skill.system.specialisation;
-      const baseRating = skill.system.skillRating || 0;
-      const specMatch  = skillSpec && (
-        this.name.toLowerCase() === skillSpec.toLowerCase() ||
-        this.name.toLowerCase().includes(skillSpec.toLowerCase())
-      );
-      if (specMatch) {
-        pool += 2;
-        label += ` (${skill.name} ${baseRating} (${baseRating + 2}) — ${skillSpec})`;
-      } else {
-        label += ` (${skill.name} ${baseRating})`;
-      }
-    } else {
-      // SR3 Default Table — let the user choose specialization / skill / attribute.
-      const def = await SR3EItem.promptDefaultChoice(actor, {
-        linkedAttr: this._getDefaultAttribute(),
-        message:    `No <strong>${skillName}</strong> skill — choose how to default:`,
-      });
-      if (!def) return null;   // cancelled
-      pool         = def.pool;
-      defTnMod     = def.tnMod;
-      defAllowPool = def.allowPool;
-      label       += ` — ${def.label}`;
-    }
-
-    // Combat pool allowed unless defaulting to an attribute.
-    const availableCombatPool = actor.system.derived?.availableCombatPool ?? 0;
-    if ((skill || defAllowPool) && availableCombatPool > 0) {
-      const combatDice = await this._promptCombatPool(availableCombatPool);
-      if (combatDice > 0) {
-        await actor.spendCombatPool(combatDice);
-        pool  += combatDice;
-        label += ` + ${combatDice} Combat Pool`;
-      }
-    }
+    // Step 3: Build attacker (throwing) pool — skill/spec or SR3 default, + Combat Pool.
+    const wp = await this._buildAttackPool(actor, `${this.name} [${effectiveRawDamage}] — Throw`, tn);
+    if (!wp) return null;
+    let { pool, label, defTnMod } = wp;
 
     pool  = Math.max(1, pool);
     tn    = tn + defTnMod;   // bake defaulting TN modifier
@@ -655,7 +718,9 @@ export class SR3EItem extends Item {
     options.aoeThrowerCenter = throwerCenter;          // for relative scatter direction
     options.aoeChunky        = weaponOpts.useSalsaGUI; // resolve confined space after scatter
     options.grenadeType      = weaponOpts.grenadeType ?? 'standard';
-    options.skipWoundMod     = true;
+    options.blastFalloff     = weaponOpts.blastFalloff ?? 1;   // Power lost per metre
+    // Wound modifiers apply to grenade throws like any ranged attack (SR3 p.118) —
+    // the AoE TN doesn't include them, so let rollPool add them.
 
     await this._consumeThrown();
     return actor.rollPool(pool, tn, label, options);
@@ -727,7 +792,21 @@ export class SR3EItem extends Item {
         let   lvlIdx  = STAGES.indexOf(parsed.level ?? 'M');
         if (lvlIdx < 0) lvlIdx = 1;
 
-        if (fireModeResult.mode === 'BF') {
+        // Short burst (SR3 p.115): a burst one round short because the clip ran low →
+        // Power +2, no Damage Level increase, +2 recoil (instead of +3). One round = single shot.
+        const loadedNow = this.system.loadedRounds ?? 0;
+        const tracking  = this.type === 'firearm' && game.settings.get('The2ndChumming3e', 'trackAmmo');
+        if (fireModeResult.mode === 'BF' && tracking && loadedNow === 2) {
+          power  += 2;
+          fireModeResult.recoilTN = Math.max(0, (fireModeResult.recoilTN ?? 0) - 1);
+          fireModeResult.rounds   = 2;
+          ui.notifications.info(`${this.name}: only 2 rounds left — short burst (Power +2, no level increase, +2 recoil) (SR3 p.115).`);
+        } else if (fireModeResult.mode === 'BF' && tracking && loadedNow === 1) {
+          fireModeResult.mode     = 'SS';
+          fireModeResult.rounds   = 1;
+          fireModeResult.recoilTN = 0;
+          ui.notifications.info(`${this.name}: only 1 round left — resolved as a single shot (SR3 p.115).`);
+        } else if (fireModeResult.mode === 'BF') {
           power  += 3;
           lvlIdx  = Math.min(3, lvlIdx + 1);
         } else if (fireModeResult.mode === 'FA') {
@@ -741,6 +820,7 @@ export class SR3EItem extends Item {
 
         rawDamage = `${power}${STAGES[lvlIdx]}${parsed.isStun ? ' Stun' : ''}`;
       }
+      fireModeRounds = fireModeResult.rounds + (fireModeResult.roundsWasted ?? 0);   // after short-burst adjust
     }
   }
 
@@ -794,73 +874,29 @@ export class SR3EItem extends Item {
     ui.notifications.warn(`${this.name} has no damage code set. Edit the item to add one (e.g. 9M, (STR+2)M, 6S Stun).`);
   }
   if (targetActor.type === 'vehicle' && !weaponOpts.avMunition && damageBase) {
+    // SR3 p.149: Power halved (round down) and Damage Level −1. Light weapons can't
+    // affect a vehicle without special ammunition.
+    if (damageBase.level === 'L') {
+      SR3EItem.ruleWarn(`${this.name} does Light damage and can't affect a vehicle without special ammunition (SR3 p.149). The roll continues; the GM decides the outcome.`);
+    }
     const levelDown = { D: 'S', S: 'M', M: 'L', L: 'L' };
-    const newPower  = Math.ceil(damageBase.power / 2);
+    const newPower  = Math.floor(damageBase.power / 2);
     const newLevel  = levelDown[damageBase.level] ?? damageBase.level;
     damageBase = { ...damageBase, power: newPower, level: newLevel };
     effectiveRawDamage = `${newPower}${newLevel}${damageBase.isStun ? ' Stun' : ''}`;
   }
 
-  // --- Step 3: Defender declares dodge (vehicles cannot dodge) ---
-  let committedDodgeDice = 0;
-  if (targetActor.type !== 'vehicle') {
-    const dodgeDeclaration = await SR3EItem._promptDodgeDeclaration(targetActor, actor.name, this.name);
-    if (dodgeDeclaration === null) return null;  // cancelled
-    if (dodgeDeclaration > 0) {
-      committedDodgeDice = await targetActor.spendCombatPool(dodgeDeclaration);
-    }
-  }
+  // Dodge is no longer declared up front: SR3 p.109 — the target decides whether to
+  // dodge (and with how many Combat Pool dice) AFTER seeing the attacker's successes.
+  // See SR3EActor.handleDefendClick (the "Dodge / Resist" button on the attack card).
 
-  // --- Step 4: Build attacker pool ---
-  const skillName = this._getWeaponSkill();
-  const skill = actor.items.find(i =>
-    i.type === 'skill' &&
-    (i.name === skillName || i.name.includes(skillName))
-  );
-
-  let pool  = 0;
-  let label = `${this.name}`;
-  if (damageBase) label += ` [${effectiveRawDamage}]`;
-  label += ` vs ${targetActor.name}`;
-
-  let defTnMod = 0, defAllowPool = false;
-  if (skill) {
-    pool = skill.system.skillRating || 0;
-    const skillSpec  = skill.system.specialisation;
-    const baseRating = skill.system.skillRating || 0;
-    const specMatch  = skillSpec && (
-      this.name.toLowerCase() === skillSpec.toLowerCase() ||
-      this.name.toLowerCase().includes(skillSpec.toLowerCase())
-    );
-    if (specMatch) {
-      pool += 2;
-      label += ` (${skill.name} ${baseRating} (${baseRating + 2}) — ${skillSpec})`;
-    } else {
-      label += ` (${skill.name} ${baseRating})`;
-    }
-  } else {
-    // SR3 Default Table — let the user choose specialization / skill / attribute.
-    const def = await SR3EItem.promptDefaultChoice(actor, {
-      linkedAttr: this._getDefaultAttribute(),
-      message:    `No appropriate weapon skill — choose how to default:`,
-    });
-    if (!def) return null;   // cancelled
-    pool         = def.pool;
-    defTnMod     = def.tnMod;
-    defAllowPool = def.allowPool;
-    label       += ` — ${def.label}`;
-  }
-
-  // Attacker combat pool allocation — allowed unless defaulting to an attribute.
-  const availableCombatPool = actor.system.derived?.availableCombatPool ?? 0;
-  if ((skill || defAllowPool) && availableCombatPool > 0) {
-    const combatDice = await this._promptCombatPool(availableCombatPool);
-    if (combatDice > 0) {
-      await actor.spendCombatPool(combatDice);
-      pool  += combatDice;
-      label += ` + ${combatDice} Combat Pool`;
-    }
-  }
+  // --- Step 4: Build attacker pool (skill/spec or SR3 default, + Combat Pool) ---
+  let labelBase = `${this.name}`;
+  if (damageBase) labelBase += ` [${effectiveRawDamage}]`;
+  labelBase += ` vs ${targetActor.name}`;
+  const wp = await this._buildAttackPool(actor, labelBase, tn);
+  if (!wp) return null;
+  let { pool, label, defTnMod } = wp;
 
   // Note the called shot on the card label (the +4 TN is already baked into tn; a
   // stage-up has already been applied to effectiveRawDamage).
@@ -881,9 +917,11 @@ export class SR3EItem extends Item {
   options.damageBase         = damageBase;
   options.isWeaponRoll       = true;
   options.isMelee            = ['melee'].includes(this.type);
-  options.committedDodgeDice = committedDodgeDice;
+  options.committedDodgeDice = 0;
   options.skipWoundMod       = true;
-  options.ammoType           = ammoType;   // carried to the soak card for APDS/Flechette
+  options.ammoType           = ammoType;   // carried to the soak card for APDS/Flechette/Gel/AV
+  // Rounds in a BF/FA burst — each full 3 add +1 to the target's Dodge TN (SR3 p.113).
+  options.fireRounds         = ['BF', 'FA'].includes(fireModeResult?.mode) ? (fireModeResult?.rounds ?? 0) : 0;
 
   // Commit recoil — update rounds fired counter before the roll
   if (fireModeRounds > 0) {
@@ -951,6 +989,7 @@ export class SR3EItem extends Item {
     let   gunneryDefaulting   = false;
     let   gunneryDefTnMod     = 0;
     let   gunneryDefAllowPool = false;
+    let   gunneryPoolCap      = null;   // null = skill rating (set below)
 
     let vcrLevel = 0;
     if (pilotActor) {
@@ -958,20 +997,17 @@ export class SR3EItem extends Item {
       const gunnery    = pilotActor.items.find(i => i.type === 'skill' && /gunnery/i.test(i.name));
       if (gunnery) {
         const base = gunnery.system.skillRating ?? gunnery.system.rating ?? 0;
-        const spec  = gunnery.system.specialisation ?? '';
-        const specMatch = spec && (
-          this.name.toLowerCase().includes(spec.toLowerCase()) ||
-          (this.system.weaponType ?? '').toLowerCase().includes(spec.toLowerCase())
-        );
-        pool      = specMatch ? base + 2 : base;
-        poolLabel = specMatch
-          ? `${pilotActor.name} (${modeLabel}): Gunnery ${base} (${pool}) — ${spec}`
+        const sp   = SR3EItem.matchSpec(gunnery, this.name) ?? SR3EItem.matchSpec(gunnery, this.system.weaponType ?? '');
+        pool      = base + (sp?.level ?? 0);
+        poolLabel = sp
+          ? `${pilotActor.name} (${modeLabel}): Gunnery ${base} (${pool}) — ${sp.name}`
           : `${pilotActor.name} (${modeLabel}): Gunnery ${base}`;
       } else {
         // SR3 Default Table — let the user choose specialization / skill / attribute for the pilot.
         const def = await SR3EItem.promptDefaultChoice(pilotActor, {
           linkedAttr: 'intelligence',
           message:    `${pilotActor.name} has no <strong>Gunnery</strong> skill — choose how to default:`,
+          skillName:  'Gunnery',
         });
         if (!def) return null;   // cancelled
         pool                = def.pool;
@@ -979,11 +1015,13 @@ export class SR3EItem extends Item {
         gunneryDefaulting   = true;
         gunneryDefTnMod     = def.tnMod;
         gunneryDefAllowPool = def.allowPool;
+        gunneryPoolCap      = def.poolCap ?? 0;
       }
       const stunVal = pilotActor.system.wounds?.stun?.value     ?? 0;
       const physVal = pilotActor.system.wounds?.physical?.value ?? 0;
-      pilotWoundMod = -(game.sr3e.SR3EActor._trackMod(stunVal) + game.sr3e.SR3EActor._trackMod(physVal));
-      pool += pilotWoundMod;
+      // Pilot wounds are a TN modifier (like any test), not a dice penalty (SR3 p.126).
+      pilotWoundMod = game.sr3e.SR3EActor._trackMod(stunVal) + game.sr3e.SR3EActor._trackMod(physVal);
+      if (gunneryPoolCap == null) gunneryPoolCap = pool;   // Combat Pool cap = skill dice (SR3 p.43)
 
       if (vcrMode) {
         const activeVCRId = pilotActor.system.activeVCRItemId ?? '';
@@ -998,29 +1036,35 @@ export class SR3EItem extends Item {
       poolLabel = `Autonomous: Pilot ${pilotRating}`;
     }
 
-    // Control Pool for gunnery: VCR only (reaction.base + VCR level, no wired reflexes).
-    // RCD cannot use Control Pool for weapon tests; Auto has no pool at all.
-    let controlPoolMax = 0;
-    if (vcrMode && pilotActor) {
-      const reactionBase = pilotActor.system.attributes?.reaction?.base ?? 0;
-      controlPoolMax = Math.max(0, reactionBase + vcrLevel);
+    // Gunnery uses the gunner's COMBAT Pool (SR3 p.152) — Control Pool is for control tests
+    // only (SR3 p.44). Autonomous drones (Pilot Rating) have no pool. No pool dice when
+    // defaulting to an attribute.
+    let combatPoolMax = 0;
+    if (pilotActor && (!gunneryDefaulting || gunneryDefAllowPool)) {
+      combatPoolMax = pilotActor.system.derived?.availableCombatPool ?? 0;
     }
-    // No pool dice allowed when defaulting to an attribute.
-    if (gunneryDefaulting && !gunneryDefAllowPool) controlPoolMax = 0;
 
     // Step 3: Roll options dialog
     const baseSig  = targetActor.type === 'vehicle'
       ? (targetActor.system.attributes?.sig?.base ?? 4)
       : 4;
     const weaponOpts = await SR3EItem._promptVehicleWeaponRollOptions(
-      this, targetActor, pool, poolLabel, baseSig, rawDamage, vcrLevel, controlPoolMax
+      this, targetActor, pool, poolLabel, baseSig, rawDamage,
+      { woundTN: pilotWoundMod, combatPoolMax, poolCap: gunneryPoolCap ?? 0 }
     );
     if (!weaponOpts) return null;
 
-    const finalPool = Math.max(1, pool + weaponOpts.controlPool);
+    let combatDice = weaponOpts.combatPool;
+    if (combatDice > 0 && pilotActor) {
+      if (gunneryPoolCap != null && combatDice > gunneryPoolCap) {
+        SR3EItem.ruleWarn(`${pilotActor.name} adds ${combatDice} Combat Pool dice; the rules maximum is ${gunneryPoolCap} (SR3 p.43/85).`);
+      }
+      combatDice = await pilotActor.spendCombatPool(combatDice);
+    }
+    const finalPool = Math.max(1, pool + weaponOpts.sensorDice + combatDice);
     const tn        = weaponOpts.tn + gunneryDefTnMod;   // bake defaulting TN modifier
-    const cpNote    = weaponOpts.controlPool > 0 ? ` + CP${weaponOpts.controlPool}` : '';
-    const label     = `🚗 ${this.name} [${weaponOpts.damageCode}] vs ${targetActor.name} — ${poolLabel}${cpNote}`;
+    const cpNote    = (weaponOpts.sensorDice ? ` + Sensor ${weaponOpts.sensorDice}` : '') + (combatDice > 0 ? ` + CP${combatDice}` : '');
+    const label     = `🚗 ${this.name} [${weaponOpts.damageCode}] vs ${targetActor.name} — ${poolLabel}${cpNote} (${weaponOpts.modeLabel})`;
 
     // Step 4: Vehicle damage modifier (unless AV munition)
     let effectiveRawDamage = weaponOpts.damageCode;
@@ -1029,8 +1073,11 @@ export class SR3EItem extends Item {
       ui.notifications.warn(`${this.name} has no damage code set.`);
     }
     if (targetActor.type === 'vehicle' && !weaponOpts.avMunition && damageBase) {
+      if (damageBase.level === 'L') {
+        SR3EItem.ruleWarn(`${this.name} does Light damage and can't affect a vehicle without special ammunition (SR3 p.149).`);
+      }
       const levelDown = { D: 'S', S: 'M', M: 'L', L: 'L' };
-      const newPower  = Math.ceil(damageBase.power / 2);
+      const newPower  = Math.floor(damageBase.power / 2);   // round down (SR3 p.149)
       const newLevel  = levelDown[damageBase.level] ?? damageBase.level;
       damageBase = { ...damageBase, power: newPower, level: newLevel };
       effectiveRawDamage = `${newPower}${newLevel}${damageBase.isStun ? ' Stun' : ''}`;
@@ -1051,15 +1098,15 @@ export class SR3EItem extends Item {
   /**
    * Roll options dialog for vehicle weapon attacks.
    */
-  static async _promptVehicleWeaponRollOptions(weapon, targetActor, pool, poolLabel, baseSig, rawDamage, vcrLevel = 0, controlPoolMax = 0) {
+  static async _promptVehicleWeaponRollOptions(weapon, targetActor, pool, poolLabel, baseSig, rawDamage, opts = {}) {
+    const { woundTN = 0, combatPoolMax = 0, poolCap = 0 } = opts;
     const isVehicleTarget = targetActor.type === 'vehicle';
     const sensorRating    = weapon.actor?.system.attributes?.sensor?.base ?? 0;
-    const tnReduction     = vcrLevel > 0 ? vcrLevel : sensorRating;
-    const tnReductionLabel = vcrLevel > 0 ? `VCR Lv${vcrLevel}` : `Sensor ${sensorRating}`;
-    const defaultTN       = Math.max(2, baseSig - tnReduction);
+    const sensorDice      = Math.floor(sensorRating / 2);
+    const rangeTN         = game.sr3e.SR3E.rangeTN ?? [0, 1, 2, 5];
 
     // Signal-degradation modifiers on the firing vehicle's network: manual gunnery suffers the
-    // Simsense penalty, indirect fire the System penalty (R3 p.145). Folded into the TN live.
+    // Simsense penalty, indirect fire the System penalty (R3 p.145).
     const SR3EActor = game.sr3e.SR3EActor;
     const simMod = SR3EActor._signalTierMod(weapon.actor?.system?.signalMonitor?.simsense ?? 0);
     const sysMod = SR3EActor._signalTierMod(weapon.actor?.system?.signalMonitor?.system ?? 0);
@@ -1069,16 +1116,34 @@ export class SR3EItem extends Item {
       ['indirect', sysMod, `Indirect fire (System +${sysMod})`],
     ];
 
+    // Two SR3 gunnery modes (SR3 pp.151–152):
+    //   Sensor-enhanced: TN = target Signature (+ table mods); dice + ⌊Sensor ÷ 2⌋; needs a lock.
+    //   Manual:          normal ranged combat — TN 4 + range band (+ Manual Gunnery table mods).
+    const computeTN = el => {
+      const mode = el.querySelector('#vw-mode')?.value ?? 'sensor';
+      const base = mode === 'sensor'
+        ? (parseInt(el.querySelector('#vw-sig')?.value) || baseSig)
+        : 4 + (parseInt(el.querySelector('#vw-range')?.value) || 0);
+      const shot = parseInt(el.querySelector('#vw-shottype')?.selectedOptions?.[0]?.dataset.mod) || 0;
+      const mods = parseInt(el.querySelector('#vw-mods')?.value) || 0;
+      return Math.max(2, base + shot + mods + woundTN);
+    };
+
     let hookId = Hooks.on('renderDialogV2', (_app, html) => {
       const el = html?.querySelector ? html : html?.[0];
-      if (!el?.querySelector?.('#vw-shottype')) return;
+      if (!el?.querySelector?.('#vw-mode')) return;
       Hooks.off('renderDialogV2', hookId);
-      const sel = el.querySelector('#vw-shottype');
-      const sig = el.querySelector('#vw-sig');
-      sel.addEventListener('change', () => {
-        const mod = parseInt(sel.selectedOptions[0]?.dataset.mod) || 0;
-        if (sig) sig.value = defaultTN + mod;
-      });
+      const out = el.querySelector('#vw-tn-out');
+      const dOut = el.querySelector('#vw-dice-out');
+      const refresh = () => {
+        const sensor = el.querySelector('#vw-mode').value === 'sensor';
+        el.querySelector('#vw-row-sig').style.display   = sensor ? '' : 'none';
+        el.querySelector('#vw-row-range').style.display = sensor ? 'none' : '';
+        if (out)  out.textContent  = computeTN(el);
+        if (dOut) dOut.textContent = pool + (sensor ? sensorDice : 0);
+      };
+      el.querySelectorAll('select, input').forEach(n => { n.addEventListener('change', refresh); n.addEventListener('input', refresh); });
+      refresh();
     });
 
     let result = null;
@@ -1099,24 +1164,30 @@ export class SR3EItem extends Item {
         </style>
         <div class="vw-info">
           <div class="vw-info-row"><span>Pool</span><span>${poolLabel}</span></div>
-          <div class="vw-info-row"><span>Sensor</span><span>${sensorRating}</span></div>
+          <div class="vw-info-row"><span>Sensor</span><span>${sensorRating} (+${sensorDice} dice when sensor-enhanced)</span></div>
           <div class="vw-info-row"><span>Target</span><span>${targetActor.name}${isVehicleTarget ? ` (Sig ${baseSig})` : ''}</span></div>
-          ${tnReduction ? `<div class="vw-info-row">
-            <span style="color:var(--sr-accent)">${tnReductionLabel} TN reduction</span>
-            <span style="color:var(--sr-accent)">−${tnReduction} (${baseSig} → ${defaultTN})</span>
-          </div>` : ''}
+          ${woundTN ? `<div class="vw-info-row"><span style="color:var(--sr-amber)">Gunner wounds</span><span style="color:var(--sr-amber)">+${woundTN} TN</span></div>` : ''}
         </div>
         <div class="vw-grid">
-          <label class="vw-field">Base TN (Sig)
-            <input type="number" id="vw-sig" value="${defaultTN}" min="2" max="30"/>
-          </label>
-          <label class="vw-field">Range modifier
-            <select id="vw-range">
-              <option value="0">Short (+0)</option>
-              <option value="2">Medium (+2)</option>
-              <option value="4">Long (+4)</option>
-              <option value="8">Extreme (+8)</option>
+          <label class="vw-field vw-full">Gunnery mode
+            <select id="vw-mode">
+              <option value="sensor">Sensor-enhanced: TN = Signature, +½ Sensor dice, needs a sensor lock (SR3 p.152)</option>
+              <option value="manual">Manual: normal ranged combat range TNs (SR3 p.151)</option>
             </select>
+          </label>
+          <label class="vw-field" id="vw-row-sig">Target Signature
+            <input type="number" id="vw-sig" value="${baseSig}" min="2" max="30"/>
+          </label>
+          <label class="vw-field" id="vw-row-range" style="display:none">Range
+            <select id="vw-range">
+              <option value="${rangeTN[0]}">Short (TN 4)</option>
+              <option value="${rangeTN[1]}">Medium (TN 5)</option>
+              <option value="${rangeTN[2]}">Long (TN 6)</option>
+              <option value="${rangeTN[3]}">Extreme (TN 9)</option>
+            </select>
+          </label>
+          <label class="vw-field">Other TN modifiers (gunnery tables)
+            <input type="number" id="vw-mods" value="0"/>
           </label>
           ${(simMod || sysMod) ? `
           <label class="vw-field vw-full" title="Network degradation modifies gunnery through the drone">Shot type (signal degradation)
@@ -1124,27 +1195,22 @@ export class SR3EItem extends Item {
               ${shotOpts.map(([k, m, lbl]) => `<option value="${k}" data-mod="${m}">${lbl}</option>`).join('')}
             </select>
           </label>` : ''}
-          ${controlPoolMax > 0
-            ? `<label class="vw-field">Control Pool dice (max ${controlPoolMax})
-                 <input type="number" id="vw-fc" value="${controlPoolMax}" min="0" max="${controlPoolMax}"/>
-               </label>`
-            : `<label class="vw-field" style="color:var(--sr-muted)">Control Pool
-                 <input type="number" id="vw-fc" value="0" min="0" max="0" disabled style="opacity:0.4"
-                        title="Control Pool unavailable — VCR required for gunnery"/>
-               </label>`
-          }
+          <label class="vw-field">Combat Pool dice (available ${combatPoolMax}, max ${poolCap}, SR3 p.43)
+            <input type="number" id="vw-cp" value="0" min="0" max="${combatPoolMax}" ${combatPoolMax > 0 ? '' : 'disabled style="opacity:0.4"'}/>
+          </label>
           <label class="vw-field">Damage Code
             <input type="text" id="vw-damage" value="${rawDamage}"/>
           </label>
           ${isVehicleTarget ? `
             <div class="vw-full" style="padding:6px 8px;background:var(--sr-surface);border:1px solid var(--sr-accent);border-radius:var(--r);font-size:11px">
-              <div style="color:var(--sr-accent);margin-bottom:4px">⚠ Vehicle target: Power ÷2 (round up), Stage −1</div>
+              <div style="color:var(--sr-accent);margin-bottom:4px">⚠ Vehicle target: Power halved (round down) and Damage Level −1. Light weapons have no effect (SR3 p.149).</div>
               <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
                 <input type="checkbox" id="vw-av"/>
-                AV munition <span style="color:var(--sr-muted)">(removes vehicle modifier)</span>
+                AV munition <span style="color:var(--sr-muted)">(no halving or level drop; armour is halved instead)</span>
               </label>
             </div>
           ` : ''}
+          <div class="vw-full" style="font-size:12px;color:var(--sr-muted)">Final TN <strong id="vw-tn-out" style="color:var(--sr-text)">?</strong> · Dice <strong id="vw-dice-out" style="color:var(--sr-text)">?</strong> + Combat Pool</div>
         </div>
       `,
       buttons: [
@@ -1153,12 +1219,13 @@ export class SR3EItem extends Item {
           action: 'roll',
           default: true,
           callback: (_e, _b, dialog) => {
-            const el  = dialog.element;
-            const sig = Math.max(2, parseInt(el.querySelector('#vw-sig')?.value)   || baseSig);
-            const rng = parseInt(el.querySelector('#vw-range')?.value) || 0;
+            const el     = dialog.element;
+            const sensor = (el.querySelector('#vw-mode')?.value ?? 'sensor') === 'sensor';
             result = {
-              tn:          Math.max(2, sig + rng),
-              controlPool: Math.max(0, parseInt(el.querySelector('#vw-fc')?.value) || 0),
+              tn:          computeTN(el),
+              sensorDice:  sensor ? sensorDice : 0,
+              modeLabel:   sensor ? 'sensor-enhanced' : 'manual',
+              combatPool:  Math.max(0, parseInt(el.querySelector('#vw-cp')?.value) || 0),
               damageCode:  el.querySelector('#vw-damage')?.value.trim() || rawDamage,
               avMunition:  el.querySelector('#vw-av')?.checked ?? false,
             };
@@ -1509,7 +1576,7 @@ export class SR3EItem extends Item {
     const throwDist  = opts.throwDistance ?? null;
     const str        = Math.max(1, actor?.system?.attributes?.strength?.value
                               ?? actor?.system?.attributes?.strength?.base ?? 1);
-    const rangeTNarr = SR3E.rangeTN ?? [0, 1, 2, 5];
+    const rangeTNarr = SR3E.grenadeRangeTN ?? [0, 1, 4, 5];   // TN 4/5/8/9 (SR3 p.119)
     const gTypes     = SR3E.grenadeTypes ?? {};
 
     // Range band for a grenade type at the throw distance → { label, tnMod, beyond } or null.
@@ -1560,6 +1627,9 @@ export class SR3EItem extends Item {
           </div>
           <div style="margin-bottom:10px"><label>Target Number (TN):
             <input type="number" id="sr-tn" value="${defaultTN}" min="2" max="30" style="width:60px;margin-left:8px"/></label></div>
+          <div style="margin-bottom:10px"><label>Blast:
+            <select id="sr-blast" style="margin-left:8px">${Object.entries(SR3E.grenadeBlast ?? {}).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('')}</select></label>
+            <div style="font-size:11px;color:var(--sr-muted);margin-top:2px">SR3 p.119. Wound modifiers are added when you roll. AP grenades use the flechette rules (p.116).</div></div>
           <div style="margin-bottom:10px"><label>Damage Code:
             <input type="text" id="sr-damage" value="${rawDamage}" style="width:80px;margin-left:8px"/></label></div>
           ${karmaPool > 0 ? `<div style="margin-bottom:10px"><label><input type="checkbox" id="sr-karma"/> Use Karma Pool (${karmaPool} available)</label></div>` : ''}
@@ -1585,6 +1655,7 @@ export class SR3EItem extends Item {
               damageCode:  el.querySelector('#sr-damage')?.value.trim() || rawDamage,
               grenadeType: el.querySelector('#sr-grenade-type')?.value ?? initType,
               useSalsaGUI: el.querySelector('#salsa-toggle')?.checked ?? false,
+              blastFalloff: SR3E.grenadeBlast?.[el.querySelector('#sr-blast')?.value]?.perMetre ?? 1,
               useKarma,
               karmaReroll: useKarma,
             };
@@ -2082,10 +2153,12 @@ static async _promptFireMode(availableModes, actor, weapon, isHeavy = false, isS
 
   // Recoil TN for a given mode, reduced by total compensation, × heavy/shotgun-BF multiplier.
   //  BF: cumulative AND counts its own 3 rounds — +3 first burst, +6 second, +9 third…
-  //  SS/SA/FA: cumulative on the rounds already fired this phase (this shot's rounds
-  //            are added afterwards, so they penalise the NEXT shot, not this one).
-  function recoilForMode(mode, rounds, totalComp) {
+  //  SS/SA: cumulative on the rounds already fired this phase (this shot's rounds
+  //         are added afterwards, so they penalise the NEXT shot, not this one).
+  //  FA: counts its OWN rounds too — "a seven-round burst receives +7" (SR3 p.111/115).
+  function recoilForMode(mode, rounds, totalComp, faRounds = 3) {
     if (mode === 'BF') return Math.max(0, (rounds + 3) - totalComp) * multForMode(mode);
+    if (mode === 'FA') return Math.max(0, (rounds + faRounds) - totalComp) * multForMode(mode);
     return Math.max(0, rounds - totalComp) * multForMode(mode);
   }
 
@@ -2100,7 +2173,7 @@ static async _promptFireMode(availableModes, actor, weapon, isHeavy = false, isS
     SS: { label: 'SS — Single Shot',      rounds: 0, powerMod: 0, stageMod: 0, note: 'Standard single-shot, no recoil accumulation.' },
     SA: { label: 'SA — Semi-Auto',        rounds: 1, powerMod: 0, stageMod: 0, note: 'Second shot this phase: cumulative +1 recoil.' },
     BF: { label: 'BF — Burst Fire',       rounds: 3, powerMod: 3, stageMod: 1, note: 'Power +3, damage level +1. Recoil stacks: +3 first burst, +6 second…' },
-    FA: { label: 'FA — Full Auto',        rounds: 3, powerMod: 0, stageMod: 0, note: 'Power +rounds, level +1/3 rounds (3–10 rounds, Complex Action).' },
+    FA: { label: 'FA — Full Auto',        rounds: 3, powerMod: 0, stageMod: 0, note: 'Power +rounds, level +1/3 rounds (3–10 rounds, Complex Action). Recoil counts this burst\'s own rounds (SR3 p.115).' },
   };
 
   const totalComp = actorComp + weaponComp;
@@ -2188,7 +2261,7 @@ static async _promptFireMode(availableModes, actor, weapon, isHeavy = false, isS
       if (totalEl) totalEl.textContent = String(total);
       el.querySelectorAll('.sr-recoil-preview').forEach(span => {
         const m = span.dataset.mode;
-        const r = recoilForMode(m, rounds, total);
+        const r = recoilForMode(m, rounds, total, Math.min(10, Math.max(3, parseInt(el.querySelector('#fa-rounds')?.value) || 3)));
         span.textContent = m === 'FA' ? `+${r} recoil + multi-target (see below)` : `+${r}`;
       });
     };
@@ -2241,7 +2314,7 @@ static async _promptFireMode(availableModes, actor, weapon, isHeavy = false, isS
 
           // Recoil per mode (see recoilForMode): BF stacks +3/+6/+9…; SS/SA/FA use the
           // rounds fired before this shot. This shot's rounds are committed after the roll.
-          const recoilTN = recoilForMode(mode, roundsBefore, aComp + wComp);
+          const recoilTN = recoilForMode(mode, roundsBefore, aComp + wComp, rounds);
           result = { mode, rounds, roundsWasted, recoilTN, additionalTNPenalty };
         },
       },
@@ -2425,14 +2498,25 @@ static async _promptFireMode(availableModes, actor, weapon, isHeavy = false, isS
   /**
    * Prompt the caster to allocate Spell Pool dice.
    */
-  static async _promptMagicPool(actor, maxDice) {
+  /** Elemental manipulation spell? Explicit flag, else a name heuristic (Manipulation category). */
+  static isElementalSpell(spell) {
+    const s = spell?.system ?? {};
+    if (s.elemental) return true;
+    if ((s.category ?? '') !== 'Manipulation') return false;
+    return /flame|fire|acid|lightning|elemental|steam|toxic|smoke|sand|ice|nova|napalm|clout|thunder|water ?(bolt|ball|blast)/i.test(spell?.name ?? '');
+  }
+
+  static async _promptMagicPool(actor, maxDice, cap = null) {
     if (maxDice <= 0) return 0;
     let result = 0;
+    const capLine = cap != null
+      ? `<p style="font-size:11px;color:var(--sr-amber)">Rules maximum: <strong>${cap}</strong>. You can't add more Spell Pool dice than Sorcery dice (SR3 p.182). Going over it gives a warning.</p>` : '';
     await foundry.applications.api.DialogV2.wait({
       window: { title: `${actor.name} — Spell Pool` },
       content: `
         <p><strong>${actor.name}</strong>, how many Spell Pool dice to add?</p>
         <p style="font-size:11px;color:var(--sr-muted)">Available: <strong>${maxDice}</strong> (0 = none)</p>
+        ${capLine}
         <input type="number" id="magic-dice" min="0" max="${maxDice}" value="0" style="width:80px"/>
       `,
       buttons: [
@@ -2445,6 +2529,7 @@ static async _promptFireMode(availableModes, actor, weapon, isHeavy = false, isS
               parseInt(dialog.element.querySelector('#magic-dice')?.value) || 0,
               maxDice
             );
+            if (cap != null && result > cap) SR3EItem.ruleWarn(`${actor.name} is adding ${result} Spell Pool dice, more than their ${cap} Sorcery dice (SR3 p.182).`);
           }
         },
         { label: 'Cancel', action: 'cancel' },
@@ -2486,7 +2571,8 @@ static async _promptFireMode(availableModes, actor, weapon, isHeavy = false, isS
     // Combat spells let the caster pick the Damage Level at cast time — it sets both the
     // target's damage and (per SR3) the caster's Drain level. Non-combat spells skip it.
     // (Spells have no fixed damage code; "Combat" category = damaging.)
-    const isCombat     = (this.system.category ?? '') === 'Combat';
+    const isElemental  = SR3EItem.isElementalSpell(this);
+    const isCombat     = (this.system.category ?? '') === 'Combat' || isElemental;   // both pick a Damage Level
     const defaultLevel = SR3EItem._parseSpellDamageLevel(this.system.damage);
     const LEVEL_NAMES  = { L: 'Light', M: 'Moderate', S: 'Serious', D: 'Deadly' };
 
@@ -2547,8 +2633,11 @@ static async _promptFireMode(availableModes, actor, weapon, isHeavy = false, isS
     });
     if (castCancelled || force === null) return null;
 
-    // SR3 RAW: Drain is Physical when the spell's Force exceeds the caster's Magic attribute.
-    const drainIsPhysical = force > magicAttr;
+    // SR3 RAW: Drain is Physical when the spell's Force exceeds the caster's Magic attribute,
+    // and ALWAYS Physical when the caster is astrally projecting (SR3 p.182).
+    const projecting      = (actor.system.astralMode ?? '') === 'astral';
+    const drainIsPhysical = force > magicAttr || projecting;
+    if (projecting) ui.notifications.info(`${actor.name} is astrally projecting, so Drain is Physical (SR3 p.182).`);
 
     // Step 2: Select target(s)
     const spellType   = this.system.type ?? 'Mana';
@@ -2598,7 +2687,7 @@ static async _promptFireMode(availableModes, actor, weapon, isHeavy = false, isS
 
     let magicDice = 0;
     if (availMagic > 0) {
-      magicDice = await SR3EItem._promptMagicPool(actor, availMagic);
+      magicDice = await SR3EItem._promptMagicPool(actor, availMagic, sorceryDice);
       if (magicDice > 0) await actor.spendSpellPool(magicDice);
     }
 
@@ -2614,17 +2703,19 @@ static async _promptFireMode(availableModes, actor, weapon, isHeavy = false, isS
     const parsedPrimary  = primaryTarget
       ? SR3EItem._parseSpellTarget(spellTarget, primaryTarget, force, spellType)
       : null;
-    const tn             = parsedPrimary ? parsedPrimary.tn : Math.max(2, force);
+    // Elemental manipulations: base TN 4 regardless of range (SR3 p.183).
+    const tn             = isElemental ? 4 : (parsedPrimary ? parsedPrimary.tn : Math.max(2, force));
     // Human-readable source of the cast TN, shown on the result card.
     let tnSource;
-    if (!parsedPrimary || parsedPrimary.attrLabel === 'Force') tnSource = `Force ${force}`;
+    if (isElemental) tnSource = 'elemental manipulation, base 4 (SR3 p.183)';
+    else if (!parsedPrimary || parsedPrimary.attrLabel === 'Force') tnSource = `Force ${force}`;
     else if (parsedPrimary.attrLabel.startsWith('Fixed'))      tnSource = 'fixed';
     else tnSource = `${primaryTarget.name}'s ${parsedPrimary.attrLabel}`;
 
     // Build damage context — power = Force, level chosen at cast (drives target damage AND drain level).
     // Damage track follows the spell Type: Mana → Stun, Physical → Physical.
     const level      = damageLevel;
-    const isStun     = spellType !== 'Physical';
+    const isStun     = isElemental ? false : spellType !== 'Physical';
     const damageBase = { power: force, level, isStun };
     const rawDamage  = `${force}${level}`;
     const drainStr   = this.system.drain ?? '';
@@ -2657,6 +2748,7 @@ static async _promptFireMode(availableModes, actor, weapon, isHeavy = false, isS
       drainIsPhysical,
       spellPoolForDrain,
       committedDodgeDice,
+      elemental:         isElemental,
     };
 
     return actor.rollPool(pool, tn, label, {
@@ -2694,15 +2786,70 @@ static async _promptFireMode(availableModes, actor, weapon, isHeavy = false, isS
    * Prompt for combat pool allocation
    * @private
    */
-  async _promptCombatPool(maxDice) {
+  /**
+   * Build the attacker's dice pool for a weapon attack: weapon skill (+ matching
+   * specialisation rating), or the SR3 Default dialog when the skill is missing,
+   * then the Combat Pool allocation.
+   * Combat Pool cap: skill rating on offensive tests (SR3 p.43), or ½ the default
+   * skill when defaulting (SR3 p.85); none when defaulting to an attribute.
+   * Over-cap allocations are allowed with a warning (minimal guardrails).
+   * @returns {Promise<null|{pool,label,defTnMod}>}  null if the default dialog was cancelled.
+   */
+  async _buildAttackPool(actor, label, baseTN = 4) {
+    const skillName = this._getWeaponSkill();
+    const skill = actor.items.find(i =>
+      i.type === 'skill' && (i.system.rating ?? 0) > 0 &&
+      (i.name === skillName || i.name.includes(skillName))
+    );
+    let pool = 0, defTnMod = 0, allowPool = false, poolCap = 0, capWhy = '';
+    if (skill) {
+      const base = skill.system.rating ?? 0;
+      const sp   = SR3EItem.matchSpec(skill, this.name);
+      pool       = base + (sp?.level ?? 0);
+      label     += sp ? ` (${skill.name} ${base} (${pool}) — ${sp.name})` : ` (${skill.name} ${base})`;
+      allowPool  = true;
+      poolCap    = pool;
+      capWhy     = `skill rating ${pool} (SR3 p.43)`;
+    } else {
+      const def = await SR3EItem.promptDefaultChoice(actor, {
+        linkedAttr: this._getDefaultAttribute(),
+        message:    `No <strong>${skillName}</strong> skill — choose how to default:`,
+        baseTN,
+        skillName,
+      });
+      if (!def) return null;
+      pool      = def.pool;
+      defTnMod  = def.tnMod;
+      allowPool = def.allowPool;
+      poolCap   = def.poolCap ?? 0;
+      capWhy    = `½ the default skill = ${poolCap} (SR3 p.85)`;
+      label    += ` — ${def.label}`;
+    }
+    const available = actor.system.derived?.availableCombatPool ?? 0;
+    if (allowPool && available > 0) {
+      const combatDice = await this._promptCombatPool(available, poolCap, capWhy);
+      if (combatDice > 0) {
+        await actor.spendCombatPool(combatDice);
+        pool  += combatDice;
+        label += ` + ${combatDice} Combat Pool`;
+      }
+    }
+    return { pool, label, defTnMod };
+  }
+
+  async _promptCombatPool(maxDice, cap = null, capWhy = '') {
     if (maxDice <= 0) return 0;
     const actorName = this.actor?.name ?? 'Attacker';
+    const capLine = cap != null
+      ? `<p style="font-size:11px;color:var(--sr-amber)">Rules maximum: <strong>${cap}</strong> dice (${capWhy}). You can go over it, but you'll get a warning.</p>`
+      : '';
     return new Promise(resolve => {
       new foundry.applications.api.DialogV2({
         window: { title: `${actorName} — Combat Pool` },
         content: `
           <p><strong>${actorName}</strong>, how many dice from your Combat Pool would you like to add to this attack?</p>
           <p style="font-size:11px;color:var(--sr-muted)">Available: <strong>${maxDice}</strong> dice (0 = none)</p>
+          ${capLine}
           <input type="number" id="combat-dice" min="0" max="${maxDice}" value="0" style="width:80px"/>
         `,
         buttons: [
@@ -2711,8 +2858,11 @@ static async _promptFireMode(availableModes, actor, weapon, isHeavy = false, isS
             action: 'roll',
             default: true,
             callback: (_event, _button, dialog) => {
-              const dice = parseInt(dialog.element.querySelector('#combat-dice')?.value) || 0;
-              resolve(Math.min(dice, maxDice));
+              const dice = Math.min(parseInt(dialog.element.querySelector('#combat-dice')?.value) || 0, maxDice);
+              if (cap != null && dice > cap) {
+                SR3EItem.ruleWarn(`${actorName} is adding ${dice} Combat Pool dice; the rules maximum is ${cap} (${capWhy}).`);
+              }
+              resolve(dice);
             }
           },
           { label: 'Cancel', action: 'cancel', callback: () => resolve(0) },
