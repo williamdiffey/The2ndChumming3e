@@ -41,22 +41,9 @@ export class SR3EMIJI {
     return id ? game.actors.get(id) : null;
   }
 
-  /** Fully resolve a Rule-of-Six roll (loops explosions) → { successes, ones, dice }. */
-  static _resolveRoll(actor, pool, tn) {
-    pool = Math.max(1, pool | 0);
-    tn   = Math.max(2, tn | 0);
-    let dice = actor._rollWave(pool, tn, true);
-    let guard = 0;
-    while (guard++ < 50) {
-      const idx = dice.map((d, i) => (d.needsExplosion && !d.done) ? i : -1).filter(i => i >= 0);
-      if (!idx.length) break;
-      dice = actor._rollWave(pool, tn, false, dice, idx);
-    }
-    return {
-      successes: dice.filter(d => d.success).length,
-      ones:      dice.filter(d => d.isOne).length,
-      dice,
-    };
+  /** A Rule-of-Six roll; the player explodes any 6s by hand → { successes, ones, dice }. */
+  static async _resolveRoll(actor, pool, tn, label = '') {
+    return game.sr3e.SR3EActor.rollInteractive(actor, pool, tn, label);
   }
 
   static _liveVehicles(excludeId = null) {
@@ -219,8 +206,8 @@ export class SR3EMIJI {
     const defActor = game.actors.get(ctx.defenderRiggerId) ?? game.actors.get(ctx.targetVehicleId);
     if (!intActor || !defActor) { ui.notifications.warn('MIJI: missing intruder or defender actor.'); return; }
 
-    const intRes = this._resolveRoll(intActor, intDice, intTN);
-    const defRes = this._resolveRoll(defActor, defDice, defTN);
+    const intRes = await this._resolveRoll(intActor, intDice, intTN, `${ctx.intruderName ?? intActor.name} (MIJI)`);
+    const defRes = await this._resolveRoll(defActor, defDice, defTN, `${ctx.targetVehicleName ?? defActor.name} (MIJI defence)`);
     await this._postMIJIResult(ctx, intRes, defRes);
   }
 
@@ -334,7 +321,7 @@ export class SR3EMIJI {
     const deck  = defRigger?.system?.ew?.deckRating ?? 0;
     const tn    = Math.max(2, 6 - (proto - deck));
 
-    const res = this._resolveRoll(intRigger, pool, tn);
+    const res = await this._resolveRoll(intRigger, pool, tn, `${intRigger?.name ?? 'Intruder'} (Infiltration)`);
 
     if (res.successes <= 0) {
       await ChatMessage.create({
@@ -444,7 +431,7 @@ export class SR3EMIJI {
     const skill = this._ewSkill(defRigger);
     const pool  = Math.max(1, skill.rating);
     const tn    = Math.max(2, inf.intrusionFactor ?? 0);
-    const res   = this._resolveRoll(defRigger, pool, tn);
+    const res   = await this._resolveRoll(defRigger, pool, tn, `${defRigger?.name ?? 'Defender'} (Detect Infiltration)`);
     const found = res.successes > 0;
     await ChatMessage.create({
       speaker: ChatMessage.getSpeaker({ actor: defRigger }),
@@ -522,7 +509,7 @@ export class SR3EMIJI {
     if (hook1) Hooks.off('renderDialogV2', hook1);
     if (!setup) return;
 
-    const res = this._resolveRoll(rigger, setup.pool, setup.tn);
+    const res = await this._resolveRoll(rigger, setup.pool, setup.tn, `${rigger?.name ?? 'Rigger'} (IVIS)`);
     if (res.successes <= 0) {
       await ChatMessage.create({
         speaker: ChatMessage.getSpeaker({ actor: rigger }),
@@ -624,7 +611,7 @@ export class SR3EMIJI {
     const tn = Math.max(2, attackerStat + 3);
 
     const roller = rigger ?? targetVehicle;
-    const res    = this._resolveRoll(roller, pool, tn);
+    const res    = await this._resolveRoll(roller, pool, tn, `${roller?.name ?? 'Roller'} (ECCM repair)`);
     const removed = Math.min(cur, res.successes);
     const newVal  = Math.max(0, cur - removed);
     await targetVehicle.update({ [`system.signalMonitor.${channel}`]: newVal });
@@ -646,7 +633,7 @@ export class SR3EMIJI {
     const pool    = Math.max(1, skill.rating);
     const tn      = Math.max(2, fp + 4);
     const roller  = rigger ?? targetVehicle;
-    const res     = this._resolveRoll(roller, pool, tn);
+    const res     = await this._resolveRoll(roller, pool, tn, `${roller?.name ?? 'Roller'} (Reduce Footprint)`);
 
     // Each success lowers total Flux by 1 — applied to the vehicle's own Flux field — then recompute.
     const newFlux = Math.max(0, (ew.fluxRating ?? 0) - res.successes);

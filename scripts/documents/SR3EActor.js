@@ -2082,6 +2082,52 @@ _prepareCharacter(sys, attr) {
     return dice;
   }
 
+  /**
+   * A roll whose 6s the player explodes by hand, for flows that roll several dice pools behind one
+   * button (MIJI and the other EW tests, wards, Orthodox Matrix, a banished spirit's resistance).
+   * If any die needs to explode, a dice window opens for whoever pressed the button, with a
+   * 💥 Roll explosions button, wave after wave, until every die is finished. A 7+ is always a big
+   * deal. → { successes, ones, dice }
+   */
+  static async rollInteractive(actor, pool, tn, label = '', { open = false } = {}) {
+    pool = Math.max(1, pool | 0);
+    // Open Test (no TN, SR3 p.40): every 6 explodes, so use an unreachable TN.
+    tn   = open ? 1000 : Math.max(2, tn | 0);
+    let dice = actor._rollWave(pool, tn, true);
+    const who = label || actor?.name || 'Roll';
+    for (let wave = 1; wave <= 50; wave++) {
+      const idx = dice.flatMap((d, i) => d.needsExplosion ? [i] : []);
+      if (!idx.length) break;
+      const diceHtml = dice.map(d => {
+        const cls = ['sr-die', d.done ? (d.success ? 'sr-hit' : 'sr-miss') : 'sr-exploding'];
+        if (d.isOne) cls.push('sr-one');
+        const title = d.faces.length > 1 ? `${d.faces.join(' + ')} = ${d.total}` : `${d.total}`;
+        return `<span class="${cls.join(' ')}" title="${title}">${d.total}</span>`;
+      }).join('');
+      const hits = dice.filter(d => d.success).length;
+      await foundry.applications.api.DialogV2.wait({
+        window: { title: `💥 ${who} — Rule of Six` },
+        content: `
+          <div class="sr-roll-card" style="border:none;margin:0">
+            <div class="sr-roll-meta">${pool} dice ${open ? '— Open Test' : `vs TN ${tn}`}${wave > 1 ? ` · wave ${wave}` : ''}</div>
+            <div class="sr-roll-dice">${diceHtml}</div>
+            <div class="sr-roll-stats">
+              ${open ? `<span class="sr-stat">🎲 Highest so far: ${Math.max(...dice.map(d => d.total))}</span>` : `<span class="sr-stat">🎲 Successes so far: ${hits}</span>`}
+              <span class="sr-stat">💥 Exploding: ${idx.length}</span>
+            </div>
+          </div>`,
+        buttons: [{ label: `💥 Roll explosions (${idx.length} ${idx.length === 1 ? 'die' : 'dice'})`, action: 'roll', default: true }],
+      });
+      // Closing the window still rolls the wave: a roll can't be taken back.
+      dice = actor._rollWave(pool, tn, false, dice, idx);
+    }
+    return {
+      successes: dice.filter(d => d.success).length,
+      ones:      dice.filter(d => d.isOne).length,
+      dice,
+    };
+  }
+
   static async _promptPhysicalSuccesses(pool, tn, label, baseTN = tn, woundPenalty = 0) {
     const woundNote = woundPenalty > 0
       ? `<div style="font-size:11px;color:var(--sr-amber);margin-bottom:8px">⚡ TN modifiers: Wound +${woundPenalty} (base ${baseTN} → ${tn})</div>`
@@ -2553,7 +2599,7 @@ _prepareCharacter(sys, attr) {
         const spiritForce = bc.spiritForce;
         const miji        = game.sr3e?.SR3EMIJI;
         const spiritRes   = miji
-          ? miji._resolveRoll(spirit ?? banisher, spiritForce, bc.effectiveMagic)
+          ? await miji._resolveRoll(spirit ?? banisher, spiritForce, bc.effectiveMagic, `${spiritName} resists banishing`)
           : { successes: 0, dice: [] };
         const spiritHits  = spiritRes.successes;
 
@@ -2752,13 +2798,10 @@ _prepareCharacter(sys, attr) {
           const icRating = targetIC?.system?.rating ?? 1;
           const icName   = targetIC?.name ?? 'IC';
 
-          let icHits = 0;
-          const icFaces = [];
-          for (let i = 0; i < icRating; i++) {
-            const f = Math.floor(Math.random() * 6) + 1;
-            icFaces.push(f);
-            if (f >= state.tn) icHits++;
-          }
+          // The IC's dice follow the Rule of Six too: the player rolls any explosions.
+          const icRes   = await SR3EActor.rollInteractive(targetIC ?? this, icRating, state.tn, `${icName} defends`);
+          const icHits  = icRes.successes;
+          const icFaces = icRes.dice.map(d => d.total);
 
           const netHits = Math.max(0, successes - icHits);
           stagingHtml = `
@@ -7009,17 +7052,10 @@ _prepareCharacter(sys, attr) {
   /** Damage level IC programs inflict (SR3 p.224). */
   static _orthoICDmgLevel = { Blue: 'Moderate', Green: 'Moderate', Orange: 'Serious', Red: 'Serious' };
 
-  /** Resolve a full Rule-of-Six roll silently (no chat cards). */
-  static _resolveOrthoRoll(actor, pool, tn) {
-    pool = Math.max(1, pool | 0);
-    tn   = Math.max(2, tn   | 0);
-    let dice = actor._rollWave(pool, tn, true);
-    for (let guard = 0; guard < 50; guard++) {
-      const idx = dice.flatMap((d, i) => (!d.done && d.needsExplosion) ? [i] : []);
-      if (!idx.length) break;
-      dice = actor._rollWave(pool, tn, false, dice, idx);
-    }
-    return { successes: dice.filter(d => d.success).length, dice };
+  /** A full Rule-of-Six roll; the player explodes any 6s by hand (SR3EActor.rollInteractive). */
+  static async _resolveOrthoRoll(actor, pool, tn, label = '') {
+    const r = await SR3EActor.rollInteractive(actor, pool, tn, label);
+    return { successes: r.successes, dice: r.dice };
   }
 
   // ── Orthodox System Test ────────────────────────────────────────────────────
@@ -7172,8 +7208,8 @@ _prepareCharacter(sys, attr) {
     const hostActor   = game.actors.get(ctx.hostActorId);
     if (!deckerActor || !hostActor) { ui.notifications.warn('Orthodox System Test: missing actor.'); return; }
 
-    const dRes = SR3EActor._resolveOrthoRoll(deckerActor, deckerDice, deckerTN);
-    const hRes = SR3EActor._resolveOrthoRoll(hostActor,   hostDice,   hostTN);
+    const dRes = await SR3EActor._resolveOrthoRoll(deckerActor, deckerDice, deckerTN, `${deckerActor?.name ?? 'Decker'} (System Test)`);
+    const hRes = await SR3EActor._resolveOrthoRoll(hostActor,   hostDice,   hostTN,   `${hostActor?.name ?? 'Host'} (System Test)`);
 
     const dHits = dRes.successes, hHits = hRes.successes;
     const won   = dHits >= hHits;
@@ -7537,8 +7573,8 @@ _prepareCharacter(sys, attr) {
     const deckerActor = game.actors.get(ctx.deckerActorId);
     if (!icActor || !deckerActor) { ui.notifications.warn('Orthodox IC Attack: missing actor.'); return; }
 
-    const aRes = SR3EActor._resolveOrthoRoll(icActor,     atkDice, atkTN);
-    const dRes = SR3EActor._resolveOrthoRoll(deckerActor, defDice, defTN);
+    const aRes = await SR3EActor._resolveOrthoRoll(icActor,     atkDice, atkTN, `${icActor?.name ?? 'IC'} attacks`);
+    const dRes = await SR3EActor._resolveOrthoRoll(deckerActor, defDice, defTN, `${deckerActor?.name ?? 'Decker'} defends`);
 
     const aHits = aRes.successes, dHits = dRes.successes;
     const net   = aHits - dHits;
@@ -7631,8 +7667,8 @@ _prepareCharacter(sys, attr) {
     const icActor     = game.actors.get(ctx.icActorId);
     if (!deckerActor || !icActor) { ui.notifications.warn('Orthodox Cybercombat: missing actor.'); return; }
 
-    const aRes = SR3EActor._resolveOrthoRoll(deckerActor, atkDice,  atkTN);
-    const sRes = SR3EActor._resolveOrthoRoll(icActor,     soakDice, soakTN);
+    const aRes = await SR3EActor._resolveOrthoRoll(deckerActor, atkDice,  atkTN,  `${deckerActor?.name ?? 'Decker'} attacks`);
+    const sRes = await SR3EActor._resolveOrthoRoll(icActor,     soakDice, soakTN, `${icActor?.name ?? 'IC'} resists`);
 
     const aHits = aRes.successes, sHits = sRes.successes;
     const net   = aHits - sHits;

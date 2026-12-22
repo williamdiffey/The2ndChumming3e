@@ -277,17 +277,10 @@ export class SR3EWard {
   /*  3. Fooling (Masking metamagic, MitS p.88-89) — no alert posted     */
   /* ------------------------------------------------------------------ */
 
-  static _resolveRoll(actor, pool, tn) {
-    pool = Math.max(1, pool | 0);
-    tn   = Math.max(2, tn | 0);
-    let dice = actor._rollWave(pool, tn, true);
-    let guard = 0;
-    while (guard++ < 50) {
-      const idx = dice.map((d, i) => (d.needsExplosion && !d.done) ? i : -1).filter(i => i >= 0);
-      if (!idx.length) break;
-      dice = actor._rollWave(pool, tn, false, dice, idx);
-    }
-    return { successes: dice.filter(d => d.success).length, dice };
+  /** A Rule-of-Six roll; the player explodes any 6s by hand (SR3EActor.rollInteractive). */
+  static async _resolveRoll(actor, pool, tn, label = '') {
+    const r = await game.sr3e.SR3EActor.rollInteractive(actor, pool, tn, label);
+    return { successes: r.successes, dice: r.dice };
   }
 
   static async openFoolDialog(ward) {
@@ -320,8 +313,8 @@ export class SR3EWard {
     const grade    = Math.max(0, attacker?.system?.initiateGrade ?? 0);
     if (grade <= 0) ui.notifications.warn(`${attacker?.name ?? 'Attacker'} has no Initiate Grade — proceeding anyway (minimal guardrails).`);
 
-    const atkRes = SR3EWard._resolveRoll(attacker, Math.max(1, grade * 2), Math.max(2, ward.system.force));
-    const wardRes = SR3EWard._resolveRoll(ward, Math.max(1, ward.system.force), Math.max(2, grade));
+    const atkRes = await SR3EWard._resolveRoll(attacker, Math.max(1, grade * 2), Math.max(2, ward.system.force), `${attacker?.name ?? 'Initiate'} fools the ward`);
+    const wardRes = await SR3EWard._resolveRoll(ward, Math.max(1, ward.system.force), Math.max(2, grade), `${ward.name} resists`);
 
     const _dice = (r) => r.dice.map(d => `<span class="chase-die${d.success ? ' chase-die-best' : ''}">${d.total}</span>`).join('');
     const won = atkRes.successes > wardRes.successes;

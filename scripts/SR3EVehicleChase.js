@@ -523,17 +523,11 @@ export class SR3EVehicleChase extends foundry.applications.api.ApplicationV2 {
   /*  Open test roll                                                      */
   /* ------------------------------------------------------------------ */
 
-  static _openTestRoll(pool) {
-    const dice = Array.from({ length: Math.max(1, pool) }, () => {
-      const faces = [];
-      let total = 0, roll;
-      do {
-        roll = Math.ceil(Math.random() * 6);
-        faces.push(roll);
-        total += roll;
-      } while (roll === 6);
-      return { faces, total };
-    });
+  /** Open Test (no TN): every 6 explodes, rolled by hand with the 💥 button. Highest total wins. */
+  static async _openTestRoll(pool, actor = null, label = 'Open Test') {
+    const roller = actor ?? game.actors.find(a => a.isOwner) ?? game.actors.contents[0];
+    const r = await game.sr3e.SR3EActor.rollInteractive(roller, Math.max(1, pool), 0, label, { open: true });
+    const dice = r.dice.map(d => ({ faces: d.faces, total: d.total }));
     const highest = Math.max(...dice.map(d => d.total));
     return { dice, highest };
   }
@@ -603,7 +597,7 @@ export class SR3EVehicleChase extends foundry.applications.api.ApplicationV2 {
       return;
     }
 
-    const { dice, highest } = SR3EVehicleChase._openTestRoll(totalPool);
+    const { dice, highest } = await SR3EVehicleChase._openTestRoll(totalPool, driver, `${driver?.name ?? 'Driver'} — Driver Points`);
     p.driverPoints   = highest;
     p.controlAlloc   = controlAlloc;
 

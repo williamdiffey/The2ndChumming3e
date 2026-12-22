@@ -372,6 +372,11 @@ separate ruleset with different schemas and different game mechanics.
 - Initiative never explodes interactively — resolved silently as a sum
 - **Explosions are always rolled by the player** (the 💥 button) — the user wants that tension.
   Never resolve them silently in a player-facing roll.
+- Flows that roll several pools behind one button (MIJI and the other EW tests, wards, Orthodox
+  Matrix, a banished spirit's resistance, the IC's defence against a Defragged program, the Chase
+  Open Test) use `await SR3EActor.rollInteractive(actor, pool, tn, label, { open })`: if any die
+  must explode, a dice window opens for whoever pressed the button with a 💥 button per wave.
+  Returns `{ successes, ones, dice }`. Only the Surprise Test (everyone at once) rolls silently.
 - **Opposed tests** (melee, astral, cybercombat, contested): each side's card has its own 💥 button.
   The state carries `opposed: { kind, id, side, ctx }`; a side's **final** card stores its dice in
   `flags.The2ndChumming3e.opposed`, then `SR3EActor._maybeResolveOpposed` looks for the other

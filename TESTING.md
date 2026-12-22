@@ -284,3 +284,14 @@ Set-up: Shooter's Karma Pool set to **10** on the sheet (shows **10 / 10**). Tar
 - [ ] **22o.** Sheet ↺ next to Karma Pool. **Out:** available goes back up to the pool (burned points stay gone).
 - [ ] **22p.** An NPC: set a Karma Pool on its sheet. **Out:** it saves (NPCs didn't have the field before) and the 🍀 button appears on its rolls.
 - [ ] **22q.** Hover the 🍀 buttons and the ↺. **Out:** "📖 CR 246".
+
+## 23. Exploding dice in multi-pool rolls
+
+Raise TNs above 6 (or roll until a 6 comes up) so explosions happen.
+
+- [ ] **23a.** MIJI attack with the defender's TN at 8. **Out:** when a 6 comes up, a **💥 Rule of Six** window opens for you, showing the dice, "Successes so far" and **Roll explosions (N dice)**. Each click rolls one wave; the window comes back while dice are still exploding. The MIJI result card posts only after the last wave, counting the exploded dice.
+- [ ] **23b.** Closing the window with ✕ still rolls the wave (a roll can't be taken back).
+- [ ] **23c.** Same window for: Infiltration, Detect Infiltration, IVIS, ECCM repair, Reduce Footprint (vehicle EW tab); fooling a ward; Orthodox System Test, IC attack and cybercombat; a spirit resisting banishing; a Matrix Defragged program against IC.
+- [ ] **23d.** Chase Scene → roll Driver Points. **Out:** the window says **Open Test** and "Highest so far"; every 6 explodes. The Driver Points card shows the highest total.
+- [ ] **23e.** A roll with no 6s (or 6s that already meet the TN). **Out:** no window; the result posts straight away.
+- [ ] **23f.** The Surprise Test still rolls everyone without windows (by design).

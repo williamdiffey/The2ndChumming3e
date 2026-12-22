@@ -124,18 +124,23 @@ bump, new world setting, data-model change).
 45. **Opposed tests ignored the Rule of Six.** Melee, astral combat, cybercombat and contested rolls
     compared the dice before any 6s exploded, so at TN 7+ a 6 counted as a failure. Each side now
     rolls its own explosions with the 💥 button, and the result card posts once both sides are done.
-46. Several chat buttons had no style and showed dark text on a dark background: Dodge / Resist,
+46. **Other rolls exploded 6s automatically**: MIJI, Infiltration, Detect Infiltration, IVIS, ECCM
+    repair, Reduce Footprint, fooling a ward, Orthodox System Tests and cybercombat, the IC's
+    defence against a Matrix Defragged program (which didn't explode at all), a spirit resisting
+    banishing, and the Chase Scene's Open Test. They now open a dice window with a 💥 Roll explosions
+    button for whoever pressed the roll button.
+47. Several chat buttons had no style and showed dark text on a dark background: Dodge / Resist,
     Knockdown Test, Clear surprise, Clear blast marker, MIJI, ward, Orthodox Matrix and IC buttons.
-47. Explosion waves lost card context on later waves.
-48. Spirits summoned mid-combat had their initiative flags in the wrong scope.
-49. Summoned spirits had a wrong token image path.
-50. Driving Test modifiers didn't update the pool and TN live.
-51. The soak card's armour-type dropdown didn't recompute the TN.
-52. The dumpshock card's typed Power was ignored in favour of the host dropdown.
-53. The ramming passenger resist button stayed disabled if its dialog was cancelled.
+48. Explosion waves lost card context on later waves.
+49. Spirits summoned mid-combat had their initiative flags in the wrong scope.
+50. Summoned spirits had a wrong token image path.
+51. Driving Test modifiers didn't update the pool and TN live.
+52. The soak card's armour-type dropdown didn't recompute the TN.
+53. The dumpshock card's typed Power was ignored in favour of the host dropdown.
+54. The ramming passenger resist button stayed disabled if its dialog was cancelled.
 
 ### Documentation
-54. `CLAUDE.md` updated for every change, with a note not to revert the book-checked rules.
-55. `TESTING.md` replaced with a new test plan (22 sections).
-56. Rules summary: Driving Test VCR row corrected.
-57. Book text extracted to `rules pdfs/text/` (read with `pg.py`).
+55. `CLAUDE.md` updated for every change, with a note not to revert the book-checked rules.
+56. `TESTING.md` replaced with a new test plan (23 sections).
+57. Rules summary: Driving Test VCR row corrected.
+58. Book text extracted to `rules pdfs/text/` (read with `pg.py`).
