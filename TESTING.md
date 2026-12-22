@@ -10,27 +10,27 @@ The previous test guide is in git (commit `a83d972`) if you need it.
 
 ## 0. Before you start
 
-- [ ] **Full Foundry restart** (not F5). New data fields (`sustainedSpells`, spell `elemental`, no cap on spec level) need it.
-- [ ] Open the browser console (F12) and keep it visible. Note any red errors next to the test that caused them.
-- [ ] Turn on **Track Ammo** in system settings (needed for the short-burst test).
+- [o] **Full Foundry restart** (not F5). New data fields (`sustainedSpells`, spell `elemental`, no cap on spec level) need it.
+- [0] Open the browser console (F12) and keep it visible. Note any red errors next to the test that caused them.
+- [0] Turn on **Track Ammo** in system settings (needed for the short-burst test).
 
 **Test actors** (make these once; the tests refer to them by name):
 
 | Name | Setup |
 |------|-------|
-| **Shooter** | Human. QUI 5, INT 5, WIL 4 (Combat Pool 7). Pistols 4 with spec "Ares Predator" level 1. Firearm *Ares Predator*, 9M, SA, Heavy Pistol, 15(c), loaded. No SMG skill. An SMG item. |
-| **Target** | Human. Body 4, QUI 4. Armour *Vest* 5/3 equipped. No Athletics. |
+| **Shooter** | Human. QUI 5, INT 5, WIL 4 (Combat Pool 7). Pistols 4 with spec "Ares Predator" level 1. Firearm *Ares Predator*, 9M, SA, Heavy Pistol, 15(c), loaded. No SMG skill. An SMG item. |[0]
+| **Target** | Human. Body 4, QUI 4. Armour *Vest* 5/3 equipped. No Athletics. | [0]
 | **Mage** | Human. INT 5, WIL 5, Magic 4, CHA 4. Sorcery 4, Conjuring 4. Spells: *Manabolt* (combat, Mana, target W, drain (DL)) and *Flamethrower* (combat, Physical, LOS, **Elemental** ticked, drain (DL+1)). |
-| **Rigger** | Human. QUI 4, INT 6 (Reaction base 5). VCR rating 1 (cyberware). Car 4, Gunnery 4. Combat Pool 7. |
-| **Car** | Vehicle, Handling 4, Autonav 2, Body 3, Armor 3, Sensor 3, Sig 5. Driver = Rigger. A vehicle weapon 9M. |
+| **Rigger** | Human. QUI 4, INT 6 (Reaction base 5). VCR rating 1 (cyberware). Car 4, Gunnery 4. Combat Pool 7. |[]
+| **Car** | Vehicle, Handling 4, Autonav 2, Body 3, Armor 3, Sensor 3, Sig 5. Driver = Rigger. A vehicle weapon 9M. |[]
 
 ---
 
 ## 1. Rule of One (SR3 p.38)
 
-- [ ] **1a.** Roll a 1-die attribute test until the die shows 1. **Out:** red banner "⚠ RULE OF ONE — every die rolled a 1 (SR3 p.38)".
-- [ ] **1b.** Roll 2 dice; get one 1 and one other number. **Out:** no warning of any kind (the old "glitch" is gone).
-- [ ] **1c.** Roll 6 dice and get four 1s. **Out:** no warning (more than half 1s is no longer special).
+- [0] **1a.** Roll a 1-die attribute test until the die shows 1. **Out:** red banner "⚠ RULE OF ONE — every die rolled a 1 (SR3 p.38)".
+- [0] **1b.** Roll 2 dice; get one 1 and one other number. **Out:** no warning of any kind (the old "glitch" is gone).
+- [untestable] **1c.** Roll 6 dice and get four 1s. **Out:** no warning (more than half 1s is no longer special).
 
 ## 2. Sustained spells (+2 TN each, SR3 p.178)
 
@@ -296,3 +296,17 @@ Raise TNs above 6 (or roll until a 6 comes up) so explosions happen.
 - [ ] **23d.** Chase Scene → roll Driver Points. **Out:** the window says **Open Test** and "Highest so far"; every 6 explodes. The Driver Points card shows the highest total.
 - [ ] **23e.** A roll with no 6s (or 6s that already meet the TN). **Out:** no window; the result posts straight away.
 - [ ] **23f.** The Surprise Test still rolls everyone without windows (by design).
+
+## 24. Spirits (CR 263–268)
+
+Summon each with a high Conjuring skill so it succeeds. Spirits summoned before this change keep their old setup: summon new ones.
+
+- [ ] **24a.** Summon a Force 5 **Fire Elemental**. **Out:** the chat card lists Powers: Engulf, Flame Aura, Guard, Materialization, Innate Spell (Flamethrower), and Weaknesses: Vulnerability (Water). Sheet: B6 Q7 S3 C/I/W/E/M 5, R6.
+- [ ] **24b.** Its Notes show the stat block: Attacks 3M (+2 Power with Flame Aura), walk 7 m / run 21 m, Immunity Armor 10, Astral Combat Pool 7.
+- [ ] **24c.** Its Weapons tab has **Fire Elemental attack** (3M), equipped. Attacking with it opens the normal melee card (expect a Default dialog: the books don't give spirits a melee skill).
+- [ ] **24d.** Magic tab → cast **Flamethrower (innate)**. **Out:** the Force box is locked at 5 with a note; no Spell Pool prompt; it resolves as an elemental attack (TN 4, Defend button, half impact soak); the result card says no Drain instead of a Resist Drain button.
+- [ ] **24e.** Summon an **Earth Elemental**: attack (F+4)S with Reach 1; weakness Vulnerability (Air); no Concealment power.
+- [ ] **24f.** Summon an **Air Elemental**: no attack weapon ("As Powers"); powers include Noxious Breath and Psychokinesis.
+- [ ] **24g.** Summon a **Storm Spirit**: Innate Spell (Lightning Bolt) castable the same way as 24d. A **Wind Spirit** gets no attack weapon.
+- [ ] **24h.** Hit a materialized spirit with a normal weapon: the soak card applies Armor 2 × Essence.
+

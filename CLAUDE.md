@@ -743,9 +743,16 @@ Wired in (Magic tab → summon). SR3 RAW:
 2. **Conjuring Test** (`rollPool`, `isConjuringRoll`): pool = **Conjuring skill − held-back**, TN = **Force**. **Each success = one service** (straight success test — no spirit resistance). 0 successes → no spirit (Drain still applies).
 3. **Drain** (always, even on failure): **Level from the Force-vs-Charisma table** (`SR3ESpiritSummoning._conjuringDrainLevel`: F≤½C Light, ≤C Moderate, ≤1.5C Serious, else Deadly — computed at cast), **TN = Force**, resisted with **Charisma + held-back dice** (`_postDrainCard` with `resistAttr:'charisma'`, `bonusDice`). Physical if Force > Magic, else Stun.
 - Force above 2 × Magic warns (SR3 p.188).
-- **Spirit stats** come from the SR3 pp.264–268 tables (`ROW(b,q,s,r,init)` in `SR3ESpiritSummoning.js`:
-  Force + modifier per attribute). All spirits get Immunity to Normal Weapons
-  (`flags.The2ndChumming3e.armorNormal` = 2 × Force, applied on the soak card).
+- **Spirit stats** come from the SR3 pp.266–268 tables in `SR3ESpiritSummoning.js`: `CLASSES` holds
+  one entry per stat block (`ROW(b,q,s,r,init)` attributes, `move` = running modifier, `attack(F)`),
+  `SPIRIT_TYPES` holds each type's **powers / weaknesses exactly as printed**, `innate` spell and
+  `noPhysicalAttack` (wind spirits). Immunity to Normal Weapons comes from **Materialization**
+  (`flags.The2ndChumming3e.armorNormal` = 2 × Essence, applied on the soak card; SR3 p.264).
+- On summoning, `_createSpiritActor` gives the spirit its **book attack** as a melee item (equipped),
+  its **innate spell** as a spell item flagged `innate` (`rollSpell`: Sorcery and Force = Essence, no
+  Spell Pool, `spellContext.noDrain` → no Drain button; SR3 p.264), and writes `_spiritNotes` into
+  `system.notes`. The books don't say which dice a spirit rolls for a physical attack, so the melee
+  flow defaults (GM's call).
 4. **Result** (`confirmSummoning`): "Confirm Summoning" button creates the spirit actor bound for *successes* services and adds it to the tracker **only if a combat is already running** (`game.combat?.started`) — summoning never starts/activates combat.
 
 ---

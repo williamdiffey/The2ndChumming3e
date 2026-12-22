@@ -2583,10 +2583,15 @@ static async _promptFireMode(availableModes, actor, weapon, isHeavy = false, isS
       return null;
     }
 
+    // Innate Spell power (spirits, SR3 p.264): cast as if Sorcery and Force both equal
+    // Essence; no Spell Pool, and no Drain unless sustained (GM applies (Essence)S then).
+    const innate        = !!this.getFlag?.('The2ndChumming3e', 'innate');
+    const innateEssence = Math.max(1, actor.system.attributes?.essence?.value ?? actor.system.attributes?.essence?.base ?? 1);
+
     // Find Sorcery skill
     const sorcerySkill       = actor.items.find(i => isActiveSkillItem(i) && /sorcery/i.test(i.name));
-    const sorceryRating      = sorcerySkill?.system?.rating ?? 0;
-    const sorcerySpec        = sorcerySkill?.system?.specialisation ?? '';
+    const sorceryRating      = innate ? innateEssence : (sorcerySkill?.system?.rating ?? 0);
+    const sorcerySpec        = innate ? '' : (sorcerySkill?.system?.specialisation ?? '');
     const hasSpellcastingSpec = /spellcasting/i.test(sorcerySpec);
 
     // Area spells are encoded by an "(A)" suffix on the Range code (e.g. "LOS (A)").
@@ -2610,7 +2615,8 @@ static async _promptFireMode(availableModes, actor, weapon, isHeavy = false, isS
       window: { title: `${actor.name} — Cast ${this.name}` },
       content: `
         <p>Cast <strong>${this.name}</strong> at what Force?</p>
-        <div style="font-size:12px;margin-bottom:8px">
+        ${innate ? `<p style="font-size:11px;color:var(--sr-accent)">Innate Spell: Sorcery and Force are both Essence ${innateEssence}. No Spell Pool, and no Drain unless the spirit sustains it, then Drain is (Essence)S (SR3 p.264).</p>` : ''}
+        <div style="font-size:12px;margin-bottom:8px;${innate ? 'display:none' : ''}">
           Sorcery dice:
           <strong>${hasSpellcastingSpec
             ? `${sorceryRating} <span style="color:var(--sr-accent)">(${sorceryRating + 2})</span> — Spellcasting spec`
@@ -2624,7 +2630,7 @@ static async _promptFireMode(availableModes, actor, weapon, isHeavy = false, isS
         </div>
         <div style="display:flex;align-items:center;gap:8px">
           Force: <input type="number" id="spell-force" min="1" max="99"
-                 value="${Math.max(1, sorceryRating)}" style="width:60px"/>
+                 value="${Math.max(1, sorceryRating)}" style="width:60px" ${innate ? 'readonly' : ''}/>
         </div>
         ${isCombat ? `
         <div style="display:flex;align-items:center;gap:8px;margin-top:8px">
@@ -2648,7 +2654,7 @@ static async _promptFireMode(availableModes, actor, weapon, isHeavy = false, isS
           default: true,
           callback: (_e, _b, dialog) => {
             castCancelled = false;
-            force = Math.max(1, parseInt(dialog.element.querySelector('#spell-force')?.value) || 1);
+            force = innate ? innateEssence : Math.max(1, parseInt(dialog.element.querySelector('#spell-force')?.value) || 1);
             if (isCombat) damageLevel = dialog.element.querySelector('#spell-damage')?.value || defaultLevel;
             if (isAoE) aoeRadius = Math.max(1, parseInt(dialog.element.querySelector('#spell-radius')?.value) || aoeRadius);
           }
@@ -2661,8 +2667,8 @@ static async _promptFireMode(availableModes, actor, weapon, isHeavy = false, isS
     // SR3 RAW: Drain is Physical when the spell's Force exceeds the caster's Magic attribute,
     // and ALWAYS Physical when the caster is astrally projecting (SR3 p.182).
     const projecting      = (actor.system.astralMode ?? '') === 'astral';
-    const drainIsPhysical = force > magicAttr || projecting;
-    if (projecting) ui.notifications.info(`${actor.name} is astrally projecting, so Drain is Physical (SR3 p.182).`);
+    const drainIsPhysical = !innate && (force > magicAttr || projecting);
+    if (projecting && !innate) ui.notifications.info(`${actor.name} is astrally projecting, so Drain is Physical (SR3 p.182).`);
 
     // Step 2: Select target(s)
     const spellType   = this.system.type ?? 'Mana';
@@ -2711,7 +2717,7 @@ static async _promptFireMode(availableModes, actor, weapon, isHeavy = false, isS
     const availMagic = Math.max(0, spTotal2 - (actor.system.spellPoolSpent ?? 0));
 
     let magicDice = 0;
-    if (availMagic > 0) {
+    if (availMagic > 0 && !innate) {
       magicDice = await SR3EItem._promptMagicPool(actor, availMagic, sorceryDice);
       if (magicDice > 0) await actor.spendSpellPool(magicDice);
     }
@@ -2747,7 +2753,8 @@ static async _promptFireMode(availableModes, actor, weapon, isHeavy = false, isS
 
     const targetNames  = targetActors.length ? targetActors.map(t => t.name).join(', ')
                        : (isAoE ? `area (${aoeRadius}m)` : '—');
-    const sorceryLabel = hasSpellcastingSpec
+    const sorceryLabel = innate ? `Innate, Essence ${sorceryRating}`
+      : hasSpellcastingSpec
       ? `Sorcery ${sorceryRating} (${sorceryRating + 2}) — Spellcasting`
       : `Sorcery ${sorceryRating}`;
     const label        = `🔮 ${this.name} [F${force}] ${sorceryLabel} → ${targetNames}`;
@@ -2774,6 +2781,7 @@ static async _promptFireMode(availableModes, actor, weapon, isHeavy = false, isS
       spellPoolForDrain,
       committedDodgeDice,
       elemental:         isElemental,
+      noDrain:           innate,   // Innate Spell: no Drain unless sustained (SR3 p.264)
     };
 
     return actor.rollPool(pool, tn, label, {

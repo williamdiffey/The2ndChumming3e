@@ -16,10 +16,9 @@ import { isActiveSkillItem } from '../config.js';
 // Spirit definitions
 // ---------------------------------------------------------------------------
 
-// SR3 spirit Attribute tables (SR3 pp.267–269). C, I, W = Force; Essence = (F)A;
+// SR3 spirit tables (SR3 pp.266–268, book pages). C, I, W = Force; Essence = (F)A;
 // Magic = Force. `init` = the PHYSICAL Initiative bonus (Force + init + 1D6);
-// astral Initiative is always Force + 20 + 1D6. Spirits with Immunity to Normal
-// Weapons get Armor = 2 × Force against normal weapons (SR3 p.264).
+// astral Initiative is always Force + 20 + 1D6.
 const ROW = (b, q, s, r, init) => (F) => ({
   body: Math.max(1, F + b), quickness: Math.max(1, F + q), strength: Math.max(1, F + s),
   charisma: F, intelligence: F, willpower: F, essence: F, magic: F,
@@ -27,55 +26,63 @@ const ROW = (b, q, s, r, init) => (F) => ({
   initiative: F + init,            // physical: + 1D6
   astralInitiative: F + 20,        // astral:   + 1D6
 });
-const EARTH = ROW(+4, -2, +4, -2, 8);    // Earth elemental / Spirits of the Land
-const FIRE  = ROW(+1, +2, -2, +1, 11);   // Fire elemental / Spirits of Man
-const WATER = ROW(+2,  0,  0, +1, 11);   // Water elemental
-const AIR   = ROW(-2, +3, -3, +2, 12);   // Air elemental / Spirits of the Sky
-const LAND  = ROW(+4, -2, +4, -2, 8);    // Spirits of the Land (Desert, Forest, Mountain, Prairie)
-const MAN   = ROW(+1, +2, -2, +1, 11);   // Spirits of Man (City, Field, Hearth)
-const SKY   = ROW(-2, +3, -3, +2, 12);   // Spirits of the Sky (Mist, Storm, Wind)
-const WATERS= ROW(+2,  0,  0, -1, 9);    // Spirits of the Waters (Lake, River, Sea, Swamp)
 
+// One entry per stat block. `move` = the (xN) after Quickness: movement multiplier.
+// `attack(F)` = the physical attack from the "Attacks:" line, or null ("As Powers").
+const ATK = (mod, level, opts = {}) => (F) => ({ power: Math.max(1, F + mod), level, ...opts });
+const CLASSES = {
+  earth:  { stats: ROW(+4, -2, +4, -2, 8),  move: 2, attack: ATK(+4, 'S', { reach: 1 }) },   // Earth elemental
+  fire:   { stats: ROW(+1, +2, -2, +1, 11), move: 3, attack: ATK(-2, 'M') },                 // Fire elemental
+  water:  { stats: ROW(+2,  0,  0, +1, 11), move: 2, attack: ATK( 0, 'S', { stun: true }) }, // Water elemental
+  air:    { stats: ROW(-2, +3, -3, +2, 12), move: 4, attack: null },                         // Air elemental: "As Powers"
+  man:    { stats: ROW(+1, +2, -2, +1, 11), move: 3, attack: ATK(-2, 'M') },                 // Spirits of Man
+  land:   { stats: ROW(+4, -2, +4, -2, 8),  move: 2, attack: ATK(+4, 'S') },                 // Spirits of the Land
+  sky:    { stats: ROW(-2, +3, -3, +2, 12), move: 4, attack: ATK(-3, 'M', { stun: true }) }, // Spirits of the Sky
+  waters: { stats: ROW(+2,  0,  0, -1, 9),  move: 2, attack: ATK( 0, 'S', { stun: true }) }, // Spirits of the Waters
+};
+
+// Innate Spell power (SR3 p.264): cast as if Sorcery and Force = Essence; no Drain
+// unless sustained. Both book innate spells are elemental manipulations.
+const INNATE = {
+  Flamethrower:    { category: 'Manipulation', type: 'Physical', range: 'LOS', target: '4', elemental: true, damage: 'M', bookPage: 'SR3 p.197' },
+  'Lightning Bolt': { category: 'Manipulation', type: 'Physical', range: 'LOS', target: '4', elemental: true, damage: 'M', bookPage: 'SR3 p.197' },
+};
+
+// Powers, weaknesses and innate spells exactly as printed (SR3 pp.266–268).
+// Every spirit here has Materialization, which brings Immunity to Normal Weapons
+// (2 × Essence, SR3 p.264): it's added from that power, not listed separately.
+const S = (label, category, cls, powers, extra = {}) => ({ label, category, cls, stats: CLASSES[cls].stats, powers, ...extra });
 export const SPIRIT_TYPES = {
-  // ---- Elementals (SR3 p.267) ---------------------------------------------
-  earth_elemental: { label: 'Earth Elemental', category: 'elemental', stats: EARTH,
-    powers: ['Materialization', 'Engulf (Earth)', 'Movement', 'Concealment', 'Immunity to Normal Weapons'] },
-  air_elemental:   { label: 'Air Elemental',   category: 'elemental', stats: AIR,
-    powers: ['Materialization', 'Engulf (Air)', 'Movement', 'Concealment', 'Immunity to Normal Weapons'] },
-  fire_elemental:  { label: 'Fire Elemental',  category: 'elemental', stats: FIRE,
-    powers: ['Materialization', 'Engulf (Fire)', 'Movement', 'Concealment', 'Immunity to Normal Weapons'] },
-  water_elemental: { label: 'Water Elemental', category: 'elemental', stats: WATER,
-    powers: ['Materialization', 'Engulf (Water)', 'Movement', 'Concealment', 'Immunity to Normal Weapons'] },
+  // ---- Elementals (SR3 p.266) ---------------------------------------------
+  air_elemental:   S('Air Elemental',   'elemental', 'air',
+    ['Engulf', 'Materialization', 'Movement', 'Noxious Breath', 'Psychokinesis'],
+    { weaknesses: ['Can be confined by airtight seals', 'Vulnerability (Earth)'] }),
+  earth_elemental: S('Earth Elemental', 'elemental', 'earth',
+    ['Engulf', 'Materialization', 'Movement'],
+    { weaknesses: ['Vulnerability (Air)'] }),
+  fire_elemental:  S('Fire Elemental',  'elemental', 'fire',
+    ['Engulf', 'Flame Aura', 'Guard', 'Materialization', 'Innate Spell (Flamethrower)'],
+    { weaknesses: ['Vulnerability (Water)'], innate: 'Flamethrower' }),
+  water_elemental: S('Water Elemental', 'elemental', 'water',
+    ['Engulf', 'Materialization', 'Movement'],
+    { weaknesses: ['Vulnerability (Fire)'] }),
 
-  // ---- Nature Spirits (SR3 pp.268–269) -----------------------------------
-  city_spirit:     { label: 'City Spirit',     category: 'nature', domain: 'Urban',    stats: MAN,
-    powers: ['Accident', 'Concealment', 'Confusion', 'Fear', 'Guard', 'Materialization', 'Search', 'Immunity to Normal Weapons'] },
-  field_spirit:    { label: 'Field Spirit',    category: 'nature', domain: 'Fields',   stats: MAN,
-    powers: ['Accident', 'Concealment', 'Guard', 'Materialization', 'Search', 'Immunity to Normal Weapons'] },
-  hearth_spirit:   { label: 'Hearth Spirit',   category: 'nature', domain: 'Hearth',   stats: MAN,
-    powers: ['Accident', 'Alienation', 'Concealment', 'Confusion', 'Guard', 'Materialization', 'Search', 'Immunity to Normal Weapons'] },
-  desert_spirit:   { label: 'Desert Spirit',   category: 'nature', domain: 'Desert',   stats: LAND,
-    powers: ['Concealment', 'Guard', 'Materialization', 'Movement', 'Search', 'Immunity to Normal Weapons'] },
-  forest_spirit:   { label: 'Forest Spirit',   category: 'nature', domain: 'Forest',   stats: LAND,
-    powers: ['Accident', 'Concealment', 'Confusion', 'Fear', 'Guard', 'Materialization', 'Immunity to Normal Weapons'] },
-  mountain_spirit: { label: 'Mountain Spirit', category: 'nature', domain: 'Mountain', stats: LAND,
-    powers: ['Accident', 'Concealment', 'Guard', 'Materialization', 'Movement', 'Search', 'Immunity to Normal Weapons'] },
-  prairie_spirit:  { label: 'Prairie Spirit',  category: 'nature', domain: 'Prairie',  stats: LAND,
-    powers: ['Accident', 'Concealment', 'Guard', 'Materialization', 'Movement', 'Search', 'Immunity to Normal Weapons'] },
-  mist_spirit:     { label: 'Mist Spirit',     category: 'nature', domain: 'Sky',      stats: SKY,
-    powers: ['Accident', 'Concealment', 'Confusion', 'Guard', 'Materialization', 'Movement', 'Immunity to Normal Weapons'] },
-  storm_spirit:    { label: 'Storm Spirit',    category: 'nature', domain: 'Sky',      stats: SKY,
-    powers: ['Concealment', 'Confusion', 'Elemental Attack (Lightning)', 'Fear', 'Materialization', 'Immunity to Normal Weapons'] },
-  wind_spirit:     { label: 'Wind Spirit',     category: 'nature', domain: 'Sky',      stats: SKY,
-    powers: ['Accident', 'Confusion', 'Guard', 'Materialization', 'Movement', 'Search', 'Immunity to Normal Weapons'] },
-  lake_spirit:     { label: 'Lake Spirit',     category: 'nature', domain: 'Waters',   stats: WATERS,
-    powers: ['Accident', 'Engulf', 'Fear', 'Guard', 'Materialization', 'Movement', 'Search', 'Immunity to Normal Weapons'] },
-  river_spirit:    { label: 'River Spirit',    category: 'nature', domain: 'Waters',   stats: WATERS,
-    powers: ['Accident', 'Concealment', 'Engulf', 'Fear', 'Guard', 'Materialization', 'Movement', 'Search', 'Immunity to Normal Weapons'] },
-  sea_spirit:      { label: 'Sea Spirit',      category: 'nature', domain: 'Waters',   stats: WATERS,
-    powers: ['Accident', 'Concealment', 'Confusion', 'Engulf', 'Fear', 'Guard', 'Materialization', 'Movement', 'Search', 'Immunity to Normal Weapons'] },
-  swamp_spirit:    { label: 'Swamp Spirit',    category: 'nature', domain: 'Waters',   stats: WATERS,
-    powers: ['Accident', 'Binding', 'Concealment', 'Confusion', 'Engulf', 'Fear', 'Guard', 'Materialization', 'Movement', 'Search', 'Immunity to Normal Weapons'] },
+  // ---- Nature Spirits (SR3 pp.267–268) -----------------------------------
+  city_spirit:     S('City Spirit',     'nature', 'man',  ['Accident', 'Concealment', 'Confusion', 'Fear', 'Guard', 'Materialization', 'Search'], { domain: 'Urban' }),
+  field_spirit:    S('Field Spirit',    'nature', 'man',  ['Accident', 'Concealment', 'Guard', 'Materialization', 'Search'], { domain: 'Fields' }),
+  hearth_spirit:   S('Hearth Spirit',   'nature', 'man',  ['Accident', 'Concealment', 'Confusion', 'Guard', 'Materialization', 'Search'], { domain: 'Hearth' }),
+  desert_spirit:   S('Desert Spirit',   'nature', 'land', ['Concealment', 'Guard', 'Materialization', 'Movement', 'Search'], { domain: 'Desert' }),
+  forest_spirit:   S('Forest Spirit',   'nature', 'land', ['Accident', 'Concealment', 'Confusion', 'Fear', 'Guard', 'Materialization'], { domain: 'Forest' }),
+  mountain_spirit: S('Mountain Spirit', 'nature', 'land', ['Accident', 'Concealment', 'Guard', 'Materialization', 'Movement', 'Search'], { domain: 'Mountain' }),
+  prairie_spirit:  S('Prairie Spirit',  'nature', 'land', ['Accident', 'Concealment', 'Guard', 'Materialization', 'Movement', 'Search'], { domain: 'Prairie' }),
+  mist_spirit:     S('Mist Spirit',     'nature', 'sky',  ['Accident', 'Concealment', 'Confusion', 'Guard', 'Materialization', 'Movement'], { domain: 'Sky' }),
+  storm_spirit:    S('Storm Spirit',    'nature', 'sky',  ['Concealment', 'Confusion', 'Fear', 'Materialization', 'Innate Spell (Lightning Bolt)'], { domain: 'Sky', innate: 'Lightning Bolt' }),
+  // Wind spirits may only attack with powers, not physically (SR3 p.267).
+  wind_spirit:     S('Wind Spirit',     'nature', 'sky',  ['Accident', 'Confusion', 'Guard', 'Materialization', 'Movement', 'Search'], { domain: 'Sky', noPhysicalAttack: true }),
+  lake_spirit:     S('Lake Spirit',     'nature', 'waters', ['Accident', 'Engulf', 'Fear', 'Guard', 'Materialization', 'Movement', 'Search'], { domain: 'Waters' }),
+  river_spirit:    S('River Spirit',    'nature', 'waters', ['Accident', 'Concealment', 'Engulf', 'Fear', 'Guard', 'Materialization', 'Movement', 'Search'], { domain: 'Waters' }),
+  sea_spirit:      S('Sea Spirit',      'nature', 'waters', ['Accident', 'Concealment', 'Confusion', 'Engulf', 'Fear', 'Guard', 'Materialization', 'Movement', 'Search'], { domain: 'Waters' }),
+  swamp_spirit:    S('Swamp Spirit',    'nature', 'waters', ['Accident', 'Binding', 'Concealment', 'Confusion', 'Engulf', 'Fear', 'Guard', 'Materialization', 'Movement', 'Search'], { domain: 'Waters' }),
 };
 
 // ---------------------------------------------------------------------------
@@ -250,9 +257,34 @@ export class SR3ESpiritSummoning {
       speaker: ChatMessage.getSpeaker({ actor: conjurer }),
       content: `
         ✅ <b>${conjurer?.name ?? 'Conjurer'}</b> successfully summoned a <b>${spiritDef.label}</b> (Force ${force}). It is bound for <b>${services} service${services !== 1 ? 's' : ''}</b>.<br>
-        <i>Powers: ${spiritDef.powers.join(', ')}.</i>
+        <i>Powers: ${spiritDef.powers.join(', ')}.</i>${spiritDef.weaknesses?.length ? `<br><i>Weaknesses: ${spiritDef.weaknesses.join('; ')}.</i>` : ''}
       `,
     });
+  }
+
+  /** Stat block written into a new spirit's Notes (SR3 pp.263–268). */
+  static _spiritNotes(spiritDef, force, stats, attack) {
+    const move = CLASSES[spiritDef.cls]?.move ?? 1;
+    let atk;
+    if (spiritDef.noPhysicalAttack) atk = 'Only with powers, not physically (SR3 p.267).';
+    else if (!attack)                atk = 'As Powers.';
+    else atk = `${attack.power}${attack.level}${attack.stun ? ' Stun' : ''}${attack.reach ? `, +${attack.reach} Reach` : ''}`
+             + (spiritDef.powers.includes('Flame Aura') ? ' (+2 Power with Flame Aura active)' : '');
+    const lines = [
+      `<p><strong>${spiritDef.label}, Force ${force}</strong>${spiritDef.domain ? ` · Domain: ${spiritDef.domain}` : ''}</p>`,
+      `<p><strong>Attacks:</strong> ${atk}</p>`,
+      `<p><strong>Powers:</strong> ${spiritDef.powers.join(', ')}</p>`,
+    ];
+    if (spiritDef.weaknesses?.length) lines.push(`<p><strong>Weaknesses:</strong> ${spiritDef.weaknesses.join('; ')}</p>`);
+    lines.push(`<p><strong>Movement:</strong> walk ${stats.quickness} m, run ${stats.quickness * move} m per Combat Turn (Running Modifier ×${move}, SR3 p.108).</p>`);
+    if (spiritDef.powers.includes('Materialization')) {
+      lines.push(`<p><strong>Immunity to Normal Weapons</strong> (from Materialization): Armor ${stats.essence * 2}; attacks with Power ${stats.essence * 2} or less have no effect. Doesn't stop combat spells or weapon foci (SR3 p.264).</p>`);
+    }
+    if (spiritDef.innate) {
+      lines.push(`<p><strong>Innate Spell (${spiritDef.innate}):</strong> cast from the Magic tab. Sorcery and Force = Essence ${stats.essence}; no Drain unless sustained, then Drain (Essence)S (SR3 p.264).</p>`);
+    }
+    lines.push(`<p><strong>Astral Combat Pool:</strong> Force × 1.5 = ${Math.floor(force * 1.5)} (SR3 p.266).</p>`);
+    return lines.join('\n');
   }
 
   // ---------------------------------------------------------------------------
@@ -289,11 +321,50 @@ export class SR3ESpiritSummoning {
           services,
           conjurerId:     conjurer?.id ?? null,
           powers:         spiritDef.powers,
+          weaknesses:     spiritDef.weaknesses ?? [],
+          movement:       CLASSES[spiritDef.cls]?.move ?? 1,
           initPhysical:   stats.initiative,        // Force + n (+1D6)
           initAstral:     stats.astralInitiative,  // Force + 20 (+1D6)
-          armorNormal:    spiritDef.powers.includes('Immunity to Normal Weapons') ? force * 2 : 0,
+          // Materialization brings Immunity to Normal Weapons: Armor 2 × Essence (SR3 p.264).
+          armorNormal:    spiritDef.powers.includes('Materialization') ? stats.essence * 2 : 0,
         },
       },
+    });
+
+    // Give the spirit its book attack and innate spell as real items, so they work
+    // through the normal melee and spellcasting flows, and a stat block in its Notes.
+    const items  = [];
+    const attack = spiritDef.noPhysicalAttack ? null : CLASSES[spiritDef.cls]?.attack?.(force);
+    if (attack) {
+      const flameAura = spiritDef.powers.includes('Flame Aura');
+      items.push({
+        name: `${spiritDef.label} attack`,
+        type: 'melee',
+        system: {
+          category: 'UNA',
+          reach:    attack.reach ?? 0,
+          damage:   `${attack.power}${attack.level}${attack.stun ? ' Stun' : ''}`,
+          notes:    `Book attack, SR3 pp.266–268.${flameAura ? ' Flame Aura adds +2 Power while it is active (SR3 p.263).' : ''}`,
+        },
+      });
+    }
+    if (spiritDef.innate && INNATE[spiritDef.innate]) {
+      items.push({
+        name: `${spiritDef.innate} (innate)`,
+        type: 'spell',
+        system: { ...INNATE[spiritDef.innate], duration: 'Instant', drain: '' },
+        flags: { The2ndChumming3e: { innate: true } },
+      });
+    }
+    let created = [];
+    if (items.length) {
+      try { created = await spirit.createEmbeddedDocuments('Item', items); }
+      catch (err) { console.error('SR3E | Could not give the spirit its attack/innate spell:', err); }
+    }
+    const atkItem = created.find(i => i.type === 'melee');
+    await spirit.update({
+      'system.equippedMelee': atkItem?.id ?? '',
+      'system.notes': SR3ESpiritSummoning._spiritNotes(spiritDef, force, stats, attack),
     });
 
     ui.notifications.info(`${spirit.name} created with ${services} service(s).`);

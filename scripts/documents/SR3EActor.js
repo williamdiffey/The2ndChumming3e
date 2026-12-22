@@ -2493,7 +2493,8 @@ _prepareCharacter(sys, attr) {
         }
 
         // Drain button always — caster pays drain regardless of hit/miss
-        const drainPayload = JSON.stringify({
+        // (except an Innate Spell, which has no Drain unless sustained, SR3 p.264).
+        const drainPayload = sc.noDrain ? null : JSON.stringify({
           actorId:          sc.attackerActorId,
           drainStr:         sc.drainStr,
           force:            sc.force,
@@ -2505,12 +2506,12 @@ _prepareCharacter(sys, attr) {
           drainTNMod:       state.glitch ? 2 : 0,   // Rule of One → +2 drain TN (SR3 p.182)
         }).replace(/'/g, '&#39;');
         const casterName = game.actors.get(sc.attackerActorId)?.name ?? 'Caster';
-        postRollHtml += `
+        postRollHtml += drainPayload ? `
           <div class="sr-soak-action">
             <button class="sr-drain-btn" data-payload='${drainPayload}'>
               ⚡ ${casterName}: Resist Drain
             </button>
-          </div>`;
+          </div>` : `<div class="sr-roll-meta">Innate Spell: no Drain unless ${casterName} sustains it, then Drain is (Essence)S (SR3 p.264).</div>`;
 
       } else if (state.isDispelRoll && state.dispelContext) {
         const dc = state.dispelContext;
@@ -5125,8 +5126,8 @@ _prepareCharacter(sys, attr) {
       html += `<div class="sr-roll-meta">✨ Spell completely defended — no damage to resist.</div>`;
     }
 
-    // Drain is always owed
-    const drainPayload = JSON.stringify({
+    // Drain is always owed (except for an Innate Spell, SR3 p.264)
+    const drainPayload = sc.noDrain ? null : JSON.stringify({
       actorId:         sc.attackerActorId,
       drainStr:        sc.drainStr,
       force,
@@ -5135,11 +5136,11 @@ _prepareCharacter(sys, attr) {
       drainIsPhysical: sc.drainIsPhysical,
       spellName:       sc.spellName,
     }).replace(/'/g, '&#39;');
-    html += `<div class="sr-soak-action">
+    html += drainPayload ? `<div class="sr-soak-action">
       <button class="sr-drain-btn" data-payload='${drainPayload}'>
         ⚡ ${casterName}: Resist Drain
       </button>
-    </div></div>`;
+    </div></div>` : `<div class="sr-roll-meta">Innate Spell: no Drain unless sustained (SR3 p.264).</div></div>`;
 
     await ChatMessage.create({ speaker: { alias: 'Spell Defense' }, content: html });
   }

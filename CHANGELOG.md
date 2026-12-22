@@ -93,7 +93,14 @@ bump, new world setting, data-model change).
 30. Spell Pool capped at Sorcery; Sorcery Rule of One adds +2 drain TN (CR 182).
 31. Astrally projecting casters take Physical drain.
 32. Conjuring Force above 2 × Magic warns (CR 188).
-33. Spirit stats from the CR 264–268 tables; Immunity to Normal Weapons (2 × Force).
+33. Spirits match the CR 266–268 tables. Attributes and initiative per type; **powers and
+    weaknesses exactly as printed** (e.g. Fire elementals gain Flame Aura, Guard and Innate Spell
+    (Flamethrower); Air gains Noxious Breath and Psychokinesis; Storm spirits get Innate Spell
+    (Lightning Bolt); invented Concealment/Alienation removed). A summoned spirit now gets its book
+    attack as a melee weapon (e.g. Earth (F+4)S, +1 Reach; wind spirits none), its innate spell as a
+    castable spell (Sorcery and Force = Essence, no Spell Pool, no Drain, CR 264), and a stat block in
+    its Notes (attacks, powers, weaknesses, walk/run rates, Immunity, Astral Combat Pool).
+    Immunity to Normal Weapons comes from Materialization: Armor 2 × Essence (CR 264).
 
 **Vehicles**
 
@@ -143,6 +150,6 @@ bump, new world setting, data-model change).
 
 ### Documentation
 55. `CLAUDE.md` updated for every change, with a note not to revert the book-checked rules.
-56. `TESTING.md` replaced with a new test plan (23 sections).
+56. `TESTING.md` replaced with a new test plan (24 sections).
 57. Rules summary: Driving Test VCR row corrected.
 58. Book text extracted to `rules pdfs/text/` (read with `pg.py`).
