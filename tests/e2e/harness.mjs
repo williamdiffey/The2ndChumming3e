@@ -38,6 +38,9 @@ const IGNORED_CONSOLE = [
 let server = null;
 let browser = null;
 let shared = null;
+let currentTest = 'login';
+/** Label errors with the test that was running (call from a beforeEach). */
+export function setCurrentTest(name) { currentTest = name; }
 
 // If the test process dies, don't leave Foundry running.
 process.on('exit', () => {
@@ -151,7 +154,7 @@ async function launch() {
     if (!IGNORED_CONSOLE.some(re => re.test(text))) errors.push(text.slice(0, 500));
   });
   page.on('pageerror', e => {
-    const text = `pageerror: ${e.message} @ ${(e.stack ?? '').split('\n').slice(1, 4).map(l => l.trim()).join(' < ')}`;
+    const text = `[${currentTest}] pageerror: ${e.message} @ ${(e.stack ?? '').split('\n').slice(1, 4).map(l => l.trim()).join(' < ')}`;
     if (!IGNORED_CONSOLE.some(re => re.test(text))) errors.push(text);
   });
   page.on('crash', () => console.error('SR3E e2e: the browser page crashed'));
@@ -215,6 +218,16 @@ export async function resetWorld(page) {
       if (app instanceof foundry.applications.api.DialogV2 || app.document) await app.close();
     }
     await Actor.deleteDocuments(game.actors.map(a => a.id));
+    // Foundry posts its welcome messages a moment after login; let them arrive before clearing.
+    if (!window.__t.welcomed) { await new Promise(r => setTimeout(r, 1500)); window.__t.welcomed = true; }
+    // Let any chat pop-up finish animating in first: Foundry throws if its card is deleted
+    // mid-animation (a test that ends on one card while the next is still posting).
+    for (let i = 0; i < 40; i++) {
+      await new Promise(r => setTimeout(r, 50));
+      const pop = document.querySelector('#chat-notifications');
+      if (!pop?.querySelector('.spacer, .message[hidden]')) break;
+    }
+    await new Promise(r => setTimeout(r, 300));
     await ChatMessage.deleteDocuments(game.messages.map(m => m.id));
     await Combat.deleteDocuments(game.combats.map(c => c.id));
     window.__t.dice.length = 0;
@@ -293,4 +306,14 @@ export function faces(n, hits) {
 /** Start an action in the page without waiting for it (it will wait on dialogs). */
 export async function start(page, fn, ...args) {
   await page.evaluate(([src, a]) => { (0, eval)(`(${src})`)(...a); }, [fn.toString(), args]);
+}
+
+/** Wait for a chat message (newer than index `after`) whose HTML matches `re`; return it. */
+export async function waitForMessage(page, re, { after = 0, timeout = 15_000 } = {}) {
+  const handle = await page.waitForFunction(([src, flags, a]) => {
+    const rx = new RegExp(src, flags);
+    const m = game.messages.contents.slice(a).find(x => rx.test(x.content));
+    return m ? { id: m.id, text: window.__t.text(m.content), html: m.content, flags: m.flags } : null;
+  }, [re.source, re.flags, after], { timeout });
+  return handle.jsonValue();
 }

@@ -20,11 +20,14 @@ export async function makeShooter(page, { karma = 0, extraItems = [] } = {}) {
 }
 
 /** Human. Body 4, QUI 4. Vest 5/3 equipped. */
-export async function makeTarget(page, { name = 'Target', karma = 0, extra = {} } = {}) {
+export async function makeTarget(page, { name = 'Target', karma = 0, extra = {}, unarmed = 0 } = {}) {
   const id = await createActor(page, {
     name, type: 'character',
     system: { attributes: attrs({ body: 4, quickness: 4, strength: 3, charisma: 3, intelligence: 3, willpower: 3 }), karmaPool: karma, ...extra },
-    items: [{ name: 'Vest', type: 'armor', system: { ballistic: 5, impact: 3 } }],
+    items: [
+      { name: 'Vest', type: 'armor', system: { ballistic: 5, impact: 3 } },
+      ...(unarmed ? [{ name: 'Unarmed Combat', type: 'skill', system: { rating: unarmed, category: 'Combat skills', linkedAttribute: 'strength' } }] : []),
+    ],
   });
   await page.evaluate(i => { const a = game.actors.get(i); return a.update({ 'system.equippedArmor': a.items.getName('Vest').id }); }, id);
   return id;
