@@ -280,16 +280,6 @@ Hooks.once('ready', async () => {
       img:  'icons/svg/mystery-man.svg',
     },
     {
-      name: 'Populate SR3E Sample Characters (1–5)',
-      path: 'scripts/macros/populate-sample-characters.js',
-      img:  'icons/svg/mystery-man.svg',
-    },
-    {
-      name: 'Populate SR3E Sample Characters (6–14)',
-      path: 'scripts/macros/populate-sample-characters-2.js',
-      img:  'icons/svg/mystery-man.svg',
-    },
-    {
       name: 'Populate SR3E Programming Agents',
       path: 'scripts/macros/populate-agents.js',
       img:  'icons/svg/mystery-man.svg',
@@ -301,10 +291,18 @@ Hooks.once('ready', async () => {
     },
   ];
 
+  // Earlier versions created macros from files that were later removed (the fetched 404 page
+  // became the macro's "script"). Delete those broken leftovers.
+  const broken = game.macros.filter(m => m.name.startsWith('Populate SR3E Sample Characters')
+    && /^\s*</.test(m.command ?? ''));
+  if (broken.length) await Macro.deleteDocuments(broken.map(m => m.id));
+
   for (const def of macros) {
     if (game.macros.find(m => m.name === def.name)) continue;
     try {
-      const src = await fetch(`systems/The2ndChumming3e/${def.path}`).then(r => r.text());
+      const res = await fetch(`systems/The2ndChumming3e/${def.path}`);
+      if (!res.ok) { console.warn(`SR3E | Macro file missing: ${def.path} (${res.status})`); continue; }
+      const src = await res.text();
       await Macro.create({ name: def.name, type: 'script', command: src, img: def.img });
       ui.notifications.info(`SR3E: "${def.name}" macro added to your macro library.`);
     } catch (err) {

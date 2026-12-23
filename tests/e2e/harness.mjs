@@ -30,8 +30,6 @@ const SCREENS     = path.join(SYSTEM_DIR, 'tests/e2e/screenshots');
 /** Console errors that are known and unrelated to the system under test. */
 const IGNORED_CONSOLE = [
   /Failed to load resource/,                 // 404s are reported separately by url
-  /Populate SR3E Sample Characters/,         // known: macro files missing (see TESTING.md)
-  /must be valid JavaScript for an asynchronous scope/,
   /showNewWorldTour/,                        // Foundry's own tour pans the (disabled) canvas
 ];
 
@@ -162,7 +160,7 @@ async function launch() {
   browser.on('disconnected', () => process.env.SR3E_DEBUG && console.error('SR3E e2e: browser disconnected'));
   if (process.env.SR3E_DEBUG) page.on('console', m => console.error('PAGE', m.type(), m.text().slice(0, 200)));
   page.on('response', r => {
-    if (r.status() === 404 && !/populate-sample-characters/.test(r.url())) errors.push(`404 ${r.url()}`);
+    if (r.status() === 404) errors.push(`404 ${r.url()}`);
   });
   // Foundry can fail the first join while it is still working out its network addresses, so
   // retry the join a few times.

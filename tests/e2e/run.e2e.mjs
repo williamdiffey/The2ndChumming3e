@@ -15,6 +15,7 @@ test('The world loads with no console errors', () => {
   assert.deepEqual(errors, []);
 });
 
+await import('./specs/compendiums.mjs');
 await import('./specs/ranged.mjs');
 await import('./specs/melee.mjs');
 await import('./specs/karma.mjs');

@@ -16,7 +16,8 @@ let idx = 0;
 
 for (const era of Object.values(raw.cyberdecks)) {
   for (const deck of era) {
-    const id = `sr3e-deck-${String(idx).padStart(4, '0')}`;
+    // Foundry needs a 16-character alphanumeric _id.
+    const id = `sr3edeck${String(idx).padStart(8, '0')}`;
     idx++;
 
     items.push(JSON.stringify({

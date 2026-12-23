@@ -33,7 +33,8 @@ function parseCost(val) {
 }
 
 const lines = raw.map((entry, i) => {
-  const id = `sr3e-armor-${String(i).padStart(4, '0')}`;
+  // Foundry needs a 16-character alphanumeric _id.
+  const id = `sr3earmor${String(i).padStart(7, '0')}`;
   const name = String(entry.Name).replace(/\s+/g, ' ').trim();
 
   const ballistic = parseIntField(entry.Ballistic);
