@@ -1121,6 +1121,23 @@ player would have seen). Tests encode **the book**, not the current code: each t
 page. When you change a rule, run `npm test`; when you add one, add a test with its page. A
 failing test means the code and the book disagree: check the book before changing either.
 
+**Browser tests — `npm run test:e2e`** (`tests/e2e/`). Starts the installed Foundry
+(`/Applications/Foundry Virtual Tabletop.app`, override with `FOUNDRY_APP`) headless on port 30013
+with a throwaway data folder in `os.tmpdir()/sr3e-e2e` (only the licence is copied from the user's
+data; the system is copied without `node_modules`, `rules pdfs`, `tests`, `rawdata`), creates a fresh
+`sr3e-e2e` world, and drives it with `playwright-core` + Playwright's `chromium-headless-shell`
+(Google Chrome quits after ~30 s on this Mac, so don't switch to it). First time:
+`npx playwright-core install chromium-headless-shell`.
+- `harness.mjs`: `openGM`, `resetWorld`, `createActor`, `rig(page, faces)` (wraps `_rollWave` and
+  `_freshKarmaDie`), `start` (run an action **without awaiting** it, since it blocks on dialogs),
+  `dialog`/`press`, `messageCount`/`nextMessage`/`waitForMessage`, `clickInMessage` (dispatches the
+  click; the sidebar is off-screen), `notes` (recorded notifications). The canvas is off
+  (`core.noCanvas`): set `SR3E_CANVAS=1` to turn it on, `SR3E_HEADED=1` to watch.
+- `fixtures.mjs`: Shooter, Target, Mage, Brawler. `specs/*.mjs`: one file per TESTING.md area,
+  test titles start with the TESTING.md number. Every console error fails the run.
+- When you change a flow, run it; when you add a button or card, add a spec step and mark the
+  TESTING.md entry 🌐.
+
 ## What is NOT yet implemented
 - Racial Reach for anything but trolls, dermal armour vs flechette (noted only)
 - Falling damage has no book page reference (the rule isn't in the extracted books)

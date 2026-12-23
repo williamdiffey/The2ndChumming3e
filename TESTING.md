@@ -27,6 +27,27 @@ several cases to check the arithmetic. A test with no 🤖 still needs the full 
 Also checked with no manual test: drain codes, spell Target codes, Conjuring Drain levels, the
 weapon range table, Magic loss from Essence.
 
+## Level 2: automated browser tests (`npm run test:e2e`)
+
+Run `npm run test:e2e` in the system folder (about 40 seconds). It starts your installed Foundry in
+the background with a **throwaway copy** of the system and a fresh test world (your own worlds,
+compendiums and settings are never touched), then clicks through the flows in a hidden browser with
+rigged dice and reads the chat cards. **34 flow tests, all passing** (last run 2026-12-23), plus two
+checks that no red console errors appear when the world loads or during the whole run.
+
+**🌐 in the plan below** = that test is clicked through in real Foundry by `npm run test:e2e`. You only
+need to look at it once for layout and readability; the numbers, buttons and card flow are checked.
+
+| File (`tests/e2e/specs/`) | Tests | What it covers |
+|---|---|---|
+| `ranged.mjs` | 13 | Combat Pool in the roll dialog, Defend/dodge, soak TN and armour switch, net staging 5j–5o, Assign Damage + Knockdown card |
+| `melee.mjs` | 6 | Reach, ties to the attacker, 0–0, 💥 explosions before the result, pool cap warning, Karma re-roll on the result card |
+| `karma.mjs` | 5 | Extra Karma dice, re-roll costs 1 then 2, buying successes burns Karma, Karma locks after Dodge / Resist |
+| `magic.mjs` | 10 | Manabolt cast TN, Spell Resistance, Drain, Spell Pool cap, Rule of One drain, projecting drain, Flamethrower soak, Conjuring cap, Fire Elemental stats/attack/powers/image, spirit Immunity to Normal Weapons |
+
+First-time setup (once): `npm install`, then `npx playwright-core install chromium-headless-shell`.
+Foundry must not already be running on port 30013.
+
 ---
 
 ## 0. Before you start
@@ -74,7 +95,7 @@ weapon range table, Magic loss from Essence.
 
 ## 4. Combat Pool cap and armour encumbrance
 
-- [ ] **4a.** Shooter fires the Predator. **Out:** Combat Pool is a box in the **Weapon Roll Options** dialog (no separate pop-up afterwards). **In:** Combat Pool 5. **Out:** a warning that the maximum is 4 (Pistols, SR3 p.43); 4 + 5 = 9 dice rolled; Combat Pool drops by 5.
+- [ ] 🌐 **4a.** Shooter fires the Predator. **Out:** Combat Pool is a box in the **Weapon Roll Options** dialog (no separate pop-up afterwards). **In:** Combat Pool 5. **Out:** a warning that the maximum is 4 (Pistols, SR3 p.43); 4 + 5 = 9 dice rolled; Combat Pool drops by 5.
 - [ ] **4a2.** Throw a grenade. **Out:** the Combat Pool box is in the AoE Weapon Roll Options dialog too.
 - [ ] 🤖 **4b.** Give Target armour 7/3. **Out:** Combat Pool tooltip shows −1 armour encumbrance ((7 − 4) ÷ 2 = 1); **Quickness stays 4**. *(L1: encumbrance maths.)*
 - [ ] 🤖 **4c.** Armour 8/3. **Out:** −2. Armour 4/3: no penalty. Put the 5/3 vest back afterwards. *(L1: encumbrance maths.)*
@@ -84,26 +105,26 @@ weapon range table, Magic loss from Essence.
 
 Shooter fires the Predator (9M) at Target. Use physical dice (shift-click) where you need exact numbers.
 
-- [ ] **5a.** The attack card no longer asks the defender about dodging **before** the roll. **Out:** after the attack roll, the card shows the base damage **9M** and a **🛡 Defend** button.
-- [ ] **5b.** Attack 0 hits. **Out:** "miss"; no Defend button.
-- [ ] **5c.** Click Defend. **Out:** the dialog offers dodge dice from Combat Pool with **TN 4**. Give Target 3 Stun boxes (Moderate, +2): **TN 6**.
+- [ ] 🌐 **5a.** The attack card no longer asks the defender about dodging **before** the roll. **Out:** after the attack roll, the card shows the base damage **9M** and a **🛡 Defend** button.
+- [ ] 🌐 **5b.** Attack 0 hits. **Out:** "miss"; no Defend button.
+- [ ] 🌐 **5c.** Click Defend. **Out:** the dialog offers dodge dice from Combat Pool with **TN 4**. Give Target 3 Stun boxes (Moderate, +2): **TN 6**.
 - [ ] **5d.** Close the Defend dialog with ✕. **Out:** the Defend button is clickable again.
-- [ ] **5e.** **Attack 3 hits, dodge 4 hits.** **Out:** clean miss.
-- [ ] **5f.** **Attack 3 hits, dodge 3 hits.** **Out:** NOT a miss (dodge must exceed). The soak card posts.
-- [ ] **5g.** Choose "No dodge". **Out:** the soak card posts straight away.
-- [ ] **5h.** Soak card: Body 4, **TN = 9 − 5 ballistic = 4**. Switch to Impact. **Out:** TN becomes 6. Switch back.
-- [ ] **5i.** Soak card has a Combat Pool box. **In:** 2. **Out:** 4 + 2 = 6 dice rolled; Target's Combat Pool drops by 2.
+- [ ] 🌐 **5e.** **Attack 3 hits, dodge 4 hits.** **Out:** clean miss.
+- [ ] 🌐 **5f.** **Attack 3 hits, dodge 3 hits.** **Out:** NOT a miss (dodge must exceed). The soak card posts.
+- [ ] 🌐 **5g.** Choose "No dodge". **Out:** the soak card posts straight away.
+- [ ] 🌐 **5h.** Soak card: Body 4, **TN = 9 − 5 ballistic = 4**. Switch to Impact. **Out:** TN becomes 6. Switch back.
+- [ ] 🌐 **5i.** Soak card has a Combat Pool box. **In:** 2. **Out:** 4 + 2 = 6 dice rolled; Target's Combat Pool drops by 2.
 
 🤖 **Net staging** (net = attack hits − dodge hits − soak hits; 2 net = 1 stage): *(L1: every row's staging maths is checked; just confirm the card shows it.)*
 
 | # | Attack | Dodge | Soak | Out |
 |---|--------|-------|------|-----|
-| - [ ] 5j | 4 | 0 | 0 | **9D** |
-| - [ ] 5k | 4 | 1 | 1 | net 2 → **9S** |
-| - [ ] 5l | 3 | 0 | 2 | net 1 → **9M** |
-| - [ ] 5m | 2 | 0 | 4 | net −2 → **9L** |
-| - [ ] 5n | 2 | 0 | 6 | net −4 → **no damage** |
-| - [ ] 5o | 8 | 0 | 0 | net 8 → **11D** (M→S→D uses 4; the other 4 add 2 Power, CR 123) |
+| - [ ] 🌐 5j | 4 | 0 | 0 | **9D** |
+| - [ ] 🌐 5k | 4 | 1 | 1 | net 2 → **9S** |
+| - [ ] 🌐 5l | 3 | 0 | 2 | net 1 → **9M** |
+| - [ ] 🌐 5m | 2 | 0 | 4 | net −2 → **9L** |
+| - [ ] 🌐 5n | 2 | 0 | 6 | net −4 → **no damage** |
+| - [ ] 🌐 5o | 8 | 0 | 0 | net 8 → **11D** (M→S→D uses 4; the other 4 add 2 Power, CR 123) |
 
 ## 6. Damage tracks
 
@@ -131,14 +152,14 @@ Shooter fires the Predator (9M) at Target. Use physical dice (shift-click) where
 
 ## 9. Melee (SR3 pp.122–123)
 
-- [ ] **9a.** Shooter (Club, reach 1) vs Target (unarmed, reach 0). **Out:** attacker TN **3**, defender TN 4, with a reach note.
+- [ ] 🌐 **9a.** Shooter (Club, reach 1) vs Target (unarmed, reach 0). **Out:** attacker TN **3**, defender TN 4, with a reach note.
 - [ ] **9b.** Make Target a troll (metatype "Troll"), both unarmed. **Out:** Target gets the −1 reach.
-- [ ] **9c.** Ties: **2 vs 2** hits. **Out:** the **attacker** wins and deals the base damage.
-- [ ] **9d.** **0 vs 0**. **Out:** nobody hits.
-- [ ] **9d2.** Rule of Six in melee: set the attacker's TN to **8** and roll until a 6 comes up. **Out:** the attacker's card has a **💥 Roll explosions** button and a "⏳ result appears when both sides are finished" note; **no result card yet**. Click it. **Out:** once both sides are finished, the result card posts **once**, counting the exploded die as a success if its total reached 8.
+- [ ] 🌐 **9c.** Ties: **2 vs 2** hits. **Out:** the **attacker** wins and deals the base damage.
+- [ ] 🌐 **9d.** **0 vs 0**. **Out:** nobody hits.
+- [ ] 🌐 **9d2.** Rule of Six in melee: set the attacker's TN to **8** and roll until a 6 comes up. **Out:** the attacker's card has a **💥 Roll explosions** button and a "⏳ result appears when both sides are finished" note; **no result card yet**. Click it. **Out:** once both sides are finished, the result card posts **once**, counting the exploded die as a success if its total reached 8.
 - [ ] **9d3.** As a player, roll the explosions for your side while the GM rolls the other side's. **Out:** the result card appears once, after the last side finishes, whichever side that is. Repeat the 💥 check for astral combat, cybercombat and a contested roll.
 - [ ] **9d4.** On a melee result card, use 🍀 Karma to re-roll failures until a re-rolled die shows a 6 below the TN. **Out:** that side's card posts again with a 💥 button; the new result card appears after you roll it.
-- [ ] 🤖 **9e.** Combat Pool above the skill rating on either side. **Out:** a warning; the roll still happens. *(L1: the pool cap.)*
+- [ ] 🤖 🌐 **9e.** Combat Pool above the skill rating on either side. **Out:** a warning; the roll still happens. *(L1: the pool cap.)*
 
 ## 10. Initiative
 
@@ -149,19 +170,19 @@ Shooter fires the Predator (9M) at Target. Use physical dice (shift-click) where
 
 ## 11. Magic
 
-- [ ] **11a. Spell Pool cap:** Mage casts with 5 Spell Pool dice (Sorcery 4). **Out:** a warning that the maximum is 4 (SR3 p.182).
-- [ ] **11b. Sorcery Rule of One:** Mage with Sorcery 1 casts until the die shows 1. **Out:** the drain card has **+2 TN** and says why.
-- [ ] **11c. Projecting drain:** Mage set to Astral, casts at Force ≤ Magic. **Out:** **Physical** drain.
-- [ ] 🤖 **11d. Elemental:** Mage casts Flamethrower Force 4, Moderate, at Target. **Out:** *(L1: Flamethrower is recognised as elemental.)*
+- [ ] 🌐 **11a. Spell Pool cap:** give the Mage Spell Pool mod +2 (6 available), then cast with 5 Spell Pool dice (Sorcery 4). **Out:** a warning that the maximum is 4 (SR3 p.182).
+- [ ] 🌐 **11b. Sorcery Rule of One:** Mage with Sorcery 1 casts until the die shows 1. **Out:** the drain card has **+2 TN** and says why.
+- [ ] 🌐 **11c. Projecting drain:** Mage set to Astral, casts at Force ≤ Magic. **Out:** **Physical** drain.
+- [ ] 🤖 🌐 **11d. Elemental:** Mage casts Flamethrower Force 4, Moderate, at Target. **Out:** *(L1: Flamethrower is recognised as elemental.)*
   - cast TN **4** (not Target's Body), staging note shown
   - a **Defend** button on the result card (no Resist Spell, no Spell Defense)
   - soak: Target's impact armour counts at half: 3 → **1**, so soak TN = 4 − 1 = **3**
   - damage is Physical
 - [ ] **11e.** Flamethrower as an area spell (AoE). **Out:** Defend goes straight to soak (no dodge).
-- [ ] **11f. Conjuring cap:** Mage (Magic 4) summons a Force 9 spirit. **Out:** a warning that Force > 2 × Magic (SR3 p.188).
+- [ ] 🌐 **11f. Conjuring cap:** Mage (Magic 4) summons a Force 9 spirit. **Out:** a warning that Force > 2 × Magic (SR3 p.188).
 - [ ] 🤖 **11f2. Magic and Essence:** Mage (Magic 4) gets a 0.2 Essence datajack. **Out:** Magic **3**, and the Cyber tab shows, under Cyberware, "⚠ Essence loss costs 1 Magic — Magic 3 (base 4, SR3 p.160)". Set base Magic to 6 (an initiate) with Essence 5.8: Magic **5**, not capped at Essence. Remove the datajack afterwards. *(L1: the Magic maths.)*
-- [ ] 🤖 **11g. Spirit stats:** summon a Fire Elemental Force 4. **Out:** Body 5, Quickness 6, Strength 2, CHA/INT/WIL 4, Reaction 5. Its image shows (no broken icon). *(L1: spirit attributes.)*
-- [ ] **11h. Spirit armour:** shoot it with the Predator (9M). **Out:** soak card shows Immunity to Normal Weapons, Armor **8**, TN **2** (minimum).
+- [ ] 🤖 🌐 **11g. Spirit stats:** summon a Fire Elemental Force 4. **Out:** Body 5, Quickness 6, Strength 2, CHA/INT/WIL 4, Reaction 5. Its image shows (no broken icon). *(L1: spirit attributes.)*
+- [ ] 🌐 **11h. Spirit armour:** shoot it with the Predator (9M). **Out:** soak card shows Immunity to Normal Weapons, Armor **8**, TN **2** (minimum).
 
 ## 12. Vehicles
 
@@ -289,18 +310,18 @@ Set-up: two PCs (side A) and two NPCs (side B) in a combat or on the scene.
 
 Set-up: Shooter's Karma Pool set to **10** on the sheet (shows **10 / 10**). Target Karma Pool 5.
 
-- [ ] 🤖 **22a.** Fire the Predator. **Out:** the dialog has **🍀 Extra Karma dice**, max 4 (the Pistols dice). Type 2. **Out:** the note turns green: "2 dice cost 3 Karma". Type 5: amber "⚠ max 4 dice". *(L1: Karma dice costs.)*
-- [ ] **22b.** Roll with 2 Karma dice. **Out:** the card label ends "+ 2 Karma dice", the card notes "🍀 Karma Pool: bought 2 extra dice (3 Karma)", and the sheet shows **7 / 10**.
+- [ ] 🤖 🌐 **22a.** Fire the Predator. **Out:** the dialog has **🍀 Extra Karma dice**, max 4 (the Pistols dice). Type 2. **Out:** the note turns green: "2 dice cost 3 Karma". Type 5: amber "⚠ max 4 dice". *(L1: Karma dice costs.)*
+- [ ] 🌐 **22b.** Roll with 2 Karma dice. **Out:** the card label ends "+ 2 Karma dice", the card notes "🍀 Karma Pool: bought 2 extra dice (3 Karma)", and the sheet shows **7 / 10**.
 - [ ] **22c.** Skill roll and attribute roll from the sheet. **Out:** both dialogs have the Extra Karma dice box (no Combat Pool box); it works like 22b.
-- [ ] **22d.** A result card with some failed dice. **Out:** a **🍀 Karma Pool (7 left)** button. Click it, choose **Re-roll**. **Out:** costs 1; a new card posts with only the failed dice re-rolled (successes kept); the old card says "Replaced by a Karma Pool card below" and all its buttons (Defend etc.) are disabled.
-- [ ] **22d2.** Attack hits; the **target's player** clicks **Dodge / Resist** before the attacker spends Karma. **Out:** the attack card's 🍀 button greys out on **every** screen (hover: "Locked: the result has already been acted on"). Reload the page: still locked. The same happens on a soak card once Assign Damage is clicked, and on a melee result card once Resist Damage is clicked.
-- [ ] **22e.** Re-roll again on the new card. **Out:** the dialog says it costs **2** (re-roll no. 2). A third re-roll costs 3.
-- [ ] **22f.** **Buy successes**: burn 2. **Out:** the success count goes up by 2; the sheet's pool drops to 8 (burned), available drops by 2. Buying with 0 successes of your own: a warning, still allowed.
+- [ ] 🌐 **22d.** A result card with some failed dice. **Out:** a **🍀 Karma Pool (7 left)** button. Click it, choose **Re-roll**. **Out:** costs 1; a new card posts with only the failed dice re-rolled (successes kept); the old card says "Replaced by a Karma Pool card below" and all its buttons (Defend etc.) are disabled.
+- [ ] 🌐 **22d2.** Attack hits; the **target's player** clicks **Dodge / Resist** before the attacker spends Karma. **Out:** the attack card's 🍀 button greys out on **every** screen (hover: "Locked: the result has already been acted on"). Reload the page: still locked. The same happens on a soak card once Assign Damage is clicked, and on a melee result card once Resist Damage is clicked.
+- [ ] 🌐 **22e.** Re-roll again on the new card. **Out:** the dialog says it costs **2** (re-roll no. 2). A third re-roll costs 3.
+- [ ] 🌐 **22f.** **Buy successes**: burn 2. **Out:** the success count goes up by 2; the sheet's pool drops to 8 (burned), available drops by 2. Buying with 0 successes of your own: a warning, still allowed.
 - [ ] **22g.** Get a Rule of One (lower the pool to 1 die and roll until it shows 1). **Out:** the dialog offers **Avoid the disaster** for 1 Karma, and Re-roll shows a ⚠ that SR3 doesn't allow it. Avoid it. **Out:** the new card has no Rule of One banner and notes "Rule of One averted".
 - [ ] **22h.** Re-roll a die so that it shows a 6 below the TN. **Out:** the new card shows the 💥 explosion button; after the explosions the 🍀 button returns.
 - [ ] **22i.** Physical dice (Shift-click) roll, then Karma re-roll. **Out:** you're asked how many successes the re-rolled failures scored.
 - [ ] **22j.** Melee: the boxing card has a **🍀 Karma** box per side (only for sides with Karma left). **In:** attacker 2. **Out:** 2 extra dice, 3 Karma spent, noted on the result card.
-- [ ] **22k.** Melee result card: a 🍀 button per side. Defender re-rolls. **Out:** a new result card; the winner/damage is recomputed; the old result's Resist button is disabled.
+- [ ] 🌐 **22k.** Melee result card: a 🍀 button per side. Defender re-rolls. **Out:** a new result card; the winner/damage is recomputed; the old result's Resist button is disabled.
 - [ ] **22l.** Astral combat, cybercombat and a contested roll: each result card has the per-side 🍀 buttons and re-posting works.
 - [ ] **22m.** As a player, click the 🍀 button on **another** player's card. **Out:** "Only … owner or the GM can spend their Karma Pool"; the button stays usable for the owner.
 - [ ] **22n.** Cancel the Karma dialog. **Out:** nothing spent; the 🍀 button is clickable again.
@@ -323,12 +344,12 @@ Raise TNs above 6 (or roll until a 6 comes up) so explosions happen.
 
 Summon each with a high Conjuring skill so it succeeds. Spirits summoned before this change keep their old setup: summon new ones.
 
-- [ ] 🤖 **24a.** Summon a Force 5 **Fire Elemental**. **Out:** the chat card lists Powers: Engulf, Flame Aura, Guard, Materialization, Innate Spell (Flamethrower), and Weaknesses: Vulnerability (Water). Sheet: B6 Q7 S3 C/I/W/E/M 5, R6. *(L1: attributes and powers.)*
+- [ ] 🤖 🌐 **24a.** Summon a Force 5 **Fire Elemental**. **Out:** the chat card lists Powers: Engulf, Flame Aura, Guard, Materialization, Innate Spell (Flamethrower), and Weaknesses: Vulnerability (Water). Sheet: B6 Q7 S3 C/I/W/E/M 5, R6. *(L1: attributes and powers.)*
 - [ ] **24b.** Its Notes show the stat block: Attacks 3M (+2 Power with Flame Aura), walk 7 m / run 21 m, Immunity Armor 10, Astral Combat Pool 7.
 - [ ] 🤖 **24c.** Its Weapons tab has **Fire Elemental attack** (3M), equipped. Attacking with it opens the normal melee card with no Default dialog: the spirit's side shows **Reaction (spirit, SR3 p.265)** with 6 dice and Combat Pool capped at 6. Same when a spirit is the defender. *(L1: spirits roll Reaction.)*
 - [ ] **24d.** Magic tab → cast **Flamethrower (innate)**. **Out:** the Force box is locked at 5 with a note; no Spell Pool prompt; it resolves as an elemental attack (TN 4, Defend button, half impact soak); the result card says no Drain instead of a Resist Drain button.
 - [ ] 🤖 **24e.** Summon an **Earth Elemental**: attack (F+4)S with Reach 1; weakness Vulnerability (Air); no Concealment power. *(L1: no Concealment.)*
 - [ ] 🤖 **24f.** Summon an **Air Elemental**: no attack weapon ("As Powers"); powers include Noxious Breath and Psychokinesis. *(L1: Air powers.)*
 - [ ] **24g.** Summon a **Storm Spirit**: Innate Spell (Lightning Bolt) castable the same way as 24d. A **Wind Spirit** gets no attack weapon.
-- [ ] **24h.** Hit a materialized spirit with a normal weapon: the soak card applies Armor 2 × Essence.
+- [ ] 🌐 **24h.** Hit a materialized spirit with a normal weapon: the soak card applies Armor 2 × Essence.
 

@@ -161,6 +161,11 @@ bump, new world setting, data-model change).
     conjuring drain, spirit attributes and powers, derived pools, wound modifiers, armour
     encumbrance, Karma and skill costs, range bands, recoil, initiative ties, melee skill choice,
     defaulting options, knockdown, Matrix and rigging helpers. Each test names its book page.
+61. **Automated browser tests (`npm run test:e2e`):** runs the installed Foundry in the background
+    with a throwaway copy of the system and a fresh test world, and clicks through 34 flows with
+    rigged dice: ranged attack → Defend → soak → assign, melee, Karma Pool, spellcasting, drain,
+    elemental manipulations and summoning. Fails on any console error. `TESTING.md` marks the
+    covered tests 🌐.
 
 ### Fixed (found by the automated tests)
 60. **Magic loss from Essence (CR 160):** Magic now drops 1 point per full point of Essence lost, or
