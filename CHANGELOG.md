@@ -154,3 +154,10 @@ bump, new world setting, data-model change).
 56. `TESTING.md` replaced with a new test plan (24 sections).
 57. Rules summary: Driving Test VCR row corrected.
 58. Book text extracted to `rules pdfs/text/` (read with `pg.py`).
+
+### Development
+59. **Automated rules tests (`npm test`):** 65 Node tests in `tests/rules/` check the rules maths
+    against the books without starting Foundry: Rule of Six, damage staging, drain, spell TNs,
+    conjuring drain, spirit attributes and powers, derived pools, wound modifiers, armour
+    encumbrance, Karma and skill costs, range bands, recoil, initiative ties, melee skill choice,
+    defaulting options, knockdown, Matrix and rigging helpers. Each test names its book page.

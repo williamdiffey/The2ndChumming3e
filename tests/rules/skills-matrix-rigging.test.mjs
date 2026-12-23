@@ -1,0 +1,45 @@
+// Skill classification, Matrix and rigging helpers (CR 63, 227; R3 145; CC 88).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadSystem, makeActor, skill, item, resetRecords } from '../helpers/foundry.mjs';
+
+const { config, SR3EActor } = await loadSystem();
+const { isActiveSkillItem, isMartialArtSkill, skillTypeForCategory } = config;
+resetRecords();
+
+test('CC 88: Martial Arts is an Active combat skill; Martial Arts Knowledge is not', () => {
+  assert.equal(skillTypeForCategory('Martial Arts'), 'active');
+  assert.equal(skillTypeForCategory('Martial Arts Knowledge'), 'knowledge');
+  assert.equal(isMartialArtSkill(skill('Karate', 4, { category: 'Martial Arts' })), true);
+  assert.equal(isMartialArtSkill(skill('MA:Karate', 4, { category: 'Martial Arts Knowledge' })), false);
+});
+
+test('Knowledge and Language skills are never rolled as Active skills, whatever their name', () => {
+  assert.equal(isActiveSkillItem(skill('Computer Theory', 5, { category: 'Knowledge' })), false);
+  assert.equal(isActiveSkillItem(skill('Japanese', 5, { category: 'Language' })), false);
+  assert.equal(isActiveSkillItem(skill('Pistols', 5, { category: 'Combat skills' })), true);
+  assert.equal(isActiveSkillItem(skill('Old skill', 5, { category: '', skillType: 'knowledge' })), false);
+  assert.equal(isActiveSkillItem(item('melee', 'Pistols')), false, 'not a skill item');
+});
+
+test('CR 227: Orthodox dumpshock level by Security Code', () => {
+  const lvl = SR3EActor._orthodoxDumpLevel;
+  assert.deepEqual(['Blue', 'Green', 'Orange', 'Red', 'Black'].map(lvl), ['L', 'M', 'S', 'D', 'D']);
+});
+
+test('R3 145: Signal Monitor degradation. 1–3 boxes +1, 4–6 +2, 7–9 +3, 10 = channel lost', () => {
+  assert.deepEqual([0, 1, 3, 4, 6, 7, 9, 10].map(SR3EActor._signalTierMod), [0, 1, 1, 2, 2, 3, 3, 0]);
+});
+
+test('CR 63: Control Pool is unmodified Reaction + 2 × VCR rating, only while rigged', () => {
+  const vcr = item('cyberware', 'VCR', { rating: 2 });
+  const rigger = makeActor(SR3EActor, {
+    attrs: { quickness: 6, intelligence: 4, reaction: { reactionBonus: 2 } },
+    items: [vcr], system: { activeVCRItemId: vcr.id },
+  });
+  assert.equal(rigger.system.attributes.reaction.base, 5);
+  const veh = mode => ({ system: { driverActorId: rigger.id, controlMode: mode } });
+  assert.equal(SR3EActor._controlPoolFor(veh('vcr')), 9, '5 + 2 × 2, wired bonus ignored');
+  assert.equal(SR3EActor._controlPoolFor(veh('rcd')), 9);
+  assert.equal(SR3EActor._controlPoolFor(veh('')), 0, 'not rigged');
+});

@@ -6,19 +6,24 @@ unless marked MD (Matrix Defragged).
 
 The previous test guide is in git (commit `a83d972`) if you need it.
 
+**Automated checks:** run `npm test` in the system folder. The 65 tests in `tests/rules/` check the
+rules maths (staging, drain, pools, costs, recoil, ranges, spirit stats…) without Foundry. Anything
+they cover only needs a quick look here: the test plan below is still needed for the chat cards,
+dialogs, buttons and how things look.
+
 ---
 
 ## 0. Before you start
 
 - [o] **Full Foundry restart** (not F5). New data fields (`sustainedSpells`, spell `elemental`, no cap on spec level) need it.
-- [0] Open the browser console (F12) and keep it visible. Note any red errors next to the test that caused them.
-- [0] Turn on **Track Ammo** in system settings (needed for the short-burst test).
+- [o] Open the browser console (F12) and keep it visible. Note any red errors next to the test that caused them.
+- [o] Turn on **Track Ammo** in system settings (needed for the short-burst test).
 
 **Test actors** (make these once; the tests refer to them by name):
 
 | Name | Setup |
 |------|-------|
-| **Shooter** | Human. QUI 5, INT 5, WIL 4 (Combat Pool 7). Pistols 4 with spec "Ares Predator" level 1. Firearm *Ares Predator*, 9M, SA, Heavy Pistol, 15(c), loaded. No SMG skill. An SMG item. |[0]
+| **Shooter** | Human. QUI 5, INT 5, WIL 4 (Combat Pool 7). Pistols 4 with spec "Ares Predator" level 1. Firearm *Ares Predator*, 9M, SA, Heavy Pistol, 15(c), loaded. No SMG skill. An SMG item. |[o]
 | **Target** | Human. Body 4, QUI 4. Armour *Vest* 5/3 equipped. No Athletics. | [0]
 | **Mage** | Human. INT 5, WIL 5, Magic 4, CHA 4. Sorcery 4, Conjuring 4. Spells: *Manabolt* (combat, Mana, target W, drain (DL)) and *Flamethrower* (combat, Physical, LOS, **Elemental** ticked, drain (DL+1)). |
 | **Rigger** | Human. QUI 4, INT 6 (Reaction base 5). VCR rating 1 (cyberware). Car 4, Gunnery 4. Combat Pool 7. |[]

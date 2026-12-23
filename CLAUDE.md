@@ -1112,6 +1112,15 @@ button so the HUD never sprawls. (`runDrivingTest` warns if the vehicle has no l
 - New spec bought at base + 1. Number of specs ≤ the linked Attribute; spec rating ≤ 2 × base
   (base 1 → 3). Both are warned, not blocked. Spec `level` (dice over base) has no schema max.
 
+## Automated tests — `npm test`
+
+`tests/rules/*.test.mjs` (Node's built-in test runner, no install) load the real system modules
+with stand-ins for Foundry's globals (`tests/helpers/foundry.mjs`: `loadSystem`, `makeActor`,
+`skill`, `item`, `withDice` to rig dice faces, and `dialogs` / `chat` / `notes` to read what a
+player would have seen). Tests encode **the book**, not the current code: each title names its
+page. When you change a rule, run `npm test`; when you add one, add a test with its page. A
+failing test means the code and the book disagree: check the book before changing either.
+
 ## What is NOT yet implemented
 - Racial Reach for anything but trolls, dermal armour vs flechette (noted only)
 - Falling damage has no book page reference (the rule isn't in the extracted books)
