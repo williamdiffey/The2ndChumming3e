@@ -17,7 +17,9 @@ test('The world loads with no console errors', () => {
 });
 
 const SPECS = ['compendiums', 'basics', 'ranged', 'melee', 'karma', 'magic', 'ammo', 'knockdown', 'fulldefense',
-  'vehicles', 'matrix', 'gmtools','sheets','tooltips'];
+  'vehicles', 'matrix', 'gmtools','sheets','tooltips','ramming','explosions','players'];
+// Specs that need the game canvas run only with SR3E_CANVAS=1 (npm run test:e2e:canvas).
+if (process.env.SR3E_CANVAS) SPECS.push('canvas');
 const only = process.env.SR3E_SPECS?.split(',').map(x => x.trim()).filter(Boolean);
 for (const name of SPECS) if (!only || only.includes(name)) await import(`./specs/${name}.mjs`);
 

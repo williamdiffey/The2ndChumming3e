@@ -162,12 +162,15 @@ bump, new world setting, data-model change).
     encumbrance, Karma and skill costs, range bands, recoil, initiative ties, melee skill choice,
     defaulting options, knockdown, Matrix and rigging helpers. Each test names its book page.
 61. **Automated browser tests (`npm run test:e2e`):** runs the installed Foundry in the background
-    with a throwaway copy of the system and a fresh test world, and clicks through 121 flows with
+    with a throwaway copy of the system and a fresh test world, and clicks through 143 of the `TESTING.md` checks with
     rigged dice: ranged attack → Defend → soak → assign, ammunition types, defaulting, Knockdown,
-    Full Defense, melee, Karma Pool, spellcasting, drain,
-    elemental manipulations, summoning, the Driving Test, vehicle gunnery, MIJI, cybercombat,
-    dumpshock and Convergence, every GM tool, the Surprise Test and the Chase Open Test, and every
-    compendium. Fails on any console error. `TESTING.md` marks the covered tests 🌐.
+    Full Defense, melee, Karma Pool, spellcasting, drain, elemental manipulations, summoning and
+    innate spells, the Driving Test, vehicle gunnery, ramming, MIJI and the other EW tests,
+    cybercombat, dumpshock and Convergence, every GM tool, the Surprise Test and its warnings, the
+    Chase Open Test, Karma advancement, martial arts, page-reference tooltips, the Rules Reference
+    window, every compendium, and a second browser logged in as a player. `npm run test:e2e:canvas`
+    adds grenades and the Token HUD on a real canvas. Fails on any console error. `TESTING.md`
+    marks the covered tests 🌐.
 
 ### Fixed (found by the automated tests)
 60. **Magic loss from Essence (CR 160):** Magic now drops 1 point per full point of Essence lost, or
@@ -195,3 +198,7 @@ bump, new world setting, data-model change).
 67. **Spirit Essence (CR 264–267):** a summoned spirit's Essence was recalculated as 6 minus
     cyberware, so every innate spell cast at Force 6 whatever the spirit's Force, and spirits below
     Force 6 lost Magic for "missing" Essence. A spirit's Essence and Magic now stay at its Force.
+68. **Bows, crossbows and thrown weapons (CR 86):** none of their categories were linked to a
+    skill, so they all looked for a "Firearms" skill and asked even a character with the right skill
+    to default. Bows, crossbows and slings now use Projectile Weapons; throwing knives, shuriken,
+    grenades and anything else thrown use Throwing Weapons. Both default to Strength.

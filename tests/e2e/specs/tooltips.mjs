@@ -111,4 +111,22 @@ describe('Page-reference tooltips and the Rules Reference window', () => {
     const main = await frame.locator('#main').innerText();
     assert.match(main, /Jacked-in rigger \(VCR\)\s*[-−]VCR rating; [-−]\(VCR x 2\) in combat/);
   });
+
+  test('20f: the combat tracker Action Tracker buttons show CR 105–107 (the Token HUD needs the canvas)', async () => {
+    const combatId = await page.evaluate(async ([a, b]) => {
+      const c = await Combat.create({ scene: null, active: true });
+      await c.createEmbeddedDocuments('Combatant', [{ actorId: a, initiative: 12 }, { actorId: b, initiative: 8 }]);
+      await c.update({ round: 1, turn: 0 });
+      return c.id;
+    }, [shooter, target]);
+    await page.evaluate(() => ui.sidebar.changeTab('combat', 'primary'));
+    await page.evaluate(() => ui.combat.render(true));
+    const tracker = page.locator('#combat .sr3e-action-tracker').first();
+    await tracker.waitFor({ state: 'attached', timeout: 10_000 });
+    const tips = await page.locator('#combat .sr3e-action-tracker button').evaluateAll(b => b.map(x => x.dataset.tooltip ?? ''));
+    assert.ok(tips.length >= 2);
+    for (const t of tips) assert.match(t, /📖 CR 105–107/);
+    await page.evaluate(id => game.combats.get(id).delete(), combatId);
+  });
 });
+

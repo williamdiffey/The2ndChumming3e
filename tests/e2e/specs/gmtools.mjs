@@ -4,6 +4,7 @@ import { describe, test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import * as H from '../harness.mjs';
 import { makeShooter, makeTarget, makeRigger, makeCar } from '../fixtures.mjs';
+import { fire, startMelee } from '../flows.mjs';
 
 let page;
 
@@ -118,4 +119,94 @@ describe('GM tools (Rollable Tables tab)', () => {
     const res = await page.evaluate(() => window.__t.open);
     assert.equal(res.highest, 14, '6 + 6 + 2');
   });
+
+  const UNARMED = { name: 'Unarmed Combat', type: 'skill', system: { rating: 3, category: 'Combat skills', linkedAttribute: 'strength' } };
+  const warnings = async () => (await H.notes(page)).filter(n => n.kind === 'warn').map(n => n.msg).join(' | ');
+
+  /** Surprise Test where the Target (side B, no ambush) rolls 0 and the Shooter 3: Target is surprised. */
+  async function targetSurprised() {
+    await H.resetWorld(page);
+    const shooter = await makeShooter(page, { extraItems: [UNARMED] });
+    const target  = await makeTarget(page, { unarmed: 3 });
+    const npc2    = await makeTarget(page, { name: 'Bystander', unarmed: 3 });
+    await H.start(page, () => game.sr3e.SR3ESurprise.open());
+    const d = await H.dialog(page, 'Surprise Test');
+    const row = id => d.locator(`tr.sp-row[data-id="${id}"]`);
+    await row(shooter).locator('.sp-side').selectOption('A');
+    await row(target).locator('.sp-side').selectOption('B');
+    if (await row(npc2).count()) await row(npc2).locator('.sp-in').uncheck();
+    await H.rig(page, [5, 5, 5, 2, 2, 2, 2, 2]);
+    const before = await H.messageCount(page);
+    await H.press(d, 'Roll Surprise');
+    const card = await H.nextMessage(page, before);
+    await page.waitForFunction(([t, s]) => game.sr3e.SR3ESurprise.isSurprisedBy(t, s), [target, shooter]);
+    return { shooter, target, npc2, card };
+  }
+
+  test('19d: the physical-dice option asks for each character\'s successes', async () => {
+    await H.resetWorld(page);
+    const shooter = await makeShooter(page);
+    const target  = await makeTarget(page);
+    await H.start(page, () => game.sr3e.SR3ESurprise.open());
+    const d = await H.dialog(page, 'Surprise Test');
+    await d.locator(`tr.sp-row[data-id="${shooter}"] .sp-side`).selectOption('A');
+    await d.locator(`tr.sp-row[data-id="${target}"] .sp-side`).selectOption('B');
+    await d.locator('#sp-physical').check();
+    const before = await H.messageCount(page);
+    await H.press(d, 'Roll Surprise');
+    for (const [name, n] of [['Shooter', 2], ['Target', 1]]) {
+      const p = await H.dialog(page, `Surprise: ${name} (Reaction)`);
+      await p.locator('#phys-successes').fill(String(n));
+      await H.press(p, 'Confirm');
+    }
+    const card = await H.nextMessage(page, before);
+    assert.match(card.text, /Shooter\s*A\s*5 vs 4\s*2/);
+    assert.match(card.text, /Target\s*B\s*3 vs 4\s*1/);
+  });
+
+  test('19f: a surprised defender who adds Combat Pool to a dodge is warned; the dodge proceeds', async () => {
+    const { shooter, target } = await targetSurprised();
+    const msg = await fire(page, shooter, target, { faces: H.faces(5, 2) });
+    await H.clearNotes(page);
+    await H.rig(page, [5]);
+    const before = await H.messageCount(page);
+    await H.clickInMessage(page, msg.id, '.sr-defend-btn');
+    const dlg = await H.dialog(page, 'Dodge');
+    assert.match(await dlg.innerText(), /was surprised by Shooter: no Combat Pool/);
+    await dlg.locator('#dg-dice').fill('1');
+    await H.press(dlg, 'Dodge');
+    await H.nextMessage(page, before);
+    assert.match(await warnings(), /Target was surprised by Shooter and can't use Combat Pool to defend against them \(SR3 p\.109\)/);
+  });
+
+  test('19g/19h: melee warns when the surprised PC attacks, or defends with pool, against who surprised them; not against anyone else', async () => {
+    const { shooter, target, npc2 } = await targetSurprised();
+    // The surprised Target attacks the Shooter.
+    let card = await startMelee(page, target, shooter);
+    await H.clearNotes(page);
+    await H.rig(page, [...H.faces(3, 1), ...H.faces(3, 1)]);
+    let before = await H.messageCount(page);
+    await H.clickInMessage(page, card.id, '.sr-melee-roll-btn');
+    await H.waitForMessage(page, /Result/, { after: before });
+    assert.match(await warnings(), /Target was surprised by Shooter and can't act against them/);
+    // The Shooter attacks; the Target defends with Combat Pool.
+    card = await startMelee(page, shooter, target);
+    await page.locator(`#chat [data-message-id="${card.id}"] .sr-melee-def-pool`).first().fill('1');
+    await H.clearNotes(page);
+    await H.rig(page, [...H.faces(3, 1), ...H.faces(4, 1)]);
+    before = await H.messageCount(page);
+    await H.clickInMessage(page, card.id, '.sr-melee-roll-btn');
+    await H.waitForMessage(page, /Result/, { after: before });
+    assert.match(await warnings(), /Target was surprised by Shooter and can't use Combat Pool to defend against them/);
+    // 19h: against the Bystander, who didn't surprise them: no warning.
+    card = await startMelee(page, target, npc2);
+    await page.locator(`#chat [data-message-id="${card.id}"] .sr-melee-def-pool`).first().fill('1');
+    await H.clearNotes(page);
+    await H.rig(page, [...H.faces(3, 1), ...H.faces(4, 1)]);
+    before = await H.messageCount(page);
+    await H.clickInMessage(page, card.id, '.sr-melee-roll-btn');
+    await H.waitForMessage(page, /Result/, { after: before });
+    assert.doesNotMatch(await warnings(), /surprised/);
+  });
 });
+

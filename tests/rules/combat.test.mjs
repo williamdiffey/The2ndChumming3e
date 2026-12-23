@@ -182,3 +182,24 @@ test('CR 124: knockdown only follows combat strikes', () => {
   const kd = SR3EActor._knockdownCtx({ attackerActorId: 'x', isMelee: true, ammoType: 'gel' }, res);
   assert.deepEqual(kd, { power: 9, level: 'M', isMelee: true, strikerActorId: 'x', gel: true });
 });
+
+test('CR 86: bows and crossbows use Projectile Weapons; anything thrown, grenades included, uses Throwing Weapons', async () => {
+  const weapon = (type, name, system = {}, extra = {}) => new SR3EItem({ id: `w${name}`, type, name, system, ...extra });
+  const bowCats   = ['Bow', 'LCB', 'MCB', 'HCB', 'SL'];
+  const thrownCats = SR3E.thrownCategories.filter(c => c !== 'other');
+  for (const c of bowCats)
+    assert.equal(weapon('projectile', `Weapon ${c}`, { category: c })._getWeaponSkill(), 'Projectile Weapons', c);
+  for (const c of thrownCats)
+    assert.equal(weapon('thrown', `Weapon ${c}`, { category: c })._getWeaponSkill(), 'Throwing Weapons', c);
+  // Uncategorised items fall back by type, and both default to Strength.
+  assert.equal(weapon('thrown', 'Rock')._getWeaponSkill(), 'Throwing Weapons');
+  assert.equal(weapon('projectile', 'Odd Bow')._getDefaultAttribute(), 'strength');
+
+  // A grenade thrower with Throwing Weapons rolls the skill; no Default dialog.
+  const actor = makeActor(SR3EActor, { items: [skill('Throwing Weapons', 4)] });
+  const nade  = weapon('thrown', 'HE Grenade', { category: 'GR', damage: '10S' }, { parent: actor });
+  const before = dialogs.length;
+  const sk = await nade._resolveAttackSkill(actor, 4);
+  assert.equal(sk.pool, 4);
+  assert.equal(dialogs.length, before, 'no Default dialog');
+});

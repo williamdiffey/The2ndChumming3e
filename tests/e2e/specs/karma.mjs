@@ -2,7 +2,7 @@
 import { describe, test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import * as H from '../harness.mjs';
-import { makeShooter, makeTarget } from '../fixtures.mjs';
+import { makeShooter, makeTarget, makeHost, makeDecker } from '../fixtures.mjs';
 
 let page, shooter;
 
@@ -173,6 +173,63 @@ describe('Karma Pool on plain rolls (CR 246)', () => {
     assert.equal(await H.messageCount(page), before + 1, 'no new card');
     dlg = await openKarma(msg);                            // clickable again
     await H.press(dlg, 'Cancel');
+  });
+});
+
+describe('Karma Pool on other opposed tests (CR 246)', () => {
+  before(async () => { ({ page } = await H.openGM()); });
+
+  /** Spend one re-roll from `who`'s 🍀 button on a result card; return the new result card. */
+  async function rerollOn(res, who, faces, resultRe) {
+    const n = await H.messageCount(page);
+    await page.locator(`#chat [data-message-id="${res.id}"] .sr-opposed-karma-btn`, { hasText: who }).first().dispatchEvent('click');
+    const dlg = await H.dialog(page, `${who} — Karma Pool`);
+    await H.rig(page, faces);
+    await H.press(dlg, 'Spend Karma');
+    return H.waitForMessage(page, resultRe, { after: n });
+  }
+
+  test('22l: cybercombat result cards carry per-side 🍀 buttons and re-post', async () => {
+    await H.resetWorld(page);
+    const host  = await makeHost(page, { system: 6 });
+    const alice = await makeDecker(page, { name: 'Alice', hostId: host });
+    const bob   = await makeDecker(page, { name: 'Bob', hostId: host });
+    for (const id of [alice, bob]) await page.evaluate(i => game.actors.get(i).update({ 'system.karmaPool': 3 }), id);
+    let before = await H.messageCount(page);
+    await H.start(page, id => game.actors.get(id).rollCybercombat(), alice);
+    await H.press(await H.dialog(page, 'Cybercombat'), 'Confirm');
+    const card = await H.nextMessage(page, before);
+    await H.rig(page, [5, 2, 2, 2, 5, 5, 2, 2]);   // Alice 1, Bob 2
+    before = await H.messageCount(page);
+    await H.clickInMessage(page, card.id, '.sr-cc-roll-btn');
+    const res = await H.waitForMessage(page, /Cybercombat Result/, { after: before });
+    assert.equal(await page.locator(`#chat [data-message-id="${res.id}"] .sr-opposed-karma-btn`).count(), 2);
+    const res2 = await rerollOn(res, 'Alice', [5, 5, 5], /Cybercombat Result/);
+    assert.match(res2.text, /4 vs 2/);
+    assert.match(res2.text, /Alice re-rolled 3 failed dice \(1 Karma\)/);
+  });
+
+  test('22l: contested result cards carry per-side 🍀 buttons and re-post', async () => {
+    await H.resetWorld(page);
+    const a = await makeShooter(page, { karma: 3 });
+    const b = await makeTarget(page, { karma: 3 });
+    await H.start(page, id => game.sr3e.SR3EActor.openContestedDialog(game.actors.get(id)), a);
+    const d = await H.dialog(page, 'Contested Roll Setup');
+    await d.locator('#atk-actor').selectOption(a);
+    await d.locator('#opp-actor').selectOption(b);
+    await d.locator('#atk-pool').fill('3');
+    await d.locator('#opp-pool').fill('3');
+    let before = await H.messageCount(page);
+    await H.press(d, 'Continue');
+    const card = await H.waitForMessage(page, /sr-contested-roll-btn/, { after: before });
+    await H.rig(page, [5, 2, 2, 5, 5, 2]);         // Shooter 1, Target 2
+    before = await H.messageCount(page);
+    await H.clickInMessage(page, card.id, '.sr-contested-roll-btn');
+    const res = await H.waitForMessage(page, /— Result/, { after: before });
+    assert.match(res.text, /Target wins! 1 vs 2|2 vs 1/);
+    assert.equal(await page.locator(`#chat [data-message-id="${res.id}"] .sr-opposed-karma-btn`).count(), 2);
+    const res2 = await rerollOn(res, 'Shooter', [5, 5], /— Result/);
+    assert.match(res2.text, /Shooter wins! 3 vs 2/);
   });
 });
 

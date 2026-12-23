@@ -2108,6 +2108,22 @@ static get WEAPON_SKILL_MAP() {
     'Flthr':  { skill: 'Spray Weapons',  attribute: 'strength' },
     'MulWea': { skill: 'Pistols',        attribute: 'quickness' },
 
+    // Muscle-powered projectile weapons -> Projectile Weapons (SR3 p.86)
+    'Bow': { skill: 'Projectile Weapons',   attribute: 'strength' },
+    'LCB': { skill: 'Projectile Weapons',   attribute: 'strength' },
+    'MCB': { skill: 'Projectile Weapons',   attribute: 'strength' },
+    'HCB': { skill: 'Projectile Weapons',   attribute: 'strength' },
+    'SL':  { skill: 'Projectile Weapons',   attribute: 'strength' },
+
+    // Anything thrown by the user, grenades included -> Throwing Weapons (SR3 p.86)
+    'TK':   { skill: 'Throwing Weapons',    attribute: 'strength' },
+    'SH':   { skill: 'Throwing Weapons',    attribute: 'strength' },
+    'Imp':  { skill: 'Throwing Weapons',    attribute: 'strength' },
+    'Ctrp': { skill: 'Throwing Weapons',    attribute: 'strength' },
+    'GR':   { skill: 'Throwing Weapons',    attribute: 'strength' },
+    'BOL':  { skill: 'Throwing Weapons',    attribute: 'strength' },
+    'THR':  { skill: 'Throwing Weapons',    attribute: 'strength' },
+
     // Melee Weapons - Armed Combat
     'EDG': { skill: 'Edged Weapons',        attribute: 'strength' },
     'CLB': { skill: 'Clubs',               attribute: 'strength' },
@@ -2146,10 +2162,11 @@ _getWeaponSkill() {
     return SR3EItem.WEAPON_SKILL_MAP[code].skill;
   }
   
-  // Fallback based on item type
+  // Fallback based on item type (SR3 p.86)
   if (this.type === 'firearm') return 'Firearms';
   if (this.type === 'melee') return 'Armed Combat';
-  if (this.type === 'bow') return 'Projectile Weapons';
+  if (this.type === 'thrown') return 'Throwing Weapons';
+  if (this.type === 'projectile') return 'Projectile Weapons';
   
   return 'Firearms';
 }
@@ -2168,7 +2185,7 @@ _getDefaultAttribute() {
   // Fallbacks
   if (this.type === 'firearm') return 'quickness';
   if (this.type === 'melee') return 'strength';
-  if (this.type === 'bow') return 'strength';
+  if (this.type === 'thrown' || this.type === 'projectile') return 'strength';
 
   return 'quickness';
 }

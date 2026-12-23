@@ -24,7 +24,7 @@ async function fireSMG(shooter, choose) {
 describe('Basics: Rule of One, defaulting, damage, initiative (SR3 pp.38, 84–87, 101, 125–126)', () => {
   before(async () => { ({ page } = await H.openGM()); });
 
-  test('1a/1b: Rule of One only when every die shows 1; no SR4 glitch (SR3 p.38)', async () => {
+  test('1a/1b/1c: Rule of One only when every die shows 1; no SR4 glitch (SR3 p.38)', async () => {
     await H.resetWorld(page);
     const t = await makeTarget(page);
     await H.rig(page, [1]);
@@ -37,6 +37,13 @@ describe('Basics: Rule of One, defaulting, damage, initiative (SR3 pp.38, 84–8
     await page.evaluate(id => game.actors.get(id).rollPool(2, 4, 'Body'), t);
     card = await H.nextMessage(page, before);
     assert.doesNotMatch(card.text, /RULE OF ONE|glitch/i);
+    // 1c: four 1s out of six dice is nothing special any more.
+    await H.rig(page, [1, 1, 1, 1, 3, 2]);
+    before = await H.messageCount(page);
+    await page.evaluate(id => game.actors.get(id).rollPool(6, 4, 'Body'), t);
+    card = await H.nextMessage(page, before);
+    assert.doesNotMatch(card.text, /RULE OF ONE|glitch/i);
+    assert.match(card.text, /1s: 4/);
   });
 
   test('2c: sustaining a spell adds nothing to Spell Resistance (SR3 p.183)', async () => {

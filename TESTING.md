@@ -8,7 +8,7 @@ The previous test guide is in git (commit `a83d972`) if you need it.
 
 ## Level 1: automated rules checks (`npm test`)
 
-Run `npm test` in the system folder. **69 tests, all passing** (last run 2026-12-23). They load the
+Run `npm test` in the system folder. **72 tests, all passing** (last run 2026-12-23). They load the
 real system code without Foundry and check the numbers against the books.
 
 **🤖 in the plan below** = the maths for that test is already checked automatically. You only need to
@@ -19,9 +19,9 @@ several cases to check the arithmetic. A test with no 🤖 still needs the full 
 |---|---|---|
 | `dice.test.mjs` | 6 | Rule of Six: successes, explosions below the TN, stopping at the TN, 20,000 random rolls (CR 38) |
 | `damage.test.mjs` | 5 | Damage codes incl. Strength codes, staging up, past Deadly adds Power, net staging down, Stun stays Stun (CR 110–123) |
-| `magic.test.mjs` | 15 | Drain TN and level codes, spell Target TNs and resistance attribute, elemental spells, Conjuring Drain levels, elemental attributes and powers, Magic loss from Essence (CR 160–196, 266–267) |
+| `magic.test.mjs` | 16 | Drain TN and level codes, spell Target TNs and resistance attribute, elemental spells, Conjuring Drain levels, elemental attributes and powers, Magic loss from Essence, a spirit's Essence = Force (CR 160–196, 264–267) |
 | `character.test.mjs` | 18 | Reaction, Initiative, Combat/Spell/Astral/Hacking/Karma pools, wound modifiers, armour encumbrance, sustaining +2, Karma dice costs, skill and spec costs, racial limits (CR 43–44, 126, 178, 245–246, 285; MD 11) |
-| `combat.test.mjs` | 20 | Range table and range TNs, grenade TNs, magazines, recoil for every fire mode, initiative tie order, melee skill choice, Martial Arts vs Knowledge, spirits roll Reaction, Combat Pool cap, Default dialog options and warnings, knockdown triggers (CR 84–124, 265) |
+| `combat.test.mjs` | 22 | Range table and range TNs, grenade TNs, magazines, recoil for every fire mode, initiative tie order, melee skill choice, Martial Arts vs Knowledge, spirits roll Reaction, Combat Pool cap, Default dialog options and warnings incl. VCR, bows/crossbows → Projectile Weapons and thrown weapons → Throwing Weapons, knockdown triggers (CR 84–124, 265, 301) |
 | `skills-matrix-rigging.test.mjs` | 5 | Active vs Knowledge skills, Orthodox dumpshock level, Signal Monitor tiers, Control Pool (CR 63, 227; R3 145; CC 88) |
 
 Also checked with no manual test: drain codes, spell Target codes, Conjuring Drain levels, the
@@ -29,11 +29,14 @@ weapon range table, Magic loss from Essence.
 
 ## Level 2: automated browser tests (`npm run test:e2e`)
 
-Run `npm run test:e2e` in the system folder (about a minute). It starts your installed Foundry in
+Run `npm run test:e2e` in the system folder (about 2 minutes). It starts your installed Foundry in
 the background with a **throwaway copy** of the system and a fresh test world (your own worlds,
 compendiums and settings are never touched), then clicks through the flows in a hidden browser with
-rigged dice and reads the chat cards. **121 flow tests, all passing** (last run 2026-12-23), plus two
+rigged dice and reads the chat cards. **139 tests, all passing** (last run 2026-12-23), covering **140 entries** in the plan below (the canvas run adds 3 more), plus two
 checks that no red console errors appear when the world loads or during the whole run.
+
+Grenades and the Token HUD need the game map, which the main run switches off for speed. Run
+`npm run test:e2e:canvas` for those (about 30 seconds more); entries it covers say *(canvas run)*.
 
 **🌐 in the plan below** = that test is clicked through in real Foundry by `npm run test:e2e`. You only
 need to look at it once for layout and readability; the numbers, buttons and card flow are checked.
@@ -42,18 +45,22 @@ need to look at it once for layout and readability; the numbers, buttons and car
 |---|---|---|
 | `ranged.mjs` | 13 | Combat Pool in the roll dialog, Defend/dodge, soak TN and armour switch, net staging 5j–5o, Assign Damage + Knockdown card |
 | `melee.mjs` | 8 | Reach, ties to the attacker, 0–0, 💥 explosions before the result, pool cap warning, Karma re-roll on the result card, Karma dice on the boxing card, a Karma re-roll that needs 💥 (9d4) |
-| `karma.mjs` | 9 | Extra Karma dice, re-roll costs 1 then 2, buying successes burns Karma, Karma locks after Dodge / Resist, avoiding a Rule of One, 💥 after a re-roll, physical-dice re-rolls, cancelling |
+| `karma.mjs` | 11 | Extra Karma dice, re-roll costs 1 then 2, buying successes burns Karma, Karma locks after Dodge / Resist, avoiding a Rule of One, 💥 after a re-roll, physical-dice re-rolls, cancelling, 🍀 on cybercombat and contested results |
 | `magic.mjs` | 13 | Manabolt cast TN, Spell Resistance, Drain, Spell Pool cap, Rule of One drain, projecting drain, Flamethrower soak, Conjuring cap, Fire Elemental stats/attack/powers/image, spirit Immunity to Normal Weapons, spirit Notes stat block, innate spells (Flamethrower, Lightning Bolt), Wind Spirit has no weapon |
 | `vehicles.mjs` | 5 | Driving Test pool and TN (12a–12d), gunnery sensor/manual TNs and dice, wounds, Combat Pool cap, MIJI 💥 window (23a) |
 | `matrix.mjs` | 6 | Cybercombat tie to the defender, dumpshock VR-Cold / VR-Hot / Tortoise / AR, typed Power, Convergence |
-| `gmtools.mjs` | 5 | All nine Rollable Tables tools open; Surprise Test TNs, complete surprise, ties, warning and 🧹 Clear; Chase Open Test |
+| `gmtools.mjs` | 8 | All nine Rollable Tables tools open; Surprise Test TNs, complete surprise, ties, physical dice, the warnings on attack, dodge and melee (and none against others), 🧹 Clear; Chase Open Test |
 | `compendiums.mjs` | 2 | Every compendium opens with valid IDs and loads an entry; startup macros are real scripts |
 | `basics.mjs` | 13 | Rule of One banner, sustaining vs Spell Resistance, defaulting to skill/attribute/VCR Reaction, grenade Combat Pool, Defend ✕, Stun overflow, overflow vs Body, troll reach, VCR and AR initiative, area-spell target list |
 | `ammo.mjs` | 10 | APDS, flechette, gel (and its Knockdown TN), explosive misfire, short burst, vehicle Power halving and the Light warning, AV ammo, vehicle dodge |
 | `knockdown.mjs` | 9 | Knockdown TN and successes needed for each level, prone/stagger/standing, Deadly, melee Strength TN, defender wins, no card for vehicles |
 | `fulldefense.mjs` | 7 | Full Defense checkbox and sheet toggle, no Combat Pool, block, Defend button, dodge then two-step staging, clean miss |
 | `sheets.mjs` | 13 | Karma advancement costs and warnings (attributes, troll limits, specs), item-sheet spec levels, Martial Arts styles (custom names, maneuvers, Strength, used for unarmed), MA Knowledge (never in combat), Karma dice on skill/attribute rolls, Karma ↺, NPC Karma Pool |
-| `tooltips.mjs` | 8 | Page references on sheets, vehicle sheet, GM tools, chat cards (log and pop-up), Matrix tab; no repeats after re-renders; the Rules Reference window opens from the sheet menu, searches and shows the Driving Test table |
+| `tooltips.mjs` | 9 | Page references on sheets, vehicle sheet, GM tools, chat cards (log and pop-up), Matrix tab, combat-tracker Action Tracker; no repeats after re-renders; the Rules Reference window opens from the sheet menu, searches and shows the Driving Test table |
+| `ramming.mjs` | 4 | Ramming Power and the rammer's reduction, vehicle soak with Crash Test note, occupants at the level the vehicle took, seat belt and impact armour, full soak spares occupants; sustaining adds nothing to collision resistance but +2 to Drain |
+| `explosions.mjs` | 4 | The 💥 window: no window without 6s, ✕ still rolls, EW tests use it; the Surprise Test explodes silently |
+| `canvas.mjs` | 3 | *(canvas run)* A real click on the map to aim a grenade: blast falloff offensive/defensive, Impact armour on the blast soak, wound modifier on the throw TN; the Token HUD 🎯 tooltip |
+| `players.mjs` | 2 | A second browser logged in as a player: the player and the GM each roll their side's 💥 and the result posts once, whoever finishes last; a player can't spend another character's Karma |
 
 First-time setup (once): `npm install`, then `npx playwright-core install chromium-headless-shell`.
 Foundry must not already be running on port 30013.
@@ -82,7 +89,7 @@ Foundry must not already be running on port 30013.
 
 - [0] 🌐 **1a.** Roll a 1-die attribute test until the die shows 1. **Out:** red banner "⚠ RULE OF ONE — every die rolled a 1 (SR3 p.38)".
 - [0] 🌐 **1b.** Roll 2 dice; get one 1 and one other number. **Out:** no warning of any kind (the old "glitch" is gone).
-- [untestable] **1c.** Roll 6 dice and get four 1s. **Out:** no warning (more than half 1s is no longer special).
+- [ ] 🌐 **1c.** Roll 6 dice and get four 1s. **Out:** no warning (more than half 1s is no longer special).
 
 ## 2. Sustained spells (+2 TN each, SR3 p.178)
 
@@ -156,9 +163,9 @@ Shooter fires the Predator (9M) at Target. Use physical dice (shift-click) where
 ## 8. Grenades (SR3 p.118)
 
 - [ ] 🤖 **8a.** Throw a grenade: range TNs by band are **4 / 5 / 8 / 9**. *(L1: grenade TNs.)*
-- [ ] **8b.** Thrower with 3 Stun boxes. **Out:** the throw TN includes +2 for wounds (Moderate).
-- [ ] **8c.** 10S **offensive** grenade, a token 3 m from where it lands. **Out:** Power **7**. Same with **Defensive**: Power **4**.
-- [ ] **8d.** Soak cards for the blast default to **Impact** armour.
+- [ ] 🌐 **8b.** *(canvas run)* Thrower with 3 Stun boxes. **Out:** the throw TN includes +2 for wounds (Moderate).
+- [ ] 🌐 **8c.** *(canvas run)* 10S **offensive** grenade, a token 3 m from where it lands. **Out:** Power **7**. Same with **Defensive**: Power **4**.
+- [ ] 🌐 **8d.** *(canvas run)* Soak cards for the blast default to **Impact** armour.
 
 ## 9. Melee (SR3 pp.122–123)
 
@@ -167,7 +174,7 @@ Shooter fires the Predator (9M) at Target. Use physical dice (shift-click) where
 - [ ] 🌐 **9c.** Ties: **2 vs 2** hits. **Out:** the **attacker** wins and deals the base damage.
 - [ ] 🌐 **9d.** **0 vs 0**. **Out:** nobody hits.
 - [ ] 🌐 **9d2.** Rule of Six in melee: set the attacker's TN to **8** and roll until a 6 comes up. **Out:** the attacker's card has a **💥 Roll explosions** button and a "⏳ result appears when both sides are finished" note; **no result card yet**. Click it. **Out:** once both sides are finished, the result card posts **once**, counting the exploded die as a success if its total reached 8.
-- [ ] **9d3.** As a player, roll the explosions for your side while the GM rolls the other side's. **Out:** the result card appears once, after the last side finishes, whichever side that is. Repeat the 💥 check for astral combat, cybercombat and a contested roll.
+- [ ] 🌐 **9d3.** As a player, roll the explosions for your side while the GM rolls the other side's. **Out:** the result card appears once, after the last side finishes, whichever side that is. Repeat the 💥 check for astral combat, cybercombat and a contested roll.
 - [ ] 🌐 **9d4.** On a melee result card, use 🍀 Karma to re-roll failures until a re-rolled die shows a 6 below the TN. **Out:** that side's card posts again with a 💥 button; the new result card appears after you roll it.
 - [ ] 🤖 🌐 **9e.** Combat Pool above the skill rating on either side. **Out:** a warning; the roll still happens. *(L1: the pool cap.)*
 
@@ -215,10 +222,10 @@ Shooter fires the Predator (9M) at Target. Use physical dice (shift-click) where
 
 **Ramming** (Chase Scene: rammer at 152 m/turn, target at 300 m/turn, rammer Body 3):
 
-- [ ] **12i.** Rammer gets **5 successes**. **Out:** collision **15S**. Rammer resists **2S** (15 − 3 × 5, minimum 2); target resists **15S**.
-- [ ] **12j.** Target vehicle stages to Moderate. **Out:** a Crash Test note for it, and driver/passenger buttons at **15M**.
-- [ ] **12k.** A passenger with a seat belt and impact armour 3. **Out:** rolls against **12L**.
-- [ ] **12l.** A vehicle soaks all damage. **Out:** "no damage, so driver and passengers take none"; no occupant buttons.
+- [ ] 🌐 **12i.** Rammer gets **5 successes**. **Out:** collision **15S**. Rammer resists **2S** (15 − 3 × 5, minimum 2); target resists **15S**.
+- [ ] 🌐 **12j.** Target vehicle stages to Moderate. **Out:** a Crash Test note for it, and driver/passenger buttons at **15M**.
+- [ ] 🌐 **12k.** A passenger with a seat belt and impact armour 3. **Out:** rolls against **12L**.
+- [ ] 🌐 **12l.** A vehicle soaks all damage. **Out:** "no damage, so driver and passengers take none"; no occupant buttons.
 
 ## 13. Matrix
 
@@ -292,11 +299,11 @@ Set-up: two PCs (side A) and two NPCs (side B) in a combat or on the scene.
 - [ ] 🌐 **19a.** Rollable Tables tab → **⚡ Surprise Test** (GM only). **Out:** a dialog listing combatants (or scene tokens) with include, side, ambusher and TN modifier columns. Player-owned actors default to side A.
 - [ ] 🌐 **19b.** Tick "ambusher" on the NPCs and roll. **Out:** NPC TN 2, PC TN 4 (+ wounds and sustaining). The card shows, per character, who they can act against and who surprised them.
 - [ ] 🌐 **19c.** Make one PC roll lower than **every** NPC. **Out:** that PC is marked **completely surprised**.
-- [ ] **19d.** Physical dice option: tick it and roll. **Out:** you're asked to type in each character's successes.
+- [ ] 🌐 **19d.** Physical dice option: tick it and roll. **Out:** you're asked to type in each character's successes.
 - [ ] 🌐 **19e.** As a **player** whose PC was surprised by NPC 1, fire at NPC 1. **Out:** a warning (CR 109); the attack still proceeds.
-- [ ] **19f.** NPC 1 attacks that PC; the PC clicks Defend and adds Combat Pool. **Out:** a warning that the PC can't use Combat Pool against the character who surprised them; the dodge still proceeds.
-- [ ] **19g.** Melee: the surprised PC attacks NPC 1, and separately defends with pool dice against NPC 1. **Out:** a warning each time.
-- [ ] **19h.** The same PC acts against NPC 2 (who did not surprise them). **Out:** no warning.
+- [ ] 🌐 **19f.** NPC 1 attacks that PC; the PC clicks Defend and adds Combat Pool. **Out:** a warning that the PC can't use Combat Pool against the character who surprised them; the dodge still proceeds.
+- [ ] 🌐 **19g.** Melee: the surprised PC attacks NPC 1, and separately defends with pool dice against NPC 1. **Out:** a warning each time.
+- [ ] 🌐 **19h.** The same PC acts against NPC 2 (who did not surprise them). **Out:** no warning.
 - [ ] 🌐 **19i.** Click the card's 🧹 button (GM). **Out:** the warnings stop. Run a new test; advance the combat round. **Out:** each clears the old pairs.
 
 ## 20. Page-reference tooltips
@@ -306,15 +313,15 @@ Set-up: two PCs (side A) and two NPCs (side B) in a combat or on the scene.
 - [ ] 🌐 **20c.** Vehicle sheet: Driving Test shows "📖 CR 134"; Drone Comprehension "📖 CR 157"; EW buttons show R3 references.
 - [ ] 🌐 **20d.** Rollable Tables tab: hover each GM tool. **Out:** Chase CR 138–145, Chunky Salsa CR 119, Barrier CR 124–125, Escape Artist CR 87, Surprise CR 108–109, Session Rewards CR 242–244. Falling has **no** reference (no source page found).
 - [ ] 🌐 **20e.** Chat cards: hover Defend, Knockdown, Resist Drain, Resist Spell, Melee Roll. **Out:** each shows a 📖 reference. Check both the pop-up notification and the chat log copy.
-- [ ] **20f.** Token HUD 🎯 button and the combat-tracker Action Tracker buttons. **Out:** each shows a 📖 reference.
+- [ ] 🌐 **20f.** *(Token HUD in the canvas run, Action Tracker in the main run)* Token HUD 🎯 button and the combat-tracker Action Tracker buttons. **Out:** each shows a 📖 reference.
 - [ ] **20g.** *(🌐 covers the Matrix Defragged half; the Orthodox half needs a restart, so check it by hand.)* Matrix tab with **Matrix Defragged**: hover the Hacking Pool. **Out:** "MD 11". Switch the ruleset to **Orthodox** (full restart). **Out:** Matrix buttons show CR pages instead.
 - [ ] 🌐 **20h.** Open and close sheets and dialogs several times. **Out:** the reference never repeats ("📖 CR 109 — 📖 CR 109").
 - [ ] 🌐 **20i.** Hover anything that had no tooltip before, e.g. a dialog button. **Out:** no errors in the console (F12).
 
 ## 21. Sustaining vs Damage Resistance (CR 178)
 
-- [ ] **21a.** Character sustaining 1 spell is a passenger in a ramming collision. **Out:** the passenger's resistance roll has **no** +2 TN.
-- [ ] **21b.** The same character resists drain. **Out:** +2 TN (sustaining applies to Drain Resistance).
+- [ ] 🌐 **21a.** Character sustaining 1 spell is a passenger in a ramming collision. **Out:** the passenger's resistance roll has **no** +2 TN.
+- [ ] 🌐 **21b.** The same character resists drain. **Out:** +2 TN (sustaining applies to Drain Resistance).
 
 ## 22. Karma Pool (CR 246)
 
@@ -332,8 +339,8 @@ Set-up: Shooter's Karma Pool set to **10** on the sheet (shows **10 / 10**). Tar
 - [ ] 🌐 **22i.** Physical dice (Shift-click) roll, then Karma re-roll. **Out:** you're asked how many successes the re-rolled failures scored.
 - [ ] 🌐 **22j.** Melee: the boxing card has a **🍀 Karma** box per side (only for sides with Karma left). **In:** attacker 2. **Out:** 2 extra dice, 3 Karma spent, noted on the result card.
 - [ ] 🌐 **22k.** Melee result card: a 🍀 button per side. Defender re-rolls. **Out:** a new result card; the winner/damage is recomputed; the old result's Resist button is disabled.
-- [ ] **22l.** Astral combat, cybercombat and a contested roll: each result card has the per-side 🍀 buttons and re-posting works.
-- [ ] **22m.** As a player, click the 🍀 button on **another** player's card. **Out:** "Only … owner or the GM can spend their Karma Pool"; the button stays usable for the owner.
+- [ ] 🌐 **22l.** *(🌐 covers cybercombat and contested; astral combat uses the same code.)* Astral combat, cybercombat and a contested roll: each result card has the per-side 🍀 buttons and re-posting works.
+- [ ] 🌐 **22m.** As a player, click the 🍀 button on **another** player's card. **Out:** "Only … owner or the GM can spend their Karma Pool"; the button stays usable for the owner.
 - [ ] 🌐 **22n.** Cancel the Karma dialog. **Out:** nothing spent; the 🍀 button is clickable again.
 - [ ] 🌐 **22o.** Sheet ↺ next to Karma Pool. **Out:** available goes back up to the pool (burned points stay gone).
 - [ ] 🌐 **22p.** An NPC: set a Karma Pool on its sheet. **Out:** it saves (NPCs didn't have the field before) and the 🍀 button appears on its rolls.
@@ -344,11 +351,11 @@ Set-up: Shooter's Karma Pool set to **10** on the sheet (shows **10 / 10**). Tar
 Raise TNs above 6 (or roll until a 6 comes up) so explosions happen.
 
 - [ ] 🌐 **23a.** MIJI attack with the defender's TN at 8. **Out:** when a 6 comes up, a **💥 Rule of Six** window opens for you, showing the dice, "Successes so far" and **Roll explosions (N dice)**. Each click rolls one wave; the window comes back while dice are still exploding. The MIJI result card posts only after the last wave, counting the exploded dice.
-- [ ] **23b.** Closing the window with ✕ still rolls the wave (a roll can't be taken back).
-- [ ] **23c.** Same window for: Infiltration, Detect Infiltration, IVIS, ECCM repair, Reduce Footprint (vehicle EW tab); fooling a ward; Orthodox System Test, IC attack and cybercombat; a spirit resisting banishing; a Matrix Defragged program against IC.
+- [ ] 🌐 **23b.** Closing the window with ✕ still rolls the wave (a roll can't be taken back).
+- [ ] 🌐 **23c.** *(🌐 covers Detect Infiltration, Reduce Footprint and IVIS; check the others by hand once.)* Same window for: Infiltration, Detect Infiltration, IVIS, ECCM repair, Reduce Footprint (vehicle EW tab); fooling a ward; Orthodox System Test, IC attack and cybercombat; a spirit resisting banishing; a Matrix Defragged program against IC.
 - [ ] 🌐 **23d.** Chase Scene → roll Driver Points. **Out:** the window says **Open Test** and "Highest so far"; every 6 explodes. The Driver Points card shows the highest total.
-- [ ] **23e.** A roll with no 6s (or 6s that already meet the TN). **Out:** no window; the result posts straight away.
-- [ ] **23f.** The Surprise Test still rolls everyone without windows (by design).
+- [ ] 🌐 **23e.** A roll with no 6s (or 6s that already meet the TN). **Out:** no window; the result posts straight away.
+- [ ] 🌐 **23f.** The Surprise Test still rolls everyone without windows (by design).
 
 ## 24. Spirits (CR 263–268)
 

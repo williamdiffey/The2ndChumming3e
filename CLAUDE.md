@@ -819,6 +819,8 @@ CLB → Clubs
 POL → Pole Arms/Staff
 WHP → Whips/Flails
 CYB/UNA → Unarmed Combat
+Bow/LCB/MCB/HCB/SL → Projectile Weapons (CR 86)
+TK/SH/Imp/Ctrp/GR/BOL/THR → Throwing Weapons (CR 86; grenades included)
 ```
 
 ---
@@ -1135,13 +1137,20 @@ data; the system is copied without `node_modules`, `rules pdfs`, `tests`, `rawda
 - `harness.mjs`: `openGM`, `resetWorld`, `createActor`, `rig(page, faces)` (wraps `_rollWave` and
   `_freshKarmaDie`), `start` (run an action **without awaiting** it, since it blocks on dialogs),
   `dialog`/`press`, `messageCount`/`nextMessage`/`waitForMessage`, `clickInMessage` (dispatches the
-  click; the sidebar is off-screen), `notes` (recorded notifications). The canvas is off
-  (`core.noCanvas`): set `SR3E_CANVAS=1` to turn it on, `SR3E_HEADED=1` to watch.
+  click; the sidebar is off-screen), `notes` (recorded notifications), `pressHandler`/`handlerDone`
+  (call a chat-button handler with a payload), `actorData`, and `openPlayer(gmPage, name)` (a second
+  browser logged in as a Player, for ownership and two-client tests). `flows.mjs` has shared steps
+  (`fire`, `defend`, `soak`, `assign`, `startMelee`, `rollMelee`). The canvas is off
+  (`core.noCanvas`); `SR3E_HEADED=1` shows the browser. Grenades and the Token HUD need the canvas:
+  `npm run test:e2e:canvas` runs `specs/canvas.mjs` with `SR3E_CANVAS=1` (slower).
 - `fixtures.mjs`: Shooter, Target, Mage, Brawler, Rigger + Car (vehicle with a 9M gun), Host, Decker.
   The Surprise Test draws its own d6s (`SR3ESurprise._d6`); the harness rigs those too. `specs/*.mjs`: one file per TESTING.md area,
   test titles start with the TESTING.md number. Every console error fails the run.
-- When you change a flow, run it; when you add a button or card, add a spec step and mark the
-  TESTING.md entry 🌐.
+- A full run takes about 2 minutes, so run it in the background; `SR3E_SPECS=a,b` runs only those
+  spec files. When you change a flow, run it; when you add a button or card, add a spec step and mark
+  the TESTING.md entry 🌐.
+- Foundry v14 serves `.html` files from a system folder as `text/plain`: never point an iframe at
+  one (the Rules Reference window loads its page from a blob for this reason).
 
 ## What is NOT yet implemented
 - Racial Reach for anything but trolls, dermal armour vs flechette (noted only)

@@ -31,6 +31,8 @@ const SCREENS     = path.join(SYSTEM_DIR, 'tests/e2e/screenshots');
 const IGNORED_CONSOLE = [
   /Failed to load resource/,                 // 404s are reported separately by url
   /showNewWorldTour/,                        // Foundry's own tour pans the (disabled) canvas
+  /reading 'cycleTokens'/,                   // Foundry's Actor._onUpdate on a player client, when
+                                             // ownership changes and the canvas is disabled
 ];
 
 let server = null;
@@ -152,39 +154,14 @@ async function launch() {
   // canvas in a headless browser makes everything crawl. (Foundry's "Disable Game Canvas".)
   if (!process.env.SR3E_CANVAS) await page.addInitScript(() => localStorage.setItem('core.noCanvas', 'true'));
   const errors = [];
-  page.on('console', m => {
-    if (m.type() !== 'error') return;
-    const text = m.text();
-    if (!IGNORED_CONSOLE.some(re => re.test(text))) errors.push(text.slice(0, 500));
-  });
-  page.on('pageerror', e => {
-    const text = `[${currentTest}] pageerror: ${e.message} @ ${(e.stack ?? '').split('\n').slice(1, 4).map(l => l.trim()).join(' < ')}`;
-    if (!IGNORED_CONSOLE.some(re => re.test(text))) errors.push(text);
-  });
+  watchErrors(page, errors, '');
   page.on('crash', () => console.error('SR3E e2e: the browser page crashed'));
   page.on('close', () => process.env.SR3E_DEBUG && console.error('SR3E e2e: page closed'));
   browser.on('disconnected', () => process.env.SR3E_DEBUG && console.error('SR3E e2e: browser disconnected'));
   if (process.env.SR3E_DEBUG) page.on('console', m => console.error('PAGE', m.type(), m.text().slice(0, 200)));
-  page.on('response', r => {
-    if (r.status() === 404) errors.push(`404 ${r.url()}`);
-  });
   // Foundry can fail the first join while it is still working out its network addresses, so
   // retry the join a few times.
-  for (let attempt = 1; ; attempt++) {
-    try {
-      await page.goto(`${url}/join`);
-      await page.waitForSelector('select[name="userid"]', { timeout: 30_000 });
-      const gm = await page.$$eval('select[name="userid"] option', os =>
-        os.find(o => /gamemaster/i.test(o.textContent))?.value);
-      await page.selectOption('select[name="userid"]', gm);
-      await page.click('button[name="join"]');
-      await page.waitForFunction(() => window.game?.ready && window.game.sr3e, null, { timeout: 20_000 });
-      break;
-    } catch (err) {
-      if (attempt >= 4) throw err;
-      await new Promise(r => setTimeout(r, 3000));
-    }
-  }
+  await join(page, url, os => os.find(o => /gamemaster/i.test(o.textContent))?.value);
   errors.length = 0;   // errors from failed join attempts don't count
   await page.evaluate(installPageHelpers);
   // Close the startup notifications and any sheet that auto-opened.
@@ -192,6 +169,59 @@ async function launch() {
   fs.mkdirSync(SCREENS, { recursive: true });
   const screenshot = name => page.screenshot({ path: path.join(SCREENS, `${name}.png`) });
   return { page, url, errors, screenshot };
+}
+
+/** Record console errors, page errors and 404s of `page` in `errors`. */
+function watchErrors(page, errors, label) {
+  page.on('console', m => {
+    if (m.type() !== 'error') return;
+    const text = m.text();
+    if (!IGNORED_CONSOLE.some(re => re.test(text))) errors.push(`${label}${text.slice(0, 500)}`);
+  });
+  page.on('pageerror', e => {
+    const text = `${label}[${currentTest}] pageerror: ${e.message} @ ${(e.stack ?? '').split('\n').slice(1, 4).map(l => l.trim()).join(' < ')}`;
+    if (!IGNORED_CONSOLE.some(re => re.test(text))) errors.push(text);
+  });
+  page.on('response', r => {
+    if (r.status() === 404) errors.push(`${label}404 ${r.url()}`);
+  });
+}
+
+/** Log in on the join page as user id `pick` (or the id `pick(options)` returns); retries. */
+async function join(page, url, pick) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await page.goto(`${url}/join`);
+      await page.waitForSelector('select[name="userid"]', { timeout: 30_000 });
+      const id = typeof pick === 'string' ? pick : await page.$$eval('select[name="userid"] option', pick);
+      await page.selectOption('select[name="userid"]', id);
+      await page.click('button[name="join"]');
+      await page.waitForFunction(() => window.game?.ready && window.game.sr3e, null, { timeout: 20_000 });
+      return;
+    } catch (err) {
+      if (attempt >= 4) throw err;
+      await new Promise(r => setTimeout(r, 3000));
+    }
+  }
+}
+
+/**
+ * A second browser, logged in as a Player user called `name` (created if needed). Errors on it
+ * count like the GM's. Returns { page, userId }; close it with page.context().close().
+ */
+export async function openPlayer(gmPage, name = 'Player') {
+  const { url, errors } = await openGM();
+  const userId = await gmPage.evaluate(async n =>
+    (game.users.getName(n) ?? await User.create({ name: n, role: CONST.USER_ROLES.PLAYER })).id, name);
+  const ctx  = await browser.newContext({ viewport: { width: 1600, height: 1000 } });
+  const page = await ctx.newPage();
+  if (!process.env.SR3E_CANVAS) await page.addInitScript(() => localStorage.setItem('core.noCanvas', 'true'));
+  const n0 = errors.length;
+  watchErrors(page, errors, `[player ${name}] `);
+  await join(page, url, userId);
+  errors.splice(n0);   // errors from failed join attempts don't count
+  await page.evaluate(installPageHelpers);
+  return { page, userId };
 }
 
 export async function closeAll() {
