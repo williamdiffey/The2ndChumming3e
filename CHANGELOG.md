@@ -162,7 +162,7 @@ bump, new world setting, data-model change).
     encumbrance, Karma and skill costs, range bands, recoil, initiative ties, melee skill choice,
     defaulting options, knockdown, Matrix and rigging helpers. Each test names its book page.
 61. **Automated browser tests (`npm run test:e2e`):** runs the installed Foundry in the background
-    with a throwaway copy of the system and a fresh test world, and clicks through 91 flows with
+    with a throwaway copy of the system and a fresh test world, and clicks through 121 flows with
     rigged dice: ranged attack → Defend → soak → assign, ammunition types, defaulting, Knockdown,
     Full Defense, melee, Karma Pool, spellcasting, drain,
     elemental manipulations, summoning, the Driving Test, vehicle gunnery, MIJI, cybercombat,
@@ -189,3 +189,9 @@ bump, new world setting, data-model change).
 65. **Defaulting to Reaction with a VCR (CR 301):** the Default dialog never offered "Reaction via
     VCR (+2)" for a Vehicle Skill, because it looked for a VCR rating the system never works out. It
     now reads the rigger's active VCR (or any cyberware named Vehicle Control Rig).
+66. **Rules Reference window:** Foundry serves `.html` files from a system folder as plain text, so
+    the window showed the reference page's source code instead of the page. The window now loads
+    the page itself, so it displays and its search works.
+67. **Spirit Essence (CR 264–267):** a summoned spirit's Essence was recalculated as 6 minus
+    cyberware, so every innate spell cast at Force 6 whatever the spirit's Force, and spirits below
+    Force 6 lost Magic for "missing" Essence. A spirit's Essence and Magic now stay at its Force.

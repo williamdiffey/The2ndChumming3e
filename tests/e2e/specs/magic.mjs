@@ -190,4 +190,81 @@ describe('Magic and spirits (SR3 pp.182–196, 264–267)', () => {
     assert.match(soak.text, /Immunity to Normal Weapons[^]*\b8\b/);
     assert.equal(await inputValue(soak, '.sr-soak-tn'), '2', '9 − 8 = 1, minimum TN 2');
   });
+
+  /** Summon and confirm a spirit; returns its stats. */
+  async function summonConfirmed(type, force) {
+    await H.resetWorld(page);
+    mage = await makeMage(page);
+    await page.evaluate(id => game.actors.get(id).update({ 'system.attributes.magic.base': 6 }), mage);
+    const card = await summon(type, force, H.faces(6, 2));
+    const before = await H.messageCount(page);
+    await H.clickInMessage(page, card.id, '.sr-summon-confirm-btn');
+    await H.waitForMessage(page, /successfully summoned/, { after: before });
+    return spiritStats();
+  }
+
+  /** The spirit casts its innate spell at Target. Returns { dlgText, card }. */
+  async function castInnate(spiritId, spellName, targetId, faces) {
+    await H.rig(page, faces);
+    const before = await H.messageCount(page);
+    await H.start(page, (id, s) => game.actors.get(id).items.getName(s).rollSpell(), spiritId, spellName);
+    const d = await H.dialog(page, `Cast ${spellName}`);
+    const dlgText = await d.innerText();
+    const force = d.locator('#spell-force');
+    const readonly = await force.getAttribute('readonly');
+    const value = await force.inputValue();
+    await H.press(d, 'Next');
+    const sel = await H.dialog(page, 'Select Target');
+    await sel.locator(`input[name="target-actor"][value="${targetId}"]`).check();
+    await H.press(sel, 'Confirm');
+    const card = await H.waitForMessage(page, /successes/, { after: before });
+    return { dlgText, readonly, value, card };
+  }
+
+  test('24b: a Force 5 Fire Elemental\'s Notes carry its stat block', async () => {
+    const s = await summonConfirmed('fire_elemental', 5);
+    assert.match(s.notes, /3M/);
+    assert.match(s.notes, /\+2 Power with Flame Aura/i);
+    assert.match(s.notes, /walk 7 m/i);
+    assert.match(s.notes, /run 21 m/i);
+    assert.match(s.notes, /Armou?r 10/i);
+    assert.match(s.notes, /Astral Combat Pool: Force × 1\.5 = 7/);
+    const mag = await page.evaluate(id => { const a = game.actors.get(id).system.attributes; return [a.essence.value, a.magic.value]; }, s.id);
+    assert.deepEqual(mag, [5, 5], 'Essence and Magic stay at the Force');
+  });
+
+  test('24d: the innate Flamethrower casts at Force = Essence, no Spell Pool, elemental attack, no Drain', async () => {
+    const s = await summonConfirmed('fire_elemental', 5);
+    const target = await makeTarget(page);
+    const { dlgText, readonly, value, card } = await castInnate(s.id, 'Flamethrower (innate)', target, H.faces(5, 2));
+    assert.equal(readonly, '', 'the Force box is locked');
+    assert.equal(value, '5');
+    assert.match(dlgText, /Innate Spell: Sorcery and Force are both Essence 5/);
+    assert.equal(await page.locator('.application.dialog .window-title', { hasText: 'Spell Pool' }).count(), 0, 'no Spell Pool prompt');
+    assert.match(card.text, /vs TN 4/);
+    assert.match(card.html, /sr-defend-btn/);
+    assert.doesNotMatch(card.html, /sr-drain-btn/);
+    assert.match(card.text, /no Drain unless/);
+    // Defend → soak with half impact armour (Vest 5/3 → impact 1).
+    let before = await H.messageCount(page);
+    await H.clickInMessage(page, card.id, '.sr-defend-btn');
+    await H.press(await H.dialog(page, 'Dodge'), 'No dodge');
+    const soak = await H.nextMessage(page, before);
+    assert.match(soak.text, /Impact armour counts at half, rounding down \(1\)/);
+    assert.match(soak.text, /Base damage: 5M Physical/, "Power = Force 5");
+  });
+
+  test('24g: a Storm Spirit casts its innate Lightning Bolt; a Wind Spirit has no attack weapon', async () => {
+    const storm = await summonConfirmed('storm_spirit', 4);
+    assert.deepEqual(storm.innate, [{ name: 'Lightning Bolt (innate)', innate: true }]);
+    const target = await makeTarget(page);
+    const { readonly, value, card } = await castInnate(storm.id, 'Lightning Bolt (innate)', target, H.faces(4, 2));
+    assert.equal(readonly, '');
+    assert.equal(value, '4');
+    assert.doesNotMatch(card.html, /sr-drain-btn/);
+    assert.match(card.text, /no Drain unless/);
+    const wind = await summonConfirmed('wind_spirit', 4);
+    assert.equal(wind.attack, undefined, 'no attack weapon');
+  });
 });
+

@@ -1693,8 +1693,13 @@ _prepareCharacter(sys, attr) {
     }
   }
 
-  // Essence — reduced by cyberware only (M&M rules: bioware uses Bio Index, not Essence)
-  if (attr.essence) {
+  // Essence — reduced by cyberware only (M&M rules: bioware uses Bio Index, not Essence).
+  // A spirit's Essence is its Force (set at summoning, SR3 pp.266–267), not 6 − cyberware, and
+  // it doesn't cost the spirit Magic.
+  const isSpirit = !!this.getFlag?.('The2ndChumming3e', 'isSpirit');
+  if (attr.essence && isSpirit) {
+    attr.essence.value = attr.essence.base ?? attr.essence.value ?? 6;
+  } else if (attr.essence) {
     let essenceLoss = 0;
     for (const item of (this.items ?? [])) {
       if (item.type === 'cyberware') {
@@ -1723,7 +1728,7 @@ _prepareCharacter(sys, attr) {
   const essenceVal     = attr.essence?.value ?? 6;
   const effectiveMagic = Math.max(0, essenceVal - (totalBioIndex / 2));
   const essenceLost    = Math.max(0, Math.round((6 - effectiveMagic) * 1000) / 1000);
-  const magicLost      = magicBase > 0 ? Math.ceil(essenceLost) : 0;
+  const magicLost      = magicBase > 0 && !isSpirit ? Math.ceil(essenceLost) : 0;
   if (attr.magic && magicBase > 0) {
     attr.magic.value = Math.max(0, magicBase - magicLost) + adeptBonus.mag;
   }

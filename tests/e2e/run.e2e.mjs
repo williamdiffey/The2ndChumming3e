@@ -17,7 +17,7 @@ test('The world loads with no console errors', () => {
 });
 
 const SPECS = ['compendiums', 'basics', 'ranged', 'melee', 'karma', 'magic', 'ammo', 'knockdown', 'fulldefense',
-  'vehicles', 'matrix', 'gmtools'];
+  'vehicles', 'matrix', 'gmtools','sheets','tooltips'];
 const only = process.env.SR3E_SPECS?.split(',').map(x => x.trim()).filter(Boolean);
 for (const name of SPECS) if (!only || only.includes(name)) await import(`./specs/${name}.mjs`);
 

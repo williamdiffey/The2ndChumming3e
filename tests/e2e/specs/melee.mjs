@@ -100,4 +100,38 @@ describe('Melee (SR3 pp.122–123)', () => {
     const spent = await page.evaluate(() => game.actors.getName('Target').system.karmaPoolSpent);
     assert.equal(spent, 1);
   });
+
+  test('22j: the boxing card has a Karma dice box per side; 2 attacker dice cost 3 Karma', async () => {
+    const { card } = await startMelee({ atkKarma: 5 });
+    assert.equal(await page.locator(`#chat [data-message-id="${card.id}"] .sr-melee-def-karma`).count(), 0, 'no box for a side without Karma');
+    await field(card, 'sr-melee-atk-karma').fill('2');
+    const before = await roll(card, [...H.faces(6, 3), ...H.faces(3, 1)]);
+    const atkCard = await H.waitForMessage(page, /attacks/, { after: before });
+    assert.match(atkCard.text, /6 dice/);
+    const res = await H.waitForMessage(page, /Result/, { after: before });
+    assert.match(res.text, /3 vs 1/);
+    const spent = await page.evaluate(() => game.actors.getName('Brawler').system.karmaPoolSpent);
+    assert.equal(spent, 3);
+  });
+
+  test('9d4: a Karma re-roll on the result card that shows a 6 below the TN posts a 💥 card first', async () => {
+    const { card } = await startMelee({ atkKarma: 3 });
+    await field(card, 'sr-melee-atk-tn').fill('8');
+    const before = await roll(card, [2, 2, 2, 2, 5, 2, 2]);      // attacker 0 at TN 8, defender 1
+    const res = await H.waitForMessage(page, /Result/, { after: before });
+    const n = await H.messageCount(page);
+    await page.locator(`#chat [data-message-id="${res.id}"] .sr-opposed-karma-btn`, { hasText: 'Brawler' }).first().dispatchEvent('click');
+    const dlg = await H.dialog(page, 'Brawler — Karma Pool');
+    await H.rig(page, [6, 2, 2, 2]);
+    await H.press(dlg, 'Spend Karma');
+    const side = await H.waitForMessage(page, /sr-explode-btn/, { after: n });
+    assert.match(side.text, /Karma re-roll/);
+    await page.waitForTimeout(400);
+    assert.ok(!(await H.messagesSince(page, n)).some(m => /Result/.test(m.text)), 'no result yet');
+    await H.rig(page, [3]);                                       // 6 + 3 = 9 ≥ 8
+    await H.clickInMessage(page, side.id, '.sr-explode-btn');
+    const res2 = await H.waitForMessage(page, /Result/, { after: n });
+    assert.match(res2.text, /1 vs 1/);
+  });
 });
+

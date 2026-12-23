@@ -26,10 +26,25 @@ export class SR3ERulesReference extends foundry.applications.api.ApplicationV2 {
     return SR3ERulesReference.instance;
   }
 
+  // Foundry serves .html files from a package folder as text/plain (v14), so pointing the iframe
+  // at index.html shows its source code. Fetch the page, add a <base> pointing at its folder (so
+  // its scripts, styles and data fetches still resolve) and load it from an HTML blob instead.
+  static PAGE_DIR = 'systems/The2ndChumming3e/rules-reference/';
+  static _blobUrl = null;
+
+  static async _pageUrl() {
+    if (SR3ERulesReference._blobUrl) return SR3ERulesReference._blobUrl;
+    const dir  = new URL(foundry.utils.getRoute(SR3ERulesReference.PAGE_DIR), window.location.href).href.replace(/\/?$/, '/');
+    const html = await (await fetch(dir + 'index.html')).text();
+    const withBase = html.replace(/<head([^>]*)>/i, `<head$1><base href="${dir}">`);
+    SR3ERulesReference._blobUrl = URL.createObjectURL(new Blob([withBase], { type: 'text/html' }));
+    return SR3ERulesReference._blobUrl;
+  }
+
   async _renderHTML(_ctx, _opts) {
     const div = document.createElement('div');
     div.style.cssText = 'flex:1;min-height:0;display:flex;flex-direction:column;';
-    div.innerHTML = `<iframe src="systems/The2ndChumming3e/rules-reference/index.html"
+    div.innerHTML = `<iframe src="${await SR3ERulesReference._pageUrl()}"
       style="flex:1;min-height:0;border:0;width:100%;height:100%;background:#fff;"
       title="Shadowrun 3e reference"></iframe>`;
     return div;

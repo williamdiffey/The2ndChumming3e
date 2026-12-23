@@ -32,7 +32,7 @@ weapon range table, Magic loss from Essence.
 Run `npm run test:e2e` in the system folder (about a minute). It starts your installed Foundry in
 the background with a **throwaway copy** of the system and a fresh test world (your own worlds,
 compendiums and settings are never touched), then clicks through the flows in a hidden browser with
-rigged dice and reads the chat cards. **91 flow tests, all passing** (last run 2026-12-23), plus two
+rigged dice and reads the chat cards. **121 flow tests, all passing** (last run 2026-12-23), plus two
 checks that no red console errors appear when the world loads or during the whole run.
 
 **🌐 in the plan below** = that test is clicked through in real Foundry by `npm run test:e2e`. You only
@@ -41,9 +41,9 @@ need to look at it once for layout and readability; the numbers, buttons and car
 | File (`tests/e2e/specs/`) | Tests | What it covers |
 |---|---|---|
 | `ranged.mjs` | 13 | Combat Pool in the roll dialog, Defend/dodge, soak TN and armour switch, net staging 5j–5o, Assign Damage + Knockdown card |
-| `melee.mjs` | 6 | Reach, ties to the attacker, 0–0, 💥 explosions before the result, pool cap warning, Karma re-roll on the result card |
-| `karma.mjs` | 5 | Extra Karma dice, re-roll costs 1 then 2, buying successes burns Karma, Karma locks after Dodge / Resist |
-| `magic.mjs` | 10 | Manabolt cast TN, Spell Resistance, Drain, Spell Pool cap, Rule of One drain, projecting drain, Flamethrower soak, Conjuring cap, Fire Elemental stats/attack/powers/image, spirit Immunity to Normal Weapons |
+| `melee.mjs` | 8 | Reach, ties to the attacker, 0–0, 💥 explosions before the result, pool cap warning, Karma re-roll on the result card, Karma dice on the boxing card, a Karma re-roll that needs 💥 (9d4) |
+| `karma.mjs` | 9 | Extra Karma dice, re-roll costs 1 then 2, buying successes burns Karma, Karma locks after Dodge / Resist, avoiding a Rule of One, 💥 after a re-roll, physical-dice re-rolls, cancelling |
+| `magic.mjs` | 13 | Manabolt cast TN, Spell Resistance, Drain, Spell Pool cap, Rule of One drain, projecting drain, Flamethrower soak, Conjuring cap, Fire Elemental stats/attack/powers/image, spirit Immunity to Normal Weapons, spirit Notes stat block, innate spells (Flamethrower, Lightning Bolt), Wind Spirit has no weapon |
 | `vehicles.mjs` | 5 | Driving Test pool and TN (12a–12d), gunnery sensor/manual TNs and dice, wounds, Combat Pool cap, MIJI 💥 window (23a) |
 | `matrix.mjs` | 6 | Cybercombat tie to the defender, dumpshock VR-Cold / VR-Hot / Tortoise / AR, typed Power, Convergence |
 | `gmtools.mjs` | 5 | All nine Rollable Tables tools open; Surprise Test TNs, complete surprise, ties, warning and 🧹 Clear; Chase Open Test |
@@ -52,6 +52,8 @@ need to look at it once for layout and readability; the numbers, buttons and car
 | `ammo.mjs` | 10 | APDS, flechette, gel (and its Knockdown TN), explosive misfire, short burst, vehicle Power halving and the Light warning, AV ammo, vehicle dodge |
 | `knockdown.mjs` | 9 | Knockdown TN and successes needed for each level, prone/stagger/standing, Deadly, melee Strength TN, defender wins, no card for vehicles |
 | `fulldefense.mjs` | 7 | Full Defense checkbox and sheet toggle, no Combat Pool, block, Defend button, dodge then two-step staging, clean miss |
+| `sheets.mjs` | 13 | Karma advancement costs and warnings (attributes, troll limits, specs), item-sheet spec levels, Martial Arts styles (custom names, maneuvers, Strength, used for unarmed), MA Knowledge (never in combat), Karma dice on skill/attribute rolls, Karma ↺, NPC Karma Pool |
+| `tooltips.mjs` | 8 | Page references on sheets, vehicle sheet, GM tools, chat cards (log and pop-up), Matrix tab; no repeats after re-renders; the Rules Reference window opens from the sheet menu, searches and shows the Driving Test table |
 
 First-time setup (once): `npm install`, then `npx playwright-core install chromium-headless-shell`.
 Foundry must not already be running on port 30013.
@@ -166,7 +168,7 @@ Shooter fires the Predator (9M) at Target. Use physical dice (shift-click) where
 - [ ] 🌐 **9d.** **0 vs 0**. **Out:** nobody hits.
 - [ ] 🌐 **9d2.** Rule of Six in melee: set the attacker's TN to **8** and roll until a 6 comes up. **Out:** the attacker's card has a **💥 Roll explosions** button and a "⏳ result appears when both sides are finished" note; **no result card yet**. Click it. **Out:** once both sides are finished, the result card posts **once**, counting the exploded die as a success if its total reached 8.
 - [ ] **9d3.** As a player, roll the explosions for your side while the GM rolls the other side's. **Out:** the result card appears once, after the last side finishes, whichever side that is. Repeat the 💥 check for astral combat, cybercombat and a contested roll.
-- [ ] **9d4.** On a melee result card, use 🍀 Karma to re-roll failures until a re-rolled die shows a 6 below the TN. **Out:** that side's card posts again with a 💥 button; the new result card appears after you roll it.
+- [ ] 🌐 **9d4.** On a melee result card, use 🍀 Karma to re-roll failures until a re-rolled die shows a 6 below the TN. **Out:** that side's card posts again with a 💥 button; the new result card appears after you roll it.
 - [ ] 🤖 🌐 **9e.** Combat Pool above the skill rating on either side. **Out:** a warning; the roll still happens. *(L1: the pool cap.)*
 
 ## 10. Initiative
@@ -231,32 +233,32 @@ Shooter fires the Predator (9M) at Target. Use physical dice (shift-click) where
 
 ## 14. Karma (SR3 pp.244–245)
 
-- [ ] **14a.** Human Strength 6 → 7. **Out:** cost **21** (3 × 7, above racial limit 6).
-- [ ] **14b.** Human Strength 9 → 10. **Out:** ⚠ "over Attribute Maximum 9"; buying it shows a warning.
-- [ ] **14c.** Troll Body 10 → 11: **22**; 11 → 12: **36**. *(L1 checks the racial limits only, not the attribute cost.)*
+- [ ] 🌐 **14a.** Human Strength 6 → 7. **Out:** cost **21** (3 × 7, above racial limit 6).
+- [ ] 🌐 **14b.** Human Strength 9 → 10. **Out:** ⚠ "over Attribute Maximum 9"; buying it shows a warning.
+- [ ] 🌐 **14c.** Troll Body 10 → 11: **22**; 11 → 12: **36**. *(L1 checks the racial limits only, not the attribute cost.)*
 - [ ] 🤖 **14d.** Pistols 2 → 3 with QUI 4: **4** (4.5 rounded down). Pistols 4 → 5 with QUI 4: **10**. *(L1: skill cost multipliers.)*
 - [ ] 🤖 **14e.** New spec on Stealth 5 with QUI 6: **3** (6 × 0.5). Raising it from 6 to 7: **7**. *(L1: spec costs (the book example).)*
-- [ ] **14f.** Add a spec when the skill already has as many as its linked attribute. **Out:** ⚠ row; buying it warns.
-- [ ] **14g.** Raise a spec above 2 × base (base 3 → spec 7). **Out:** ⚠ row; buying it warns.
-- [ ] **14h.** Item sheet: the spec level dropdown goes past Lv2; levels over the maximum show ⚠.
+- [ ] 🌐 **14f.** Add a spec when the skill already has as many as its linked attribute. **Out:** ⚠ row; buying it warns.
+- [ ] 🌐 **14g.** Raise a spec above 2 × base (base 3 → spec 7). **Out:** ⚠ row; buying it warns.
+- [ ] 🌐 **14h.** Item sheet: the spec level dropdown goes past Lv2; levels over the maximum show ⚠.
 
 ## 15. Rules Reference window
 
-- [ ] **15a.** Character sheet header menu → **SR3 Rules Reference**. **Out:** the reference opens inside Foundry and search works.
-- [ ] **15b.** Rigging → Driving Test table. **Out:** "Jacked-in rigger (VCR): −VCR rating; −(VCR × 2) in combat".
+- [ ] 🌐 **15a.** Character sheet header menu → **SR3 Rules Reference**. **Out:** the reference opens inside Foundry and search works.
+- [ ] 🌐 **15b.** Rigging → Driving Test table. **Out:** "Jacked-in rigger (VCR): −VCR rating; −(VCR × 2) in combat".
 
 ## 16. Martial arts: Active vs Knowledge (CC pp.88, 90)
 
 Set-up: a character with Unarmed Combat 2.
 
-- [ ] **16a.** Add a skill, category **Martial Arts**, style **Karate**, rating 5. **Out:** the item sheet labels it "Style" with the combat-skill note; linked attribute is Strength.
+- [ ] 🌐 **16a.** Add a skill, category **Martial Arts**, style **Karate**, rating 5. **Out:** the item sheet labels it "Style" with the combat-skill note; linked attribute is Strength.
 - [ ] 🤖 **16b.** Make an unarmed attack. **Out:** the boxing card uses **Karate (5)**, not Unarmed Combat (2). *(L1: Karate is picked over Unarmed Combat.)*
 - [ ] 🤖 **16c.** Change the Karate skill's category to **Martial Arts Knowledge**. Attack unarmed again. **Out:** the card uses Unarmed Combat (2). The knowledge skill is never offered. *(L1: MA Knowledge isn't used.)*
 - [ ] 🤖 **16d.** Delete Unarmed Combat, keep only the MA Knowledge skill, attack unarmed. **Out:** the Default dialog opens; the MA Knowledge skill is **not** listed as an option. *(L1: MA Knowledge isn't offered in the Default dialog.)*
-- [ ] **16e.** Add a Martial Arts skill with a custom style name (type "Drunken Troll Fist"). **Out:** the name saves, the item's name updates, and it's used in combat like 16b.
-- [ ] **16f.** Add a Martial Arts Knowledge skill with a custom name. **Out:** the name saves; the skill appears with knowledge skills on the sheet.
-- [ ] **16g.** Add a maneuver specialisation (e.g. `MN: Kick`) to the Martial Arts skill. **Out:** it saves as a specialisation.
-- [ ] **16h.** Karma calculator: raise the Martial Arts skill and the MA Knowledge skill by 1. **Out:** the Martial Arts skill costs as an Active skill; the knowledge skill costs as a Knowledge skill.
+- [ ] 🌐 **16e.** Add a Martial Arts skill with a custom style name (type "Drunken Troll Fist"). **Out:** the name saves, the item's name updates, and it's used in combat like 16b.
+- [ ] 🌐 **16f.** Add a Martial Arts Knowledge skill with a custom name. **Out:** the name saves; the skill appears with knowledge skills on the sheet.
+- [ ] 🌐 **16g.** Add a maneuver specialisation (e.g. `MN: Kick`) to the Martial Arts skill. **Out:** it saves as a specialisation.
+- [ ] 🌐 **16h.** Karma calculator: raise the Martial Arts skill and the MA Knowledge skill by 1. **Out:** the Martial Arts skill costs as an Active skill; the knowledge skill costs as a Knowledge skill.
 - [ ] 🤖 **16i.** Regression: create a **Knowledge** skill named "Computer Theory" and an Active **Computer** skill rated lower. Do a Matrix action. **Out:** the Active Computer skill is used. *(L1: Knowledge skills aren't rolled as Active.)*
 
 ## 17. Knockdown (CR 124)
@@ -299,15 +301,15 @@ Set-up: two PCs (side A) and two NPCs (side B) in a combat or on the scene.
 
 ## 20. Page-reference tooltips
 
-- [ ] **20a.** Hover a skill roll on the character sheet. **Out:** the existing hover text plus "📖 CR 91 (defaulting CR 84)". Hover a weapon roll: "📖 CR 109". A spell cast: "📖 CR 181".
-- [ ] **20b.** Hover the wound boxes, initiative button, Full Defense toggle and Karma calculator. **Out:** each shows a 📖 reference.
-- [ ] **20c.** Vehicle sheet: Driving Test shows "📖 CR 134"; Drone Comprehension "📖 CR 157"; EW buttons show R3 references.
-- [ ] **20d.** Rollable Tables tab: hover each GM tool. **Out:** Chase CR 138–145, Chunky Salsa CR 119, Barrier CR 124–125, Escape Artist CR 87, Surprise CR 108–109, Session Rewards CR 242–244. Falling has **no** reference (no source page found).
-- [ ] **20e.** Chat cards: hover Defend, Knockdown, Resist Drain, Resist Spell, Melee Roll. **Out:** each shows a 📖 reference. Check both the pop-up notification and the chat log copy.
+- [ ] 🌐 **20a.** Hover a skill roll on the character sheet. **Out:** the existing hover text plus "📖 CR 91 (defaulting CR 84)". Hover a weapon roll: "📖 CR 109". A spell cast: "📖 CR 181".
+- [ ] 🌐 **20b.** Hover the wound boxes, initiative button, Full Defense toggle and Karma calculator. **Out:** each shows a 📖 reference.
+- [ ] 🌐 **20c.** Vehicle sheet: Driving Test shows "📖 CR 134"; Drone Comprehension "📖 CR 157"; EW buttons show R3 references.
+- [ ] 🌐 **20d.** Rollable Tables tab: hover each GM tool. **Out:** Chase CR 138–145, Chunky Salsa CR 119, Barrier CR 124–125, Escape Artist CR 87, Surprise CR 108–109, Session Rewards CR 242–244. Falling has **no** reference (no source page found).
+- [ ] 🌐 **20e.** Chat cards: hover Defend, Knockdown, Resist Drain, Resist Spell, Melee Roll. **Out:** each shows a 📖 reference. Check both the pop-up notification and the chat log copy.
 - [ ] **20f.** Token HUD 🎯 button and the combat-tracker Action Tracker buttons. **Out:** each shows a 📖 reference.
-- [ ] **20g.** Matrix tab with **Matrix Defragged**: hover the Hacking Pool. **Out:** "MD 11". Switch the ruleset to **Orthodox** (full restart). **Out:** Matrix buttons show CR pages instead.
-- [ ] **20h.** Open and close sheets and dialogs several times. **Out:** the reference never repeats ("📖 CR 109 — 📖 CR 109").
-- [ ] **20i.** Hover anything that had no tooltip before, e.g. a dialog button. **Out:** no errors in the console (F12).
+- [ ] **20g.** *(🌐 covers the Matrix Defragged half; the Orthodox half needs a restart, so check it by hand.)* Matrix tab with **Matrix Defragged**: hover the Hacking Pool. **Out:** "MD 11". Switch the ruleset to **Orthodox** (full restart). **Out:** Matrix buttons show CR pages instead.
+- [ ] 🌐 **20h.** Open and close sheets and dialogs several times. **Out:** the reference never repeats ("📖 CR 109 — 📖 CR 109").
+- [ ] 🌐 **20i.** Hover anything that had no tooltip before, e.g. a dialog button. **Out:** no errors in the console (F12).
 
 ## 21. Sustaining vs Damage Resistance (CR 178)
 
@@ -320,22 +322,22 @@ Set-up: Shooter's Karma Pool set to **10** on the sheet (shows **10 / 10**). Tar
 
 - [ ] 🤖 🌐 **22a.** Fire the Predator. **Out:** the dialog has **🍀 Extra Karma dice**, max 4 (the Pistols dice). Type 2. **Out:** the note turns green: "2 dice cost 3 Karma". Type 5: amber "⚠ max 4 dice". *(L1: Karma dice costs.)*
 - [ ] 🌐 **22b.** Roll with 2 Karma dice. **Out:** the card label ends "+ 2 Karma dice", the card notes "🍀 Karma Pool: bought 2 extra dice (3 Karma)", and the sheet shows **7 / 10**.
-- [ ] **22c.** Skill roll and attribute roll from the sheet. **Out:** both dialogs have the Extra Karma dice box (no Combat Pool box); it works like 22b.
+- [ ] 🌐 **22c.** Skill roll and attribute roll from the sheet. **Out:** both dialogs have the Extra Karma dice box (no Combat Pool box); it works like 22b.
 - [ ] 🌐 **22d.** A result card with some failed dice. **Out:** a **🍀 Karma Pool (7 left)** button. Click it, choose **Re-roll**. **Out:** costs 1; a new card posts with only the failed dice re-rolled (successes kept); the old card says "Replaced by a Karma Pool card below" and all its buttons (Defend etc.) are disabled.
 - [ ] 🌐 **22d2.** Attack hits; the **target's player** clicks **Dodge / Resist** before the attacker spends Karma. **Out:** the attack card's 🍀 button greys out on **every** screen (hover: "Locked: the result has already been acted on"). Reload the page: still locked. The same happens on a soak card once Assign Damage is clicked, and on a melee result card once Resist Damage is clicked.
 - [ ] 🌐 **22e.** Re-roll again on the new card. **Out:** the dialog says it costs **2** (re-roll no. 2). A third re-roll costs 3.
 - [ ] 🌐 **22f.** **Buy successes**: burn 2. **Out:** the success count goes up by 2; the sheet's pool drops to 8 (burned), available drops by 2. Buying with 0 successes of your own: a warning, still allowed.
-- [ ] **22g.** Get a Rule of One (lower the pool to 1 die and roll until it shows 1). **Out:** the dialog offers **Avoid the disaster** for 1 Karma, and Re-roll shows a ⚠ that SR3 doesn't allow it. Avoid it. **Out:** the new card has no Rule of One banner and notes "Rule of One averted".
-- [ ] **22h.** Re-roll a die so that it shows a 6 below the TN. **Out:** the new card shows the 💥 explosion button; after the explosions the 🍀 button returns.
-- [ ] **22i.** Physical dice (Shift-click) roll, then Karma re-roll. **Out:** you're asked how many successes the re-rolled failures scored.
-- [ ] **22j.** Melee: the boxing card has a **🍀 Karma** box per side (only for sides with Karma left). **In:** attacker 2. **Out:** 2 extra dice, 3 Karma spent, noted on the result card.
+- [ ] 🌐 **22g.** Get a Rule of One (lower the pool to 1 die and roll until it shows 1). **Out:** the dialog offers **Avoid the disaster** for 1 Karma, and Re-roll shows a ⚠ that SR3 doesn't allow it. Avoid it. **Out:** the new card has no Rule of One banner and notes "Rule of One averted".
+- [ ] 🌐 **22h.** Re-roll a die so that it shows a 6 below the TN. **Out:** the new card shows the 💥 explosion button; after the explosions the 🍀 button returns.
+- [ ] 🌐 **22i.** Physical dice (Shift-click) roll, then Karma re-roll. **Out:** you're asked how many successes the re-rolled failures scored.
+- [ ] 🌐 **22j.** Melee: the boxing card has a **🍀 Karma** box per side (only for sides with Karma left). **In:** attacker 2. **Out:** 2 extra dice, 3 Karma spent, noted on the result card.
 - [ ] 🌐 **22k.** Melee result card: a 🍀 button per side. Defender re-rolls. **Out:** a new result card; the winner/damage is recomputed; the old result's Resist button is disabled.
 - [ ] **22l.** Astral combat, cybercombat and a contested roll: each result card has the per-side 🍀 buttons and re-posting works.
 - [ ] **22m.** As a player, click the 🍀 button on **another** player's card. **Out:** "Only … owner or the GM can spend their Karma Pool"; the button stays usable for the owner.
-- [ ] **22n.** Cancel the Karma dialog. **Out:** nothing spent; the 🍀 button is clickable again.
-- [ ] **22o.** Sheet ↺ next to Karma Pool. **Out:** available goes back up to the pool (burned points stay gone).
-- [ ] **22p.** An NPC: set a Karma Pool on its sheet. **Out:** it saves (NPCs didn't have the field before) and the 🍀 button appears on its rolls.
-- [ ] **22q.** Hover the 🍀 buttons and the ↺. **Out:** "📖 CR 246".
+- [ ] 🌐 **22n.** Cancel the Karma dialog. **Out:** nothing spent; the 🍀 button is clickable again.
+- [ ] 🌐 **22o.** Sheet ↺ next to Karma Pool. **Out:** available goes back up to the pool (burned points stay gone).
+- [ ] 🌐 **22p.** An NPC: set a Karma Pool on its sheet. **Out:** it saves (NPCs didn't have the field before) and the 🍀 button appears on its rolls.
+- [ ] 🌐 **22q.** Hover the 🍀 buttons and the ↺. **Out:** "📖 CR 246".
 
 ## 23. Exploding dice in multi-pool rolls
 
@@ -353,11 +355,11 @@ Raise TNs above 6 (or roll until a 6 comes up) so explosions happen.
 Summon each with a high Conjuring skill so it succeeds. Spirits summoned before this change keep their old setup: summon new ones.
 
 - [ ] 🤖 🌐 **24a.** Summon a Force 5 **Fire Elemental**. **Out:** the chat card lists Powers: Engulf, Flame Aura, Guard, Materialization, Innate Spell (Flamethrower), and Weaknesses: Vulnerability (Water). Sheet: B6 Q7 S3 C/I/W/E/M 5, R6. *(L1: attributes and powers.)*
-- [ ] **24b.** Its Notes show the stat block: Attacks 3M (+2 Power with Flame Aura), walk 7 m / run 21 m, Immunity Armor 10, Astral Combat Pool 7.
+- [ ] 🌐 **24b.** Its Notes show the stat block: Attacks 3M (+2 Power with Flame Aura), walk 7 m / run 21 m, Immunity Armor 10, Astral Combat Pool 7.
 - [ ] 🤖 **24c.** Its Weapons tab has **Fire Elemental attack** (3M), equipped. Attacking with it opens the normal melee card with no Default dialog: the spirit's side shows **Reaction (spirit, SR3 p.265)** with 6 dice and Combat Pool capped at 6. Same when a spirit is the defender. *(L1: spirits roll Reaction.)*
-- [ ] **24d.** Magic tab → cast **Flamethrower (innate)**. **Out:** the Force box is locked at 5 with a note; no Spell Pool prompt; it resolves as an elemental attack (TN 4, Defend button, half impact soak); the result card says no Drain instead of a Resist Drain button.
+- [ ] 🌐 **24d.** Magic tab → cast **Flamethrower (innate)**. **Out:** the Force box is locked at 5 with a note; no Spell Pool prompt; it resolves as an elemental attack (TN 4, Defend button, half impact soak); the result card says no Drain instead of a Resist Drain button.
 - [ ] 🤖 **24e.** Summon an **Earth Elemental**: attack (F+4)S with Reach 1; weakness Vulnerability (Air); no Concealment power. *(L1: no Concealment.)*
 - [ ] 🤖 **24f.** Summon an **Air Elemental**: no attack weapon ("As Powers"); powers include Noxious Breath and Psychokinesis. *(L1: Air powers.)*
-- [ ] **24g.** Summon a **Storm Spirit**: Innate Spell (Lightning Bolt) castable the same way as 24d. A **Wind Spirit** gets no attack weapon.
+- [ ] 🌐 **24g.** Summon a **Storm Spirit**: Innate Spell (Lightning Bolt) castable the same way as 24d. A **Wind Spirit** gets no attack weapon.
 - [ ] 🌐 **24h.** Hit a materialized spirit with a normal weapon: the soak card applies Armor 2 × Essence.
 

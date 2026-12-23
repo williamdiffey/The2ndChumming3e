@@ -130,6 +130,15 @@ test('CR 160: Magic loss at exact and fractional Essence', () => {
   assert.equal(magicAt(0, 6, [item('bioware', 'Bio', { bioIndex: 1 })]), 5, 'Bio Index 1 = ½ Essence lost');
 });
 
+test('CR 264, 266–267: a spirit\'s Essence is its Force and costs it no Magic', () => {
+  const spirit = makeActor(SR3EActor, {
+    type: 'npc', attrs: { essence: 4, magic: 4 },
+    flags: { The2ndChumming3e: { isSpirit: true } },
+  });
+  assert.equal(spirit.system.attributes.essence.value, 4, 'Essence (F)A, not 6');
+  assert.equal(spirit.system.attributes.magic.value, 4, 'no Magic loss from Essence below 6');
+});
+
 test('Mundanes are unaffected by Essence loss', () => {
   const sam = makeActor(SR3EActor, { items: [item('cyberware', 'Wires', { essenceCost: 3 })] });
   assert.equal(sam.system.attributes.magic.value, 0);

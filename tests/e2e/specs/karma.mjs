@@ -96,3 +96,83 @@ describe('Karma Pool (CR 246)', () => {
     assert.ok(disabled);
   });
 });
+
+describe('Karma Pool on plain rolls (CR 246)', () => {
+  before(async () => { ({ page } = await H.openGM()); });
+
+  async function plainRoll(pool, tn, rigged, opts = {}) {
+    await H.resetWorld(page);
+    shooter = await makeShooter(page, { karma: 5 });
+    await H.rig(page, rigged);
+    const before = await H.messageCount(page);
+    await H.start(page, (id, p, t, o) => game.actors.get(id).rollPool(p, t, 'Body', o), shooter, pool, tn, opts);
+    return before;
+  }
+  async function openKarma(msg) {
+    await H.clickInMessage(page, msg.id, '.sr-karma-btn');
+    return H.dialog(page, 'Karma Pool');
+  }
+
+  test('22g: a Rule of One offers Avoid the disaster for 1 Karma; re-roll is flagged', async () => {
+    const before = await plainRoll(1, 4, [1]);
+    const msg = await H.nextMessage(page, before);
+    assert.match(msg.text, /RULE OF ONE/);
+    const dlg = await openKarma(msg);
+    const text = await dlg.innerText();
+    assert.match(text, /Avoid the disaster/);
+    assert.match(text, /doesn't allow re-rolling an "oops"/);
+    const n = await H.messageCount(page);
+    await H.press(dlg, 'Spend Karma');                     // "Avoid" is pre-selected
+    const card = await H.nextMessage(page, n);
+    assert.doesNotMatch(card.text, /RULE OF ONE/);
+    assert.match(card.text, /Rule of One averted/);
+    assert.equal((await karma()).spent, 1);
+  });
+
+  test('22h: a re-rolled die showing a 6 below the TN brings back the 💥 button, then 🍀', async () => {
+    const before = await plainRoll(2, 8, [2, 2]);
+    const msg = await H.nextMessage(page, before);
+    const dlg = await openKarma(msg);
+    await H.rig(page, [6, 2]);
+    const n = await H.messageCount(page);
+    await H.press(dlg, 'Spend Karma');
+    const card = await H.nextMessage(page, n);
+    assert.match(card.html, /sr-explode-btn/);
+    assert.doesNotMatch(card.html, /sr-karma-btn/, 'no 🍀 until the explosions are rolled');
+    await H.rig(page, [3]);
+    const m = await H.messageCount(page);
+    await H.clickInMessage(page, card.id, '.sr-explode-btn');
+    const after = await H.nextMessage(page, m);
+    assert.match(after.text, /1 success/);
+    assert.match(after.html, /sr-karma-btn/);
+  });
+
+  test('22i: a physical-dice roll asks how many successes the Karma re-roll scored', async () => {
+    const before = await plainRoll(4, 4, [], { physicalDice: true });
+    const phys = await H.dialog(page, 'Physical Dice');
+    await phys.locator('#phys-successes').fill('1');
+    await H.press(phys, 'Confirm');
+    const msg = await H.nextMessage(page, before);
+    const dlg = await openKarma(msg);
+    await H.press(dlg, 'Spend Karma');
+    const again = await H.dialog(page, 'Karma re-roll of 3 dice');
+    await again.locator('#phys-successes').fill('2');
+    const n = await H.messageCount(page);
+    await H.press(again, 'Confirm');
+    const card = await H.nextMessage(page, n);
+    assert.match(card.text, /3 successes|Successes: 3/);
+  });
+
+  test('22n: cancelling the Karma dialog spends nothing and leaves the button usable', async () => {
+    const before = await plainRoll(3, 4, [2, 2, 5]);
+    const msg = await H.nextMessage(page, before);
+    let dlg = await openKarma(msg);
+    await H.press(dlg, 'Cancel');
+    await page.waitForTimeout(300);
+    assert.equal((await karma()).spent, 0);
+    assert.equal(await H.messageCount(page), before + 1, 'no new card');
+    dlg = await openKarma(msg);                            // clickable again
+    await H.press(dlg, 'Cancel');
+  });
+});
+
