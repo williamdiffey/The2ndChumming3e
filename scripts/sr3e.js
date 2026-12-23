@@ -1,4 +1,4 @@
-import { CharacterData, NpcData, VehicleData, ICData, HostData, AgentData, WardData } from './data/ActorDataModels.js';
+import { CharacterData, VehicleData, ICData, HostData, AgentData, WardData } from './data/ActorDataModels.js';
 import {
   MeleeData, ProjectileData, ThrownData, FirearmData, AmmunitionData,
   ArmorData, GearData, SkillData, QualityData, CyberwareData, BiowareData,
@@ -83,13 +83,15 @@ Hooks.once('init', () => {
       : a.getFlag('The2ndChumming3e', 'isTemplate') !== true;
   }
 
-  game.sr3e = { SR3E, SR3EActor, SR3EItem, SR3ESpiritSummoning, SR3EVehicleChase, SR3EMIJI, SR3EClocks, SR3ERulesReference, SR3ESurprise, SR3EWard, buildSkillsCompendium, isLiveActor };
+  game.sr3e = { SR3E, SR3EActor, SR3EItem, SR3ESpiritSummoning, SR3EVehicleChase, SR3EMIJI, SR3EClocks, SR3ERulesReference, SR3ESurprise, SR3EWard, buildSkillsCompendium, isLiveActor, migrateNpcActors: () => _migrateNpcActors() };
   SR3ESurprise.registerSettings();
   game.sr3e.openChunkySalsa = _openChunkySalsaCalculator; // (function declaration, hoisted)
 
   // Data models (replace template.json defaults)
   CONFIG.Actor.dataModels.character = CharacterData;
-  CONFIG.Actor.dataModels.npc       = NpcData;
+  // The npc type is retired: every person is a character (see _migrateNpcActors). It stays declared,
+  // with the character model, so old NPCs (e.g. in a world's own compendiums) still load and work.
+  CONFIG.Actor.dataModels.npc       = CharacterData;
   CONFIG.Actor.dataModels.vehicle   = VehicleData;
   CONFIG.Actor.dataModels.host      = HostData;
   CONFIG.Actor.dataModels.ic        = ICData;
@@ -272,6 +274,7 @@ Hooks.once('ready', async () => {
     if (data?.type === 'karmaLock') _lockKarma(data.mid, false);
   });
   if (!game.user.isGM) return;
+  if (game.users.activeGM?.isSelf) await _migrateNpcActors();
 
   const macros = [
     {
@@ -377,8 +380,36 @@ Hooks.on('preCreateActor', (document, _data, options, _userId) => {
   }
 });
 
+/**
+ * The npc actor type is retired (it was a cut-down character with no worn armour, Reaction bonus or
+ * extra Initiative dice). Turn every world NPC into a character with the SAME id, so tokens,
+ * combatants and links keep working. Foundry v14 refuses an in-place type change here (its
+ * update round trip drops the system replacement), so the actor is recreated from its own data:
+ * items, flags, ownership, folder and token settings come across. If the create fails, the NPC
+ * is put back as it was.
+ */
+async function _migrateNpcActors() {
+  const npcs = game.actors.filter(a => a.type === 'npc');
+  let done = 0;
+  for (const a of npcs) {
+    const data = a.toObject();
+    try {
+      await a.delete();
+      await Actor.create({ ...data, type: 'character' }, { keepId: true, renderSheet: false });
+      done++;
+    } catch (err) {
+      console.error(`SR3E | Could not convert NPC "${data.name}" to a character:`, err);
+      if (!game.actors.get(data._id)) await Actor.create(data, { keepId: true, renderSheet: false }).catch(e => console.error('SR3E | Restore failed:', e, data));
+    }
+  }
+  if (done) ui.notifications.info(`SR3E: ${done} NPC actor${done === 1 ? '' : 's'} converted to characters (NPCs are now characters).`);
+  return done;
+}
+
 async function _openSessionRewardDialog() {
-  const allPCs = game.actors.filter(a => a.type === 'character' && game.sr3e.isLiveActor(a));
+  // Everyone is a character now: list the live ones (not spirits) and tick only those a player owns.
+  const allPCs = game.actors.filter(a => a.type === 'character' && game.sr3e.isLiveActor(a) && !a.getFlag('The2ndChumming3e', 'isSpirit'));
+  const anyOwned = allPCs.some(a => a.hasPlayerOwner);
 
   if (!allPCs.length) {
     ui.notifications.warn('No character actors found in this world.');
@@ -387,7 +418,7 @@ async function _openSessionRewardDialog() {
 
   const pcRows = allPCs.map(a => `
     <label style="display:flex;align-items:center;gap:8px;margin:3px 0;cursor:pointer;">
-      <input type="checkbox" data-actor-id="${a.id}" checked/>
+      <input type="checkbox" data-actor-id="${a.id}" ${!anyOwned || a.hasPlayerOwner ? 'checked' : ''}/>
       <span>${a.name}</span>
       <span style="color:var(--sr-muted);font-size:11px">(${a.system.karmaPool ?? 0} karma | ¥${(a.system.nuyen ?? 0).toLocaleString()})</span>
     </label>`).join('');

@@ -394,3 +394,10 @@ New compendium in a **Characters** folder. Do a full restart first.
 - [ ] 🌐 **26e.** **Western Dragon**: Initiative 7 + 2D6, Scales (Hardened Armor) worn, bite and claws 14D Reach 3; in melee it rolls **Reaction (critter)** with 7 dice.
 - [ ] 🌐 **26f.** **Mr. Johnson**: Notes give Karma Pool 2 and Professional Rating 3; Etiquette has a Corporate specialisation.
 - [ ] **26g.** Skim a few archetypes against the book (CR 65–80) for anything that reads oddly.
+
+## 27. NPCs are characters
+
+- [ ] 🌐 **27a.** Actors tab → **Create Actor**: the type list has no NPC.
+- [ ] 🌐 **27b.** Open an older world that has NPC actors: after the GM logs in, a notice says they were converted, and each is now a character with its items, and its tokens still work.
+- [ ] **27c.** **Session Rewards** (Rollable Tables tab): every character is listed, but only player-owned ones are ticked; summoned spirits aren't listed.
+- [ ] **27d.** Attack something with no canvas target: in the target list, characters no player owns show **[NPC]**, spirits **[Spirit]**.

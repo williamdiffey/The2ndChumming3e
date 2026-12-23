@@ -122,6 +122,16 @@ ui.notifications.info(`SR3E: ${created} items added.`);
 
 For Actor compendiums use `Actor.create(data, { renderSheet: false })` instead of `Item.create`.
 
+### NPCs are characters — the `npc` type is retired
+Every person (PCs, contacts, NPCs, spirits, dragons) is a `character` actor. The old `npc` type was
+a cut-down copy with no worn armour, Reaction bonus or extra Initiative dice. It stays declared in
+`system.json` with `CharacterData` as its model, so old NPCs (e.g. in a world's own compendiums)
+still load, but `SR3EActor.createDialog` leaves it out of "Create Actor", and on startup the GM's
+`_migrateNpcActors` (sr3e.js) recreates every world NPC as a character with the **same id** (Foundry
+v14 refuses an in-place type change). **Never create `type: 'npc'`.** To tell PCs from NPCs use
+`actor.hasPlayerOwner` (Session Rewards ticks only player-owned characters; the target picker
+badges the rest "[NPC]"). Existing `a.type === 'character' || a.type === 'npc'` filters are harmless.
+
 ### Filtering actors for dialog dropdowns
 
 Actors imported from compendiums are flagged as templates (`flags.The2ndChumming3e.isTemplate`)
@@ -157,8 +167,7 @@ Run that macro as GM (it offers "Delete & Rebuild"), then copy the pack folder b
 as data (the archetype pages are in columns that don't parse reliably). Both generators share
 `tools/lib/chargen.mjs` (skill, cyberware, spell and adept-power matching); after changing it,
 regenerate both macros and check the diff. Dragons are `character` actors with
-`flags.The2ndChumming3e.critter` (rolls Reaction in melee, printed Essence): the `npc` type has no
-`equippedArmor`, `reactionBonus` or `diceBonus`.
+`flags.The2ndChumming3e.critter` (rolls Reaction in melee, printed Essence).
 
 ### VCR lookups
 Always find a rigger's VCR with `isVCRItem(item)` / `vcrItemRating(item)` from `config.js`: the

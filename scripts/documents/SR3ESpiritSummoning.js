@@ -298,7 +298,7 @@ export class SR3ESpiritSummoning {
 
     const spirit = await Actor.create({
       name:   `${spiritDef.label} F${force} [${conjurer?.name ?? '?'}]`,
-      type:   'npc',
+      type:   'character',
       img:    'icons/svg/aura.svg',
       system: {
         attributes: {

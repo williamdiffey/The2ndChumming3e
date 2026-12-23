@@ -252,3 +252,12 @@ bump, new world setting, data-model change).
     its Reaction for physical attacks, and its Essence isn't reduced by cyberware.
 80. **Compendium sidebar:** a new "Characters" folder holds Core Rules Characters and Mr. Johnson's
     Contacts.
+
+### NPCs are characters
+81. **Breaking: the NPC actor type is gone.** "Create Actor" no longer offers NPC: make NPCs as
+    characters. The NPC type was a cut-down character that couldn't wear armour or have a Reaction
+    bonus or extra Initiative dice. When the GM logs in, any NPC actors in the world are turned into
+    characters, keeping their ID, items, flags and token settings, so tokens and combats still find
+    them. Summoned spirits are now characters too (so armour and every character field work for them).
+82. **Telling PCs from NPCs:** Session Rewards lists every character but ticks only those a player
+    owns (spirits are left out), and the target picker labels characters no player owns "[NPC]".

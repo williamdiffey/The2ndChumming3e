@@ -130,7 +130,7 @@ test('CR 43: Combat Pool on a melee test is capped at the skill dice', () => {
 });
 
 test('CR 265: spirits attack with Reaction', () => {
-  const sp = makeActor(SR3EActor, { type: 'npc', attrs: { quickness: 7, intelligence: 5 }, flags: { The2ndChumming3e: { isSpirit: true } } });
+  const sp = makeActor(SR3EActor, { type: 'character', attrs: { quickness: 7, intelligence: 5 }, flags: { The2ndChumming3e: { isSpirit: true } } });
   const info = SR3EItem._buildMeleePoolInfo(sp, item('melee', 'Fire attack', { category: 'UNA' }));
   assert.equal(info.skillDice, 6);
   assert.match(info.skillName, /Reaction/);

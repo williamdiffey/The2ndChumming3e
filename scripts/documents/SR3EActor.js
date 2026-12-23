@@ -3,6 +3,12 @@ import { isActiveSkillItem, isMartialArtSkill, isVCRItem, vcrItemRating } from '
 
 export class SR3EActor extends Actor {
 
+  /** The npc type is retired (NPCs are characters): leave it out of the "Create Actor" dialog. */
+  static async createDialog(data = {}, createOptions = {}, dialogOptions = {}, renderOptions = {}) {
+    const types = (dialogOptions.types ?? this.TYPES).filter(t => t !== 'npc');
+    return super.createDialog(data, createOptions, { ...dialogOptions, types }, renderOptions);
+  }
+
   /** @inheritdoc — see SR3EItem.migrateData for explanation */
   static migrateData(source) {
     if ( source.flags ) {

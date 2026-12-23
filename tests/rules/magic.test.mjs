@@ -132,7 +132,7 @@ test('CR 160: Magic loss at exact and fractional Essence', () => {
 
 test('CR 264, 266–267: a spirit\'s Essence is its Force and costs it no Magic', () => {
   const spirit = makeActor(SR3EActor, {
-    type: 'npc', attrs: { essence: 4, magic: 4 },
+    type: 'character', attrs: { essence: 4, magic: 4 },
     flags: { The2ndChumming3e: { isSpirit: true } },
   });
   assert.equal(spirit.system.attributes.essence.value, 4, 'Essence (F)A, not 6');

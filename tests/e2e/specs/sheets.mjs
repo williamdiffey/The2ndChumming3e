@@ -241,8 +241,28 @@ describe('Sheets: Karma advancement, martial arts, Karma Pool', () => {
     assert.equal(await sys(id, a => a.system.karmaPool), 4);
   });
 
+  test('NPCs are characters: an old NPC becomes a character with the same id, and "Create Actor" offers no NPC type', async () => {
+    const old = await page.evaluate(async () => {
+      const a = await Actor.create({ name: 'Old NPC', type: 'npc', system: { karmaPool: 2, attributes: { body: { base: 5, value: 5 } } } });
+      await a.createEmbeddedDocuments('Item', [{ name: 'Knife', type: 'melee', system: { damage: '(STR)L' } }]);
+      await a.setFlag('The2ndChumming3e', 'isTemplate', false);
+      const converted = await game.sr3e.migrateNpcActors();
+      const b = game.actors.get(a.id);
+      return { converted, type: b.type, karmaPool: b.system.karmaPool, body: b.system.attributes.body.base, armourField: 'equippedArmor' in b.system,
+        items: b.items.map(i => i.name), live: game.sr3e.isLiveActor(b) };
+    });
+    // Same id, same data and items, now with the character fields (e.g. worn armour).
+    assert.deepEqual(old, { converted: 1, type: 'character', karmaPool: 2, body: 5, armourField: true, items: ['Knife'], live: true });
+    await H.start(page, () => Actor.implementation.createDialog());
+    const dlg = await H.dialog(page, 'Create');
+    const types = await dlg.locator('select[name="type"] option').evaluateAll(os => os.map(o => o.value));
+    assert.ok(types.includes('character'), types.join());
+    assert.ok(!types.includes('npc'), `NPC is not offered: ${types.join()}`);
+    await dlg.locator('[data-action="close"]').first().click();
+  });
+
   test('22p: an NPC keeps a Karma Pool set on its sheet, and its rolls get the 🍀 button', async () => {
-    const id = await makeChar({ name: 'Ganger', type: 'npc' });
+    const id = await makeChar({ name: 'Ganger' });   // NPCs are characters no player owns
     const sheet = await H.openSheet(page, id);
     const field = sheet.locator('.pool-total-input[data-mod-field="system.karmaPool"]').first();
     await field.evaluate(el => { el.value = '3'; el.dispatchEvent(new Event('change', { bubbles: true })); });

@@ -2015,9 +2015,11 @@ export class SR3EItem extends Item {
    * Returns the selected Actor or null if cancelled.
    */
   static async _promptTarget(attacker) {
-    const _typeBadge = type => {
-      if (type === 'npc')     return `<span style="font-size:10px;color:var(--sr-amber)"> [NPC]</span>`;
-      if (type === 'vehicle') return `<span style="font-size:10px;color:var(--sr-accent)"> [Vehicle]</span>`;
+    const _typeBadge = a => {
+      if (a.type === 'vehicle') return `<span style="font-size:10px;color:var(--sr-accent)"> [Vehicle]</span>`;
+      if (a.getFlag?.('The2ndChumming3e', 'isSpirit')) return `<span style="font-size:10px;color:#c070f5"> [Spirit]</span>`;
+      // Everyone is a character now: a character no player owns is an NPC.
+      if (a.type === 'npc' || !a.hasPlayerOwner) return `<span style="font-size:10px;color:var(--sr-amber)"> [NPC]</span>`;
       return '';
     };
     const all = game.actors.contents.filter(a =>
@@ -2037,7 +2039,7 @@ export class SR3EItem extends Item {
       <label class="sr-target-row">
         <input type="radio" name="target-actor" value="${a.id}" ${i === 0 ? 'checked' : ''}
                style="width:13px;height:13px;margin:0;accent-color:var(--sr-accent);flex-shrink:0;appearance:auto;-webkit-appearance:radio"/>
-        <span>${a.name}${_typeBadge(a.type)}</span>
+        <span>${a.name}${_typeBadge(a)}</span>
       </label>`).join('');
 
     let targetId = candidates[0].id;
