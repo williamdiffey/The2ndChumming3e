@@ -134,7 +134,7 @@ function buildIndex() {
     rowsOf(t).forEach(d => INDEX.push({ k: t.t, n: d.n, s: line(d), h: hay(d), d, w: 4 }));
   });
   Object.entries(TOOLS).forEach(([id, t]) => INDEX.push({ k: 'Sections', n: t.t, s: t.d, h: (t.t + ' ' + t.d).toLowerCase(), go: id, w: 1 }));
-  DB.pages.forEach(d => INDEX.push({ k: 'Book pages', n: d.n, s: `${d.b} ${d.p}${d.old ? ', original Matrix rules' : ''}`, h: d.n.toLowerCase(), w: d.old ? -40 : -30 }));
+  DB.pages.forEach(d => INDEX.push({ k: 'Book pages', n: d.n, s: `${d.b} ${d.p}${d.old ? ', Orthodox Matrix rules' : ''}`, h: d.n.toLowerCase(), w: -30 }));
 }
 const line = d => [d.dmg, d.mode, d.bal && `${d.bal}/${d.imp}`, d.ess && `Ess/BI ${d.ess}`, d.drain && `Drain ${d.drain}`, d.roll && `${d.roll} vs ${d.tn}`, d.hand && `Handling ${d.hand}, Speed ${d.speed}`, d.mpcp && `MPCP ${d.mpcp}`, d.sys && `System ${d.sys}, ${d.tier}`, d.adv, d.mult && `Multiplier ${d.mult}`, d.cost].filter(Boolean).join(' · ');
 function search(q) {
@@ -176,7 +176,7 @@ document.addEventListener('keydown', e => { if (e.key === '/' && !/INPUT|SELECT|
 // ---- home, screen, finder ----
 function home() {
   const S = sections();
-  $('#main').innerHTML = `<div class="hero"><h1>Shadowrun 3e reference</h1><p>Core rules, five sourcebooks and the Matrix Defragged in one search. Every rule shows its book and page.</p></div>
+  $('#main').innerHTML = `<div class="hero"><h1>Shadowrun 3e reference</h1><p>Core rules, five sourcebooks and both Matrix rulesets, Orthodox and the Matrix Defragged, in one search. Every rule shows its book and page.</p></div>
   <div class="quick">${getSec('ranged', 'Attack modifiers')}${getSec('damage', 'Condition levels')}${getSec('mx-basics', 'Matrix rolls')}</div>
   <div class="map">${Object.entries(S).map(([g, L]) => `<section><h2>${esc(g)}</h2>${L.map(([id, t]) => `<a href="#${id}">${esc(t)}</a>`).join('')}</section>`).join('')}</div>
   <p class="foot">SR3 core rules. CC Cannon Companion. M&amp;M Man and Machine. MitS Magic in the Shadows. R3 Rigger 3 Revised. MJLBB Mr. Johnson's Little Black Book. MD The Matrix Defragged. Private fan reference for one gaming group. Rules are condensed from the pages shown; the books settle disputes.</p>`;
@@ -194,7 +194,7 @@ function finderPage() {
   const draw = () => {
     const w = FS.q.toLowerCase().split(/\s+/).filter(Boolean), L = DB.pages.filter(d => (!FS.b || d.b === FS.b) && w.every(x => d.n.toLowerCase().includes(x)));
     $('#fc').textContent = `${L.length} entries${L.length > 200 ? ', first 200 shown' : ''}`;
-    $('#fl').innerHTML = L.slice(0, 200).map(d => `<tr><td>${esc(d.n)}${d.old ? '<small>Original Matrix rules, replaced by the Defragged</small>' : ''}</td><td data-l="Book">${esc(d.b)}</td><td data-l="Page">${d.p}</td></tr>`).join('');
+    $('#fl').innerHTML = L.slice(0, 200).map(d => `<tr><td>${esc(d.n)}${d.old ? '<small>Orthodox Matrix rules (the Matrix Defragged replaces these if you use it)</small>' : ''}</td><td data-l="Book">${esc(d.b)}</td><td data-l="Page">${d.p}</td></tr>`).join('');
     document.querySelectorAll('#fb button').forEach(b => b.setAttribute('aria-pressed', b.dataset.g === FS.b));
   };
   $('#ff').oninput = e => { FS.q = e.target.value; draw(); };
