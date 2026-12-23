@@ -135,9 +135,24 @@ const actorOpts = game.actors
   .join('');
 ```
 
-Add `|| a.type === 'vehicle'` if vehicles are also valid targets. The flag is set
-automatically by the `preCreateActor` hook in `sr3e.js` whenever an actor's
-`_stats.compendiumSource` is set.
+Add `|| a.type === 'vehicle'` if vehicles are also valid targets. The decisive check is
+`game.sr3e.isLiveActor(a)` (sr3e.js): an actor with `_stats.compendiumSource` is live only once
+it's marked `isTemplate: false` ("Mark as Live"); a fresh world actor is live unless marked `true`.
+The `preCreateActor` hook stamps `isTemplate: false` on fresh world creates and must **skip
+compendium creates**: Foundry v14 doesn't pass `options.pack` on a pack import, so it checks
+`options.pack || document.pack`. Pack documents must carry **no** `isTemplate` flag.
+
+### Mr. Johnson's Contacts — generated, don't hand-edit
+`packs/sr3e-mr-johnsons-contacts` is built from *Mr. Johnson's Little Black Book*
+(`rules pdfs/text/raw/ShadowrunMrJohnsonsLittleBlackBook.txt`, book page = PDF page − 1) by
+`node tools/build-johnson-contacts.mjs`, which writes `scripts/macros/populate-mr-johnsons-contacts.js`.
+Run that macro as GM (it offers "Delete & Rebuild"), then copy the pack folder back with an empty
+`LOCK`. Fix data problems in the generator's alias/name tables, not in the macro. Stat blocks are
+**B Q S I W C**; boosted values print as "6 (7)" and are entered boosted (unboosted in Notes).
+
+### VCR lookups
+Always find a rigger's VCR with `isVCRItem(item)` / `vcrItemRating(item)` from `config.js`: the
+compendium names it "Vehicle Ctrl Rig [N]" and may leave `rating` empty.
 
 ### ApplicationV2 sheet form handling — critical
 

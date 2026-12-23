@@ -1,4 +1,4 @@
-import { isActiveSkillItem, isMartialArtSkill } from '../config.js';
+import { isActiveSkillItem, isMartialArtSkill, isVCRItem, vcrItemRating } from '../config.js';
 export class SR3EItem extends Item {
 
   /**
@@ -361,9 +361,8 @@ export class SR3EItem extends Item {
   static _vcrRating(actor) {
     const items = actor?.items;
     if (!items) return 0;
-    const vcr = items.get(actor.system?.activeVCRItemId ?? '')
-      ?? items.find(i => i.type === 'cyberware' && /vcr|vehicle\s*control\s*rig/i.test(i.name));
-    return vcr ? (vcr.system.rating || 1) : 0;
+    const vcr = items.get(actor.system?.activeVCRItemId ?? '') ?? items.find(isVCRItem);
+    return vcr ? vcrItemRating(vcr) : 0;
   }
 
   static async promptDefaultChoice(actor, opts = {}) {
@@ -1067,8 +1066,8 @@ export class SR3EItem extends Item {
         const activeVCRId = pilotActor.system.activeVCRItemId ?? '';
         const vcrItem = activeVCRId
           ? pilotActor.items.get(activeVCRId)
-          : pilotActor.items.find(i => i.type === 'cyberware' && /vcr|vehicle\s*control\s*rig/i.test(i.name));
-        if (vcrItem) vcrLevel = vcrItem.system.rating ?? 1;
+          : pilotActor.items.find(isVCRItem);
+        if (vcrItem) vcrLevel = vcrItemRating(vcrItem);
       }
     } else {
       const pilotRating = actor.system.attributes?.pilot?.base ?? 0;

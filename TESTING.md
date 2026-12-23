@@ -370,3 +370,15 @@ Summon each with a high Conjuring skill so it succeeds. Spirits summoned before 
 - [ ] 🌐 **24g.** Summon a **Storm Spirit**: Innate Spell (Lightning Bolt) castable the same way as 24d. A **Wind Spirit** gets no attack weapon.
 - [ ] 🌐 **24h.** Hit a materialized spirit with a normal weapon: the soak card applies Armor 2 × Essence.
 
+
+## 25. Mr. Johnson's Contacts (compendium)
+
+The compendium was rebuilt from *Mr. Johnson's Little Black Book*. Do a full restart first.
+
+- [ ] 🌐 **25a.** Open **Mr. Johnson's Contacts**: 62 contacts plus a **Contact Vehicles** folder with 15 vehicles.
+- [ ] 🌐 **25b.** Drag **Corporate Security Guard** into the world. **Out:** B5 Q4 S4 I3 W3 C2, Essence 4.15, Initiative 3 + 2D6; Light security armor equipped; Browning loaded; Etiquette with a Corporate specialisation; Notes give the book page (LBB p.38).
+- [ ] 🌐 **25c.** The imported guard does **not** appear in a target list until you press **Mark as Live** on its sheet.
+- [ ] 🌐 **25d.** Fire the guard's pistol at someone: it rolls Pistols 4 with no Default dialog.
+- [ ] 🌐 **25e.** Import **Security Rigger**: VCR rating 3 is recognised (vehicle initiative uses it).
+- [ ] 🌐 **25f.** Import **Club Owner**: the link to the Eurocar Westwind 2000 in its Notes opens the vehicle.
+- [ ] **25g.** Skim a few contacts against the book for stand-in items and notes that read oddly.

@@ -556,6 +556,23 @@ export function skillTypeForCategory(category) {
  * Knowledge skill named "MA:Karate", or a knowledge skill "Computer Theory"). The category is
  * authoritative; the stored skillType is only the fallback for uncategorised skills.
  */
+/**
+ * A Vehicle Control Rig cyberware item. Matches "VCR", "Vehicle Control Rig" and the
+ * compendium's "Vehicle Ctrl Rig [3]".
+ */
+export const VCR_NAME = /\bvcr\b|vehicle\s*c(?:on)?tr(?:o)?l\s*rig/i;
+export function isVCRItem(item) {
+  return item?.type === 'cyberware' && VCR_NAME.test(item.name ?? '');
+}
+/** A VCR item's level (SR3 p.301): its rating, else the number in its name ("[3]"), else 1. */
+export function vcrItemRating(item) {
+  if (!item) return 0;
+  const r = Number(item.system?.rating) || 0;
+  if (r > 0) return r;
+  const m = String(item.name ?? '').match(/\[(\d+)\]|\b(\d+)\s*$/);
+  return m ? Number(m[1] ?? m[2]) : 1;
+}
+
 export function isActiveSkillItem(item) {
   if (item?.type !== 'skill') return false;
   const cat = item.system?.category ?? '';

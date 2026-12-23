@@ -1,3 +1,5 @@
+import { isVCRItem, vcrItemRating } from '../config.js';
+
 export class SR3EVehicleSheet extends foundry.applications.sheets.ActorSheetV2 {
 
   _activeTab = 'stats';
@@ -885,11 +887,8 @@ export class SR3EVehicleSheet extends foundry.applications.sheets.ActorSheetV2 {
     const basePool = skillDice + autonav;
 
     // Check for VCR cyberware
-    const vcrItem   = driver.items.find(i =>
-      i.type === 'cyberware' &&
-      (i.name.toLowerCase().includes('vcr') || i.name.toLowerCase().includes('vehicle control rig'))
-    );
-    const vcrRating = vcrItem ? (vcrItem.system.rating ?? 1) : 0;
+    const vcrItem   = driver.items.find(isVCRItem);
+    const vcrRating = vcrItem ? vcrItemRating(vcrItem) : 0;
 
     // Inline styles — DialogV2 does not reliably apply an injected <style> block.
     const FIELD_S = 'display:flex;flex-direction:column;gap:3px;color:#7880a0;font-size:12px;';

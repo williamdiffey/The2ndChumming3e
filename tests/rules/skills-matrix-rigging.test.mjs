@@ -43,3 +43,15 @@ test('CR 63: Control Pool is unmodified Reaction + 2 × VCR rating, only while r
   assert.equal(SR3EActor._controlPoolFor(veh('rcd')), 9);
   assert.equal(SR3EActor._controlPoolFor(veh('')), 0, 'not rigged');
 });
+
+test('CR 301: a VCR is recognised by name, including the compendium\'s "Vehicle Ctrl Rig [3]"; its level comes from its rating or name', () => {
+  const { isVCRItem, vcrItemRating } = config;
+  const cyber = (name, rating = 0) => ({ type: 'cyberware', name, system: { rating } });
+  for (const n of ['Vehicle Control Rig 2', 'Vehicle Ctrl Rig [3]', 'VCR (alphaware)']) assert.ok(isVCRItem(cyber(n)), n);
+  for (const n of ['Datajack', 'Remote Control Deck [6]', 'Reflex Trig [1]']) assert.ok(!isVCRItem(cyber(n)), n);
+  assert.ok(!isVCRItem({ type: 'gear', name: 'Vehicle Control Rig', system: {} }), 'only cyberware');
+  assert.equal(vcrItemRating(cyber('Vehicle Ctrl Rig [3]')), 3, 'rating 0: read the name');
+  assert.equal(vcrItemRating(cyber('Vehicle Control Rig 2')), 2);
+  assert.equal(vcrItemRating(cyber('Vehicle Ctrl Rig [3]', 1)), 1, 'a set rating wins');
+  assert.equal(vcrItemRating(cyber('VCR')), 1);
+});

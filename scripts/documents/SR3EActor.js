@@ -1,5 +1,5 @@
 import { SR3EItem } from './SR3EItem.js';
-import { isActiveSkillItem, isMartialArtSkill } from '../config.js';
+import { isActiveSkillItem, isMartialArtSkill, isVCRItem, vcrItemRating } from '../config.js';
 
 export class SR3EActor extends Actor {
 
@@ -1779,7 +1779,7 @@ _prepareCharacter(sys, attr) {
   const availableAstralPool = astralPool !== null ? Math.max(0, astralPool - astralPoolSpent) : null;
 
   const vcrItem   = sys.activeVCRItemId ? this.items?.get(sys.activeVCRItemId) : null;
-  const vcrRating = vcrItem ? (vcrItem.system?.rating ?? 0) : 0;
+  const vcrRating = vcrItem ? vcrItemRating(vcrItem) : 0;
 
   sys.derived = {
     initiative:         (attr.reaction?.value ?? 0) + wm,
@@ -5534,13 +5534,11 @@ _prepareCharacter(sys, attr) {
             const activeVCRId = rigger.system.activeVCRItemId ?? '';
             if (activeVCRId) {
               const vcrItem = rigger.items.get(activeVCRId);
-              if (vcrItem) vcrLevel = vcrItem.system.rating ?? 0;
+              if (vcrItem) vcrLevel = vcrItemRating(vcrItem);
             }
             if (!vcrLevel) {
-              const vcrItem = rigger.items.find(i =>
-                i.type === 'cyberware' && /vcr|vehicle\s*control\s*rig/i.test(i.name)
-              );
-              if (vcrItem) vcrLevel = vcrItem.system.rating ?? 1;
+              const vcrItem = rigger.items.find(isVCRItem);
+              if (vcrItem) vcrLevel = vcrItemRating(vcrItem);
             }
 
             // Wired reflexes excluded in VCR — use reaction.base not reaction.value
@@ -5653,13 +5651,11 @@ _prepareCharacter(sys, attr) {
       const activeVCRId = this.system.activeVCRItemId ?? '';
       if (activeVCRId) {
         const vcrItem = this.items.get(activeVCRId);
-        if (vcrItem) vcrLevel = vcrItem.system.rating ?? 0;
+        if (vcrItem) vcrLevel = vcrItemRating(vcrItem);
       }
       if (!vcrLevel) {
-        const vcrItem = this.items.find(i =>
-          i.type === 'cyberware' && /vcr|vehicle\s*control\s*rig/i.test(i.name)
-        );
-        if (vcrItem) vcrLevel = vcrItem.system.rating ?? 1;
+        const vcrItem = this.items.find(isVCRItem);
+        if (vcrItem) vcrLevel = vcrItemRating(vcrItem);
       }
       const wm = this.system.woundMod ?? 0;
       const reactionBase = this.system.attributes?.reaction?.base ?? 0;

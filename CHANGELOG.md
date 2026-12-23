@@ -202,3 +202,33 @@ bump, new world setting, data-model change).
     skill, so they all looked for a "Firearms" skill and asked even a character with the right skill
     to default. Bows, crossbows and slings now use Projectile Weapons; throwing knives, shuriken,
     grenades and anything else thrown use Throwing Weapons. Both default to Strength.
+69. **Compendium actors arrived "live" (Foundry v14):** v14 no longer tells the create hook that a
+    document is being written into a compendium, so the hook stamped `isTemplate: false` on every
+    actor built into a pack. Imported contacts then showed up in target and selection lists straight
+    away instead of waiting for "Mark as Live". The hook now also checks the document's own pack.
+70. **VCRs named "Vehicle Ctrl Rig [N]" (CR 301):** the compendium's VCR cyberware wasn't
+    recognised by name, and a VCR with no rating field counted as rating 0. VCR initiative, the
+    Driving Test, vehicle gunnery and defaulting to Reaction now find it by either name and read the
+    rating from the field or the "[N]" in the name.
+
+### Mr. Johnson's Contacts, rebuilt from the book
+71. **All 62 contacts rebuilt from *Mr. Johnson's Little Black Book*** (pp.38–67) by a generator,
+    `tools/build-johnson-contacts.mjs`, which writes `scripts/macros/populate-mr-johnsons-contacts.js`.
+    Each contact's Notes give the book page.
+72. **Attributes fixed:** the old build read the stat columns in the wrong order, so Intelligence,
+    Willpower and Charisma were scrambled on every contact. Metatypes now match the book (e.g. the
+    Metroplex Guardsman is a dwarf).
+73. **Gear added:** every contact now carries the weapons, armour, cyberware, bioware, spells, adept
+    powers and gear from their entry, taken from the system compendiums. Armour and a melee weapon
+    are equipped, firearms are loaded with regular ammo, and there's a spare stock of two magazines.
+    Where the book names something the compendiums don't have, the closest item stands in and the
+    Notes say so (e.g. "Predator 2" → Ares Predator II). Anything with no close match is plain gear.
+74. **Vehicles added:** 15 vehicles in a "Contact Vehicles" folder inside the compendium, each linked
+    from its owner's Notes. Book vehicles that the vehicle compendium lacks use a stand-in (e.g. a
+    Buick Park Avenue → Toyota Elite).
+75. **Cyberware is pre-applied:** attributes are entered at their boosted values and Reaction and
+    Initiative dice match the book's INIT line, with the unboosted values in the Notes. Essence
+    matches the book's printed figure.
+76. **Skills:** each skill sits in its proper Active or Knowledge category, with specialisations as
+    proper specialisations. Book oddities (e.g. a specialisation no higher than its skill) are kept
+    and noted.

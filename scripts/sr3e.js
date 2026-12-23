@@ -337,7 +337,10 @@ Hooks.on('deleteActor', async (actor) => {
 // Compendium imports are left unmarked (isTemplate:undefined) — GM must explicitly
 // click "Mark as Live" on each one before it appears in targeting/linking dialogs.
 Hooks.on('preCreateActor', (document, _data, options, _userId) => {
-  if (options.pack) return; // compendium creates don't use world folders
+  // Compendium creates don't use world folders and must stay unmarked. Foundry v14 no longer
+  // passes options.pack on a pack import (only document.pack is set), so check both: without
+  // this every actor written into a pack was stamped isTemplate:false, i.e. "live".
+  if (options.pack || document.pack) return;
 
   if (!document.folder) {
     const folderMap = {
