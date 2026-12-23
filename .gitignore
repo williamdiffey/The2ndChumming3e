@@ -1,3 +1,5 @@
 *.LOCK*
 .claude/settings.local.json
 rules pdfs/
+node_modules/
+tests/e2e/screenshots/

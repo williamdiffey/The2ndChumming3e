@@ -86,7 +86,7 @@ Shooter fires the Predator (9M) at Target. Use physical dice (shift-click) where
 
 - [ ] **5a.** The attack card no longer asks the defender about dodging **before** the roll. **Out:** after the attack roll, the card shows the base damage **9M** and a **🛡 Defend** button.
 - [ ] **5b.** Attack 0 hits. **Out:** "miss"; no Defend button.
-- [ ] **5c.** Click Defend. **Out:** the dialog offers dodge dice from Combat Pool with **TN 4**. Give Target 3 Stun boxes: **TN 5**.
+- [ ] **5c.** Click Defend. **Out:** the dialog offers dodge dice from Combat Pool with **TN 4**. Give Target 3 Stun boxes (Moderate, +2): **TN 6**.
 - [ ] **5d.** Close the Defend dialog with ✕. **Out:** the Defend button is clickable again.
 - [ ] **5e.** **Attack 3 hits, dodge 4 hits.** **Out:** clean miss.
 - [ ] **5f.** **Attack 3 hits, dodge 3 hits.** **Out:** NOT a miss (dodge must exceed). The soak card posts.
@@ -125,7 +125,7 @@ Shooter fires the Predator (9M) at Target. Use physical dice (shift-click) where
 ## 8. Grenades (SR3 p.118)
 
 - [ ] 🤖 **8a.** Throw a grenade: range TNs by band are **4 / 5 / 8 / 9**. *(L1: grenade TNs.)*
-- [ ] **8b.** Thrower with 3 Stun boxes. **Out:** the throw TN includes +1 for wounds.
+- [ ] **8b.** Thrower with 3 Stun boxes. **Out:** the throw TN includes +2 for wounds (Moderate).
 - [ ] **8c.** 10S **offensive** grenade, a token 3 m from where it lands. **Out:** Power **7**. Same with **Defensive**: Power **4**.
 - [ ] **8d.** Soak cards for the blast default to **Impact** armour.
 
@@ -179,7 +179,7 @@ Shooter fires the Predator (9M) at Target. Use physical dice (shift-click) where
 
 - [ ] **12e. Sensor-enhanced:** **Out:** TN **5**, dice 4 + ⌊3 ÷ 2⌋ = **5** + Combat Pool.
 - [ ] **12f. Manual**, Long range. **Out:** TN **6**, dice 4.
-- [ ] **12g.** Rigger has 3 Stun boxes. **Out:** TN +1 (dice unchanged).
+- [ ] **12g.** Rigger has 3 Stun boxes. **Out:** TN +2 (Moderate; dice unchanged).
 - [ ] **12h.** Combat Pool 5. **Out:** a warning that the maximum is 4; the Rigger's Combat Pool drops by 5.
 
 **Ramming** (Chase Scene: rammer at 152 m/turn, target at 300 m/turn, rammer Body 3):
