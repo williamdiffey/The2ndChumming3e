@@ -63,3 +63,45 @@ export async function makeBrawler(page, { name = 'Brawler', karma = 0 } = {}) {
   await page.evaluate(i => { const a = game.actors.get(i); return a.update({ 'system.equippedMelee': a.items.getName('Club').id }); }, id);
   return id;
 }
+
+/** Human rigger. QUI 4, INT 6, WIL 4 (Reaction base 5, Combat Pool 7). VCR 1. Car 4, Gunnery 4. */
+export async function makeRigger(page, { name = 'Rigger' } = {}) {
+  return createActor(page, {
+    name, type: 'character',
+    system: { attributes: attrs({ body: 4, quickness: 4, strength: 3, charisma: 3, intelligence: 6, willpower: 4 }) },
+    items: [
+      { name: 'Car', type: 'skill', system: { rating: 4, category: 'Vehicle skills', linkedAttribute: 'reaction' } },
+      { name: 'Gunnery', type: 'skill', system: { rating: 4, category: 'Combat skills', linkedAttribute: 'intelligence' } },
+      { name: 'Vehicle Control Rig', type: 'cyberware', system: { rating: 1, essenceCost: 2 } },
+    ],
+  });
+}
+
+/** Car: Handling 4, Autonav 2, Body 3, Armor 3, Sensor 3, Sig 5, a 9M vehicle weapon. Driver = `driverId`. */
+export async function makeCar(page, { name = 'Car', driverId = '', sig = 5 } = {}) {
+  return createActor(page, {
+    name, type: 'vehicle',
+    system: {
+      vehicleType: 'car', driverActorId: driverId,
+      attributes: attrs({ handling: 4, autonav: 2, body: 3, armor: 3, sensor: 3, sig, pilot: 3, speed: 0 }),
+    },
+    items: [{ name: 'Car Gun', type: 'vehicleweapon', system: { damage: '9M' } }],
+  });
+}
+
+/** Defragged host, System Rating `system` (Green, threshold 2). */
+export async function makeHost(page, { name = 'Host', system = 6 } = {}) {
+  return createActor(page, { name, type: 'host', system: { systemRating: system } });
+}
+
+/** Decker on `hostId` in `mode`. INT 6. Cybercombat `cc` (0 = none), Body 4. */
+export async function makeDecker(page, { name = 'Decker', hostId = '', mode = 'VR-Cold', cc = 4 } = {}) {
+  return createActor(page, {
+    name, type: 'character',
+    system: {
+      attributes: attrs({ body: 4, quickness: 4, strength: 3, charisma: 3, intelligence: 6, willpower: 4 }),
+      activeHostId: hostId, matrixUserMode: mode,
+    },
+    items: cc ? [{ name: 'Cybercombat', type: 'skill', system: { rating: cc, category: 'Technical skills', linkedAttribute: 'intelligence' } }] : [],
+  });
+}

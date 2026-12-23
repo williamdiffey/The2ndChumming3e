@@ -162,10 +162,11 @@ bump, new world setting, data-model change).
     encumbrance, Karma and skill costs, range bands, recoil, initiative ties, melee skill choice,
     defaulting options, knockdown, Matrix and rigging helpers. Each test names its book page.
 61. **Automated browser tests (`npm run test:e2e`):** runs the installed Foundry in the background
-    with a throwaway copy of the system and a fresh test world, and clicks through 34 flows with
+    with a throwaway copy of the system and a fresh test world, and clicks through 52 flows with
     rigged dice: ranged attack → Defend → soak → assign, melee, Karma Pool, spellcasting, drain,
-    elemental manipulations and summoning. Fails on any console error. `TESTING.md` marks the
-    covered tests 🌐.
+    elemental manipulations, summoning, the Driving Test, vehicle gunnery, MIJI, cybercombat,
+    dumpshock and Convergence, every GM tool, the Surprise Test and the Chase Open Test, and every
+    compendium. Fails on any console error. `TESTING.md` marks the covered tests 🌐.
 
 ### Fixed (found by the automated tests)
 60. **Magic loss from Essence (CR 160):** Magic now drops 1 point per full point of Essence lost, or
@@ -173,3 +174,14 @@ bump, new world setting, data-model change).
     Essence 5.8 now has Magic 7 (was 5). The sheet's warning shows how much Magic Essence loss costs.
     **Breaking:** if you lowered a character's base Magic by hand to allow for Essence loss, put it
     back to the unreduced value.
+62. **Compendium IDs:** 17 compendiums (armour, firearms, cyberware, vehicles, hosts, IC and more)
+    had document IDs like `sr3e-armor-0000`, which Foundry rejects (an ID must be 16 letters and
+    digits), plus a stray duplicate of the last entry saved under the ID `null`. Foundry re-migrated
+    about 4,000 records on every launch and rewrote the `packs/` folder each time. Every record now
+    has a valid, readable ID (`sr3earmor0000000`) and is saved in the current format, so a launch
+    changes nothing. Items already imported into a world keep working.
+63. **Startup macros:** the system no longer creates the two "Populate SR3E Sample Characters"
+    macros, whose files were removed (the 404 page became the macro's script, with a misleading
+    "macro added" message). Broken copies from earlier versions are deleted on the next GM login.
+64. **Repository:** `node_modules/` was listed in `.gitignore` but 352 of its files were tracked; it
+    is no longer in git.

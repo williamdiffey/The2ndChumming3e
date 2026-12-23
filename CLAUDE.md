@@ -96,6 +96,10 @@ fail in the ApplicationV2 rendering context. Always wire through the hook's `htm
 
 Do **not** use `Item.createDocuments(items, { pack: pack.collection })` — it imports 0 items.
 
+Document `_id`s in a pack must be **16 letters/digits** (e.g. `sr3earmor0000042`): anything else
+makes Foundry re-migrate the record on every launch and rewrite `packs/`. The `compendiums.mjs`
+browser test checks every pack.
+
 The correct pattern is: create a temporary world document → import into the pack → delete the temp.
 Wrap in a macro script (see `scripts/macros/populate-*.js`):
 
@@ -1133,7 +1137,8 @@ data; the system is copied without `node_modules`, `rules pdfs`, `tests`, `rawda
   `dialog`/`press`, `messageCount`/`nextMessage`/`waitForMessage`, `clickInMessage` (dispatches the
   click; the sidebar is off-screen), `notes` (recorded notifications). The canvas is off
   (`core.noCanvas`): set `SR3E_CANVAS=1` to turn it on, `SR3E_HEADED=1` to watch.
-- `fixtures.mjs`: Shooter, Target, Mage, Brawler. `specs/*.mjs`: one file per TESTING.md area,
+- `fixtures.mjs`: Shooter, Target, Mage, Brawler, Rigger + Car (vehicle with a 9M gun), Host, Decker.
+  The Surprise Test draws its own d6s (`SR3ESurprise._d6`); the harness rigs those too. `specs/*.mjs`: one file per TESTING.md area,
   test titles start with the TESTING.md number. Every console error fails the run.
 - When you change a flow, run it; when you add a button or card, add a spec step and mark the
   TESTING.md entry 🌐.

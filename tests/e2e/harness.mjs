@@ -111,6 +111,12 @@ function installPageHelpers() {
   const A = game.sr3e.SR3EActor;
   wrap(A.prototype, '_rollWave');
   if (A.prototype._freshKarmaDie) wrap(A.prototype, '_freshKarmaDie');
+  // The Surprise Test draws its own d6s from CONFIG.Dice.randomUniform.
+  const Sp = game.sr3e.SR3ESurprise;
+  if (Sp?._d6) {
+    const orig = Sp._d6.bind(Sp);
+    Sp._d6 = () => { if (!T.dice.length) return orig(); T.rolled++; return T.dice.shift(); };
+  }
   T.rig = faces => { T.dice.push(...faces); };
   // Record notifications (warnings carry the rule page references).
   T.notes = [];

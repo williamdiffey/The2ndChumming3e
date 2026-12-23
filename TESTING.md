@@ -29,10 +29,10 @@ weapon range table, Magic loss from Essence.
 
 ## Level 2: automated browser tests (`npm run test:e2e`)
 
-Run `npm run test:e2e` in the system folder (about 40 seconds). It starts your installed Foundry in
+Run `npm run test:e2e` in the system folder (about a minute). It starts your installed Foundry in
 the background with a **throwaway copy** of the system and a fresh test world (your own worlds,
 compendiums and settings are never touched), then clicks through the flows in a hidden browser with
-rigged dice and reads the chat cards. **34 flow tests, all passing** (last run 2026-12-23), plus two
+rigged dice and reads the chat cards. **52 flow tests, all passing** (last run 2026-12-23), plus two
 checks that no red console errors appear when the world loads or during the whole run.
 
 **🌐 in the plan below** = that test is clicked through in real Foundry by `npm run test:e2e`. You only
@@ -44,6 +44,10 @@ need to look at it once for layout and readability; the numbers, buttons and car
 | `melee.mjs` | 6 | Reach, ties to the attacker, 0–0, 💥 explosions before the result, pool cap warning, Karma re-roll on the result card |
 | `karma.mjs` | 5 | Extra Karma dice, re-roll costs 1 then 2, buying successes burns Karma, Karma locks after Dodge / Resist |
 | `magic.mjs` | 10 | Manabolt cast TN, Spell Resistance, Drain, Spell Pool cap, Rule of One drain, projecting drain, Flamethrower soak, Conjuring cap, Fire Elemental stats/attack/powers/image, spirit Immunity to Normal Weapons |
+| `vehicles.mjs` | 5 | Driving Test pool and TN (12a–12d), gunnery sensor/manual TNs and dice, wounds, Combat Pool cap, MIJI 💥 window (23a) |
+| `matrix.mjs` | 6 | Cybercombat tie to the defender, dumpshock VR-Cold / VR-Hot / Tortoise / AR, typed Power, Convergence |
+| `gmtools.mjs` | 5 | All nine Rollable Tables tools open; Surprise Test TNs, complete surprise, ties, warning and 🧹 Clear; Chase Open Test |
+| `compendiums.mjs` | 2 | Every compendium opens with valid IDs and loads an entry; startup macros are real scripts |
 
 First-time setup (once): `npm install`, then `npx playwright-core install chromium-headless-shell`.
 Foundry must not already be running on port 30013.
@@ -190,18 +194,18 @@ Shooter fires the Predator (9M) at Target. Use physical dice (shift-click) where
 
 | # | Using VCR | In combat | Out: Pool | Out: TN |
 |---|-----------|-----------|-----------|---------|
-| - [ ] 12a | no | no | 4 + 2 autonav = **6** | **4** |
-| - [ ] 12b | yes | no | 4 + 2 + 4 control = **10** | 4 − 1 = **3** |
-| - [ ] 12c | yes | yes (+2) | 4 + 4 = **8** | 4 + 2 − 2 = **4** |
+| - [ ] 🌐 12a | no | no | 4 + 2 autonav = **6** | **4** |
+| - [ ] 🌐 12b | yes | no | 4 + 2 + 4 control = **10** | 4 − 1 = **3** |
+| - [ ] 🌐 12c | yes | yes (+2) | 4 + 4 = **8** | 4 + 2 − 2 = **4** |
 
-- [ ] **12d.** Changing either dropdown updates Pool and TN live.
+- [ ] 🌐 **12d.** Changing either dropdown updates Pool and TN live.
 
 **Gunnery** (Rigger fires the Car's 9M weapon at another vehicle with Sig 5):
 
-- [ ] **12e. Sensor-enhanced:** **Out:** TN **5**, dice 4 + ⌊3 ÷ 2⌋ = **5** + Combat Pool.
-- [ ] **12f. Manual**, Long range. **Out:** TN **6**, dice 4.
-- [ ] **12g.** Rigger has 3 Stun boxes. **Out:** TN +2 (Moderate; dice unchanged).
-- [ ] **12h.** Combat Pool 5. **Out:** a warning that the maximum is 4; the Rigger's Combat Pool drops by 5.
+- [ ] 🌐 **12e. Sensor-enhanced:** **Out:** TN **5**, dice 4 + ⌊3 ÷ 2⌋ = **5** + Combat Pool.
+- [ ] 🌐 **12f. Manual**, Long range. **Out:** TN **6**, dice 4.
+- [ ] 🌐 **12g.** Rigger has 3 Stun boxes. **Out:** TN +2 (Moderate; dice unchanged).
+- [ ] 🌐 **12h.** Combat Pool 5. **Out:** a warning that the maximum is 4; the Rigger's Combat Pool drops by 5.
 
 **Ramming** (Chase Scene: rammer at 152 m/turn, target at 300 m/turn, rammer Body 3):
 
@@ -213,12 +217,12 @@ Shooter fires the Predator (9M) at Target. Use physical dice (shift-click) where
 ## 13. Matrix
 
 - [ ] 🤖 **13a. Hacking Pool (Defragged):** INT 6, cyberdeck MPCP 8. **Out:** **8** (6 + ⌊8 ÷ 3⌋); tooltip cites MD p.11. *(L1: Hacking Pool formula.)*
-- [ ] **13b. Cybercombat tie:** 2 vs 2 hits. **Out:** the **defender** wins (MD p.26).
-- [ ] **13c. Dumpshock (Defragged), VR-Cold:** GM trigger, host System 6. **Out:** **6S Stun**, +2 TN for 10 minutes note; soak card says armour doesn't apply (TN 6).
-- [ ] **13d.** Same in VR-Hot. **Out:** **6S Physical**.
-- [ ] **13e.** Same in TRM or AR. **Out:** an "immune" card, no soak button.
-- [ ] **13f.** Pick a host, then type a different Power. **Out:** the typed value is used. Picking a host again refills the fields.
-- [ ] **13g. Convergence:** fill a host's Overwatch to 10. **Out:** GOD message plus a dumpshock card at **System S**.
+- [ ] 🌐 **13b. Cybercombat tie:** 2 vs 2 hits. **Out:** the **defender** wins (MD p.26).
+- [ ] 🌐 **13c. Dumpshock (Defragged), VR-Cold:** GM trigger, host System 6. **Out:** **6S Stun**, +2 TN for 10 minutes note; soak card says armour doesn't apply (TN 6).
+- [ ] 🌐 **13d.** Same in VR-Hot. **Out:** **6S Physical**.
+- [ ] 🌐 **13e.** Same in TRM or AR. **Out:** an "immune" card, no soak button.
+- [ ] 🌐 **13f.** Pick a host, then type a different Power. **Out:** the typed value is used. Picking a host again refills the fields.
+- [ ] 🌐 **13g. Convergence:** fill a host's Overwatch to 10. **Out:** GOD message plus a dumpshock card at **System S**.
 - [ ] 🤖 **13h. Orthodox** ruleset (needs a restart): crash a deck against an **Orange-8** host. **Out:** **8S Stun**. *(L1: Orange = Serious.)*
 
 ## 14. Karma (SR3 pp.244–245)
@@ -279,15 +283,15 @@ Set-up: a character with Unarmed Combat 2.
 
 Set-up: two PCs (side A) and two NPCs (side B) in a combat or on the scene.
 
-- [ ] **19a.** Rollable Tables tab → **⚡ Surprise Test** (GM only). **Out:** a dialog listing combatants (or scene tokens) with include, side, ambusher and TN modifier columns. Player-owned actors default to side A.
-- [ ] **19b.** Tick "ambusher" on the NPCs and roll. **Out:** NPC TN 2, PC TN 4 (+ wounds and sustaining). The card shows, per character, who they can act against and who surprised them.
-- [ ] **19c.** Make one PC roll lower than **every** NPC. **Out:** that PC is marked **completely surprised**.
+- [ ] 🌐 **19a.** Rollable Tables tab → **⚡ Surprise Test** (GM only). **Out:** a dialog listing combatants (or scene tokens) with include, side, ambusher and TN modifier columns. Player-owned actors default to side A.
+- [ ] 🌐 **19b.** Tick "ambusher" on the NPCs and roll. **Out:** NPC TN 2, PC TN 4 (+ wounds and sustaining). The card shows, per character, who they can act against and who surprised them.
+- [ ] 🌐 **19c.** Make one PC roll lower than **every** NPC. **Out:** that PC is marked **completely surprised**.
 - [ ] **19d.** Physical dice option: tick it and roll. **Out:** you're asked to type in each character's successes.
-- [ ] **19e.** As a **player** whose PC was surprised by NPC 1, fire at NPC 1. **Out:** a warning (CR 109); the attack still proceeds.
+- [ ] 🌐 **19e.** As a **player** whose PC was surprised by NPC 1, fire at NPC 1. **Out:** a warning (CR 109); the attack still proceeds.
 - [ ] **19f.** NPC 1 attacks that PC; the PC clicks Defend and adds Combat Pool. **Out:** a warning that the PC can't use Combat Pool against the character who surprised them; the dodge still proceeds.
 - [ ] **19g.** Melee: the surprised PC attacks NPC 1, and separately defends with pool dice against NPC 1. **Out:** a warning each time.
 - [ ] **19h.** The same PC acts against NPC 2 (who did not surprise them). **Out:** no warning.
-- [ ] **19i.** Click the card's 🧹 button (GM). **Out:** the warnings stop. Run a new test; advance the combat round. **Out:** each clears the old pairs.
+- [ ] 🌐 **19i.** Click the card's 🧹 button (GM). **Out:** the warnings stop. Run a new test; advance the combat round. **Out:** each clears the old pairs.
 
 ## 20. Page-reference tooltips
 
@@ -333,10 +337,10 @@ Set-up: Shooter's Karma Pool set to **10** on the sheet (shows **10 / 10**). Tar
 
 Raise TNs above 6 (or roll until a 6 comes up) so explosions happen.
 
-- [ ] **23a.** MIJI attack with the defender's TN at 8. **Out:** when a 6 comes up, a **💥 Rule of Six** window opens for you, showing the dice, "Successes so far" and **Roll explosions (N dice)**. Each click rolls one wave; the window comes back while dice are still exploding. The MIJI result card posts only after the last wave, counting the exploded dice.
+- [ ] 🌐 **23a.** MIJI attack with the defender's TN at 8. **Out:** when a 6 comes up, a **💥 Rule of Six** window opens for you, showing the dice, "Successes so far" and **Roll explosions (N dice)**. Each click rolls one wave; the window comes back while dice are still exploding. The MIJI result card posts only after the last wave, counting the exploded dice.
 - [ ] **23b.** Closing the window with ✕ still rolls the wave (a roll can't be taken back).
 - [ ] **23c.** Same window for: Infiltration, Detect Infiltration, IVIS, ECCM repair, Reduce Footprint (vehicle EW tab); fooling a ward; Orthodox System Test, IC attack and cybercombat; a spirit resisting banishing; a Matrix Defragged program against IC.
-- [ ] **23d.** Chase Scene → roll Driver Points. **Out:** the window says **Open Test** and "Highest so far"; every 6 explodes. The Driver Points card shows the highest total.
+- [ ] 🌐 **23d.** Chase Scene → roll Driver Points. **Out:** the window says **Open Test** and "Highest so far"; every 6 explodes. The Driver Points card shows the highest total.
 - [ ] **23e.** A roll with no 6s (or 6s that already meet the TN). **Out:** no window; the result posts straight away.
 - [ ] **23f.** The Surprise Test still rolls everyone without windows (by design).
 

@@ -20,6 +20,9 @@ await import('./specs/ranged.mjs');
 await import('./specs/melee.mjs');
 await import('./specs/karma.mjs');
 await import('./specs/magic.mjs');
+await import('./specs/vehicles.mjs');
+await import('./specs/matrix.mjs');
+await import('./specs/gmtools.mjs');
 
 test('No console errors during the whole run', () => {
   assert.deepEqual(errors, []);
