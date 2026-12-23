@@ -357,6 +357,15 @@ export class SR3EItem extends Item {
    * @returns {Promise<null|{mode,pool,tnMod,allowPool,poolCap,label}>}  null if cancelled.
    *   poolCap = the RAW maximum number of pool dice (0 when no pool is allowed).
    */
+  /** The actor's Vehicle Control Rig rating (the active VCR item, else any VCR cyberware), 0 if none. */
+  static _vcrRating(actor) {
+    const items = actor?.items;
+    if (!items) return 0;
+    const vcr = items.get(actor.system?.activeVCRItemId ?? '')
+      ?? items.find(i => i.type === 'cyberware' && /vcr|vehicle\s*control\s*rig/i.test(i.name));
+    return vcr ? (vcr.system.rating || 1) : 0;
+  }
+
   static async promptDefaultChoice(actor, opts = {}) {
     const half   = r => Math.floor((r ?? 0) / 2);
     const skills = actor.items
@@ -385,7 +394,7 @@ export class SR3EItem extends Item {
     }).join('');
 
     // VCR riggers may default a Vehicle Skill to Reaction at +2 instead of +4 (SR3 p.301).
-    const vcrRating = actor.system.derived?.vcrRating ?? 0;
+    const vcrRating = SR3EItem._vcrRating(actor);
     const vcrOk     = !!opts.vehicleSkill && vcrRating > 0;
     const reaVal    = actor.system.attributes?.reaction?.value ?? actor.system.attributes?.reaction?.base ?? 0;
 

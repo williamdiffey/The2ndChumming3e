@@ -32,7 +32,7 @@ weapon range table, Magic loss from Essence.
 Run `npm run test:e2e` in the system folder (about a minute). It starts your installed Foundry in
 the background with a **throwaway copy** of the system and a fresh test world (your own worlds,
 compendiums and settings are never touched), then clicks through the flows in a hidden browser with
-rigged dice and reads the chat cards. **52 flow tests, all passing** (last run 2026-12-23), plus two
+rigged dice and reads the chat cards. **91 flow tests, all passing** (last run 2026-12-23), plus two
 checks that no red console errors appear when the world loads or during the whole run.
 
 **🌐 in the plan below** = that test is clicked through in real Foundry by `npm run test:e2e`. You only
@@ -48,6 +48,10 @@ need to look at it once for layout and readability; the numbers, buttons and car
 | `matrix.mjs` | 6 | Cybercombat tie to the defender, dumpshock VR-Cold / VR-Hot / Tortoise / AR, typed Power, Convergence |
 | `gmtools.mjs` | 5 | All nine Rollable Tables tools open; Surprise Test TNs, complete surprise, ties, warning and 🧹 Clear; Chase Open Test |
 | `compendiums.mjs` | 2 | Every compendium opens with valid IDs and loads an entry; startup macros are real scripts |
+| `basics.mjs` | 13 | Rule of One banner, sustaining vs Spell Resistance, defaulting to skill/attribute/VCR Reaction, grenade Combat Pool, Defend ✕, Stun overflow, overflow vs Body, troll reach, VCR and AR initiative, area-spell target list |
+| `ammo.mjs` | 10 | APDS, flechette, gel (and its Knockdown TN), explosive misfire, short burst, vehicle Power halving and the Light warning, AV ammo, vehicle dodge |
+| `knockdown.mjs` | 9 | Knockdown TN and successes needed for each level, prone/stagger/standing, Deadly, melee Strength TN, defender wins, no card for vehicles |
+| `fulldefense.mjs` | 7 | Full Defense checkbox and sheet toggle, no Combat Pool, block, Defend button, dodge then two-step staging, clean miss |
 
 First-time setup (once): `npm install`, then `npx playwright-core install chromium-headless-shell`.
 Foundry must not already be running on port 30013.
@@ -74,15 +78,15 @@ Foundry must not already be running on port 30013.
 
 ## 1. Rule of One (SR3 p.38)
 
-- [0] **1a.** Roll a 1-die attribute test until the die shows 1. **Out:** red banner "⚠ RULE OF ONE — every die rolled a 1 (SR3 p.38)".
-- [0] **1b.** Roll 2 dice; get one 1 and one other number. **Out:** no warning of any kind (the old "glitch" is gone).
+- [0] 🌐 **1a.** Roll a 1-die attribute test until the die shows 1. **Out:** red banner "⚠ RULE OF ONE — every die rolled a 1 (SR3 p.38)".
+- [0] 🌐 **1b.** Roll 2 dice; get one 1 and one other number. **Out:** no warning of any kind (the old "glitch" is gone).
 - [untestable] **1c.** Roll 6 dice and get four 1s. **Out:** no warning (more than half 1s is no longer special).
 
 ## 2. Sustained spells (+2 TN each, SR3 p.178)
 
 - [ ] 🤖 **2a.** Mage → Magic tab → **Spells Sustained = 1**. Roll any skill at TN 4. **Out:** the roll uses TN 6. *(L1: sustaining +2 per spell.)*
 - [ ] 🤖 **2b.** Set it to 2. **Out:** TN 8. *(L1: sustaining +2 per spell.)*
-- [ ] **2c.** With 1 sustained, have Target cast at the Mage so the Mage makes a Spell Resistance test. **Out:** no +2 on the resistance roll.
+- [ ] 🌐 **2c.** With 1 sustained, have Target cast at the Mage so the Mage makes a Spell Resistance test. **Out:** no +2 on the resistance roll.
 - [ ] **2d.** Set it back to 0.
 
 ## 3. Defaulting (SR3 pp.84–87)
@@ -92,15 +96,15 @@ Foundry must not already be running on port 30013.
   - Pistols (Ares Predator): **5 dice, +3 TN, pool max 2**
   - Quickness (linked attribute): +4 TN, no pool
   - every other attribute, each with a ⚠ "not the linked attribute (SR3 p.85)" note
-- [ ] **3b.** Pick Pistols. **Out:** the Weapon Roll Options dialog opens next; its TN includes the +2 (modifier note says "Defaulting +2") and the Combat Pool box says max 2. **In:** Combat Pool 3. **Out:** a warning toast that the maximum is 2 (SR3 p.85); the roll still goes ahead with 4 + 3 = 7 dice.
-- [ ] **3c.** Pick Quickness. **Out:** the dialog shows "No Combat Pool when defaulting to an attribute"; 5 dice, TN includes +4.
+- [ ] 🌐 **3b.** Pick Pistols. **Out:** the Weapon Roll Options dialog opens next; its TN includes the +2 (modifier note says "Defaulting +2") and the Combat Pool box says max 2. **In:** Combat Pool 3. **Out:** a warning toast that the maximum is 2 (SR3 p.85); the roll still goes ahead with 4 + 3 = 7 dice.
+- [ ] 🌐 **3c.** Pick Quickness. **Out:** the dialog shows "No Combat Pool when defaulting to an attribute"; 5 dice, TN includes +4.
 - [ ] 🤖 **3d.** Fire the SMG at Extreme range with enough modifiers that the base TN is 8+. **Out:** the Default dialog shows the "TN 8 or more: no defaulting (SR3 p.85)" warning but still lets you continue. *(L1: the TN 8+ warning text.)*
-- [ ] **3e.** Delete the Rigger's **Car** skill, then open the Car's **Driving Test**. **Out:** the Default dialog has a **"Reaction (VCR) +2 TN"** option (SR3 p.301).
+- [ ] 🌐 **3e.** Delete the Rigger's **Car** skill, then open the Car's **Driving Test**. **Out:** the Default dialog has a **"Reaction (VCR) +2 TN"** option (SR3 p.301).
 
 ## 4. Combat Pool cap and armour encumbrance
 
 - [ ] 🌐 **4a.** Shooter fires the Predator. **Out:** Combat Pool is a box in the **Weapon Roll Options** dialog (no separate pop-up afterwards). **In:** Combat Pool 5. **Out:** a warning that the maximum is 4 (Pistols, SR3 p.43); 4 + 5 = 9 dice rolled; Combat Pool drops by 5.
-- [ ] **4a2.** Throw a grenade. **Out:** the Combat Pool box is in the AoE Weapon Roll Options dialog too.
+- [ ] 🌐 **4a2.** Throw a grenade. **Out:** the Combat Pool box is in the AoE Weapon Roll Options dialog too.
 - [ ] 🤖 **4b.** Give Target armour 7/3. **Out:** Combat Pool tooltip shows −1 armour encumbrance ((7 − 4) ÷ 2 = 1); **Quickness stays 4**. *(L1: encumbrance maths.)*
 - [ ] 🤖 **4c.** Armour 8/3. **Out:** −2. Armour 4/3: no penalty. Put the 5/3 vest back afterwards. *(L1: encumbrance maths.)*
 - [ ] 🤖 **4d.** Give Target 3 boxes of Stun. **Out:** Combat Pool doesn't change (wounds don't reduce pools). *(L1: wounds don't change Combat Pool.)*
@@ -112,7 +116,7 @@ Shooter fires the Predator (9M) at Target. Use physical dice (shift-click) where
 - [ ] 🌐 **5a.** The attack card no longer asks the defender about dodging **before** the roll. **Out:** after the attack roll, the card shows the base damage **9M** and a **🛡 Defend** button.
 - [ ] 🌐 **5b.** Attack 0 hits. **Out:** "miss"; no Defend button.
 - [ ] 🌐 **5c.** Click Defend. **Out:** the dialog offers dodge dice from Combat Pool with **TN 4**. Give Target 3 Stun boxes (Moderate, +2): **TN 6**.
-- [ ] **5d.** Close the Defend dialog with ✕. **Out:** the Defend button is clickable again.
+- [ ] 🌐 **5d.** Close the Defend dialog with ✕. **Out:** the Defend button is clickable again.
 - [ ] 🌐 **5e.** **Attack 3 hits, dodge 4 hits.** **Out:** clean miss.
 - [ ] 🌐 **5f.** **Attack 3 hits, dodge 3 hits.** **Out:** NOT a miss (dodge must exceed). The soak card posts.
 - [ ] 🌐 **5g.** Choose "No dodge". **Out:** the soak card posts straight away.
@@ -132,20 +136,20 @@ Shooter fires the Predator (9M) at Target. Use physical dice (shift-click) where
 
 ## 6. Damage tracks
 
-- [ ] **6a.** Target Stun 9/10. Assign a Moderate Stun wound (3 boxes). **Out:** Stun 10/10 and **Physical +2** (overflow).
-- [ ] **6b.** Target Physical full, overflow 4 (Body 4). **Out:** not marked dead. Overflow 5 → **dead** overlay (overflow > Body, SR3 p.126).
+- [ ] 🌐 **6a.** Target Stun 9/10. Assign a Moderate Stun wound (3 boxes). **Out:** Stun 10/10 and **Physical +2** (overflow).
+- [ ] 🌐 **6b.** Target Physical full, overflow 4 (Body 4). **Out:** not marked dead. Overflow 5 → **dead** overlay (overflow > Body, SR3 p.126).
 
 ## 7. Ammunition and fire modes
 
-- [ ] **7a. APDS** loaded, vs Target 5/3. **Out:** soak TN uses ballistic **2** (half, rounded down) with a note.
-- [ ] **7b. Flechette** vs a target with no armour. **Out:** level +1 (9M → 9S) with a dermal-armour note. Vs 5/3: armour = max(5, 2 × 3) = **6**.
-- [ ] **7c. Gel** loaded. **Out:** Power −2 (7M), Stun, and the soak card defaults to **Impact** armour.
-- [ ] **7d. Explosive** rounds and a Rule of One on the attack. **Out:** a misfire note (SR3 p.116).
-- [ ] **7e. Short burst:** a BF weapon with only **2 rounds** loaded, fire BF. **Out:** Power +2, level unchanged, short-burst note (SR3 p.115). With 1 round it fires as SS.
+- [ ] 🌐 **7a. APDS** loaded, vs Target 5/3. **Out:** soak TN uses ballistic **2** (half, rounded down) with a note.
+- [ ] 🌐 **7b. Flechette** vs a target with no armour. **Out:** level +1 (9M → 9S) with a dermal-armour note. Vs 5/3: armour = max(5, 2 × 3) = **6**.
+- [ ] 🌐 **7c. Gel** loaded. **Out:** Power −2 (7M), Stun, and the soak card defaults to **Impact** armour.
+- [ ] 🌐 **7d. Explosive** rounds and a Rule of One on the attack. **Out:** a misfire note (SR3 p.116).
+- [ ] 🌐 **7e. Short burst:** a BF weapon with only **2 rounds** loaded, fire BF. **Out:** Power +2, level unchanged, short-burst note (SR3 p.115). With 1 round it fires as SS.
 - [ ] 🤖 **7f. FA recoil:** FA 6 rounds with 0 compensation. **Out:** the recoil preview counts the burst's own rounds. *(L1: recoil counts the burst's own rounds.)*
-- [ ] **7g. Vehicle target:** Predator (9M) at the Car. **Out:** Power **4** (9 ÷ 2 rounded down), level **L**, armour 3. A 6L weapon at the Car shows a "Light damage has no effect" warning (SR3 p.149).
-- [ ] **7h. AV** ammo at the Car. **Out:** no halving; armour 3 → **1**. AV vs Target acts as APDS.
-- [ ] **7i. Defending vehicle:** click Defend on the Car. **Out:** TN = Handling (4), dice from Control Pool. If the Rigger is jacked in (VCR mode), a "jacked-in riggers can't dodge (SR3 p.149)" warning shows.
+- [ ] 🌐 **7g. Vehicle target:** Predator (9M) at the Car. **Out:** Power **4** (9 ÷ 2 rounded down), level **L**, armour 3. A 6L weapon at the Car shows a "Light damage has no effect" warning (SR3 p.149).
+- [ ] 🌐 **7h. AV** ammo at the Car. **Out:** no halving; armour 3 → **1**. AV vs Target acts as APDS.
+- [ ] 🌐 **7i. Defending vehicle:** click Defend on the Car. **Out:** TN = Handling (4), dice from Control Pool. If the Rigger is jacked in (VCR mode), a "jacked-in riggers can't dodge (SR3 p.149)" warning shows.
 
 ## 8. Grenades (SR3 p.118)
 
@@ -157,7 +161,7 @@ Shooter fires the Predator (9M) at Target. Use physical dice (shift-click) where
 ## 9. Melee (SR3 pp.122–123)
 
 - [ ] 🌐 **9a.** Shooter (Club, reach 1) vs Target (unarmed, reach 0). **Out:** attacker TN **3**, defender TN 4, with a reach note.
-- [ ] **9b.** Make Target a troll (metatype "Troll"), both unarmed. **Out:** Target gets the −1 reach.
+- [ ] 🌐 **9b.** Make Target a troll (metatype "Troll"), both unarmed. **Out:** Target gets the −1 reach.
 - [ ] 🌐 **9c.** Ties: **2 vs 2** hits. **Out:** the **attacker** wins and deals the base damage.
 - [ ] 🌐 **9d.** **0 vs 0**. **Out:** nobody hits.
 - [ ] 🌐 **9d2.** Rule of Six in melee: set the attacker's TN to **8** and roll until a 6 comes up. **Out:** the attacker's card has a **💥 Roll explosions** button and a "⏳ result appears when both sides are finished" note; **no result card yet**. Click it. **Out:** once both sides are finished, the result card posts **once**, counting the exploded die as a success if its total reached 8.
@@ -168,8 +172,8 @@ Shooter fires the Predator (9M) at Target. Use physical dice (shift-click) where
 ## 10. Initiative
 
 - [ ] 🤖 **10a. Ties:** two NPCs with the same total. **Out:** higher base Initiative goes first; then higher Reaction; if still tied, the order stays the same for the whole round. *(L1: tie order.)*
-- [ ] **10b. VCR:** Rigger jumped into the Car with VCR 1. **Out:** base **5 + 2 = 7** + **2d6** (wounds subtract).
-- [ ] **10c. AR / VR-Cold:** give the Shooter Wired Reflexes 1 and set AR mode. **Out:** the normal meat initiative with the wired-reflex die (MD p.10).
+- [ ] 🌐 **10b. VCR:** Rigger jumped into the Car with VCR 1. **Out:** base **5 + 2 = 7** + **2d6** (wounds subtract).
+- [ ] 🌐 **10c. AR / VR-Cold:** give the Shooter Wired Reflexes 1 and set AR mode. **Out:** the normal meat initiative with the wired-reflex die (MD p.10).
 - [ ] 🤖 **10d. Spirit:** add a summoned Fire Elemental Force 4 to combat. **Out:** **15 + 1d6**. Projecting astral: **24 + 1d6**. *(L1: spirit initiative.)*
 
 ## 11. Magic
@@ -182,7 +186,7 @@ Shooter fires the Predator (9M) at Target. Use physical dice (shift-click) where
   - a **Defend** button on the result card (no Resist Spell, no Spell Defense)
   - soak: Target's impact armour counts at half: 3 → **1**, so soak TN = 4 − 1 = **3**
   - damage is Physical
-- [ ] **11e.** Flamethrower as an area spell (AoE). **Out:** Defend goes straight to soak (no dodge).
+- [ ] 🌐 **11e.** Flamethrower as an area spell (AoE). **Out:** Defend goes straight to soak (no dodge).
 - [ ] 🌐 **11f. Conjuring cap:** Mage (Magic 4) summons a Force 9 spirit. **Out:** a warning that Force > 2 × Magic (SR3 p.188).
 - [ ] 🤖 **11f2. Magic and Essence:** Mage (Magic 4) gets a 0.2 Essence datajack. **Out:** Magic **3**, and the Cyber tab shows, under Cyberware, "⚠ Essence loss costs 1 Magic — Magic 3 (base 4, SR3 p.160)". Set base Magic to 6 (an initiate) with Essence 5.8: Magic **5**, not capped at Essence. Remove the datajack afterwards. *(L1: the Magic maths.)*
 - [ ] 🤖 🌐 **11g. Spirit stats:** summon a Fire Elemental Force 4. **Out:** Body 5, Quickness 6, Strength 2, CHA/INT/WIL 4, Reaction 5. Its image shows (no broken icon). *(L1: spirit attributes.)*
@@ -257,27 +261,27 @@ Set-up: a character with Unarmed Combat 2.
 
 ## 17. Knockdown (CR 124)
 
-- [ ] **17a.** Ranged hit, 8M after staging, assign it to a character. **Out:** a Knockdown card posts: Body vs TN 4 (⌊8÷2⌋), needs 3 successes.
-- [ ] **17b.** Roll it with 0 successes. **Out:** "knocked down", the prone status icon appears on the token.
-- [ ] **17c.** Roll it with 1–2 successes. **Out:** "staggers 1 m (+2 TN if blocked)", no prone status.
-- [ ] **17d.** Roll it with 3+ successes. **Out:** stays standing.
-- [ ] **17e.** Assign a Light hit. **Out:** needs 2 successes. Serious needs 4.
-- [ ] **17f.** Assign a Deadly hit. **Out:** no roll; the card says the target falls, prone status applied.
-- [ ] **17g.** Melee hit where the attacker (Strength 6) wins. **Out:** Knockdown TN = 6 (the striker's Strength), not Power ÷ 2.
-- [ ] **17h.** Melee where the **defender** wins and deals damage. **Out:** TN = the defender's Strength.
-- [ ] **17i.** Gel round hit, Power 6. **Out:** TN = 6 (full Power).
+- [ ] 🌐 **17a.** Ranged hit, 8M after staging, assign it to a character. **Out:** a Knockdown card posts: Body vs TN 4 (⌊8÷2⌋), needs 3 successes.
+- [ ] 🌐 **17b.** Roll it with 0 successes. **Out:** "knocked down", the prone status icon appears on the token.
+- [ ] 🌐 **17c.** Roll it with 1–2 successes. **Out:** "staggers 1 m (+2 TN if blocked)", no prone status.
+- [ ] 🌐 **17d.** Roll it with 3+ successes. **Out:** stays standing.
+- [ ] 🌐 **17e.** Assign a Light hit. **Out:** needs 2 successes. Serious needs 4.
+- [ ] 🌐 **17f.** Assign a Deadly hit. **Out:** no roll; the card says the target falls, prone status applied.
+- [ ] 🌐 **17g.** Melee hit where the attacker (Strength 6) wins. **Out:** Knockdown TN = 6 (the striker's Strength), not Power ÷ 2.
+- [ ] 🌐 **17h.** Melee where the **defender** wins and deals damage. **Out:** TN = the defender's Strength.
+- [ ] 🌐 **17i.** Gel round hit, Power 6. **Out:** TN = 6 (full Power).
 - [ ] 🤖 **17j.** Dumpshock, falling damage, a ramming collision and drain. **Out:** none of these post a Knockdown card. *(L1: no knockdown without an attacker or for dumpshock.)*
-- [ ] **17k.** Assign damage to a vehicle. **Out:** no Knockdown card.
+- [ ] 🌐 **17k.** Assign damage to a vehicle. **Out:** no Knockdown card.
 
 ## 18. Full Defense (CR 123–124) — melee
 
-- [ ] **18a.** Start a melee attack. **Out:** the boxing card has a defender **Full Defense** checkbox, unticked.
-- [ ] **18b.** Toggle Full Defense on the defender's sheet first, then start a melee attack. **Out:** the checkbox is pre-ticked. (The toggle no longer needs Combat Pool to switch on.)
-- [ ] **18c.** Tick Full Defense and give the defender Combat Pool dice. Roll. **Out:** a warning; the defender's pool dice are zeroed and not spent.
-- [ ] **18d.** Full Defense, defender rolls more successes than the attacker. **Out:** "Blocked"; no damage either way.
-- [ ] **18e.** Full Defense, attacker wins with 3 net successes. **Out:** a 🛡 Defend button; the defender never deals damage, even with high successes.
-- [ ] **18f.** Click Defend, dodge with Combat Pool, get 1 success. **Out:** TN 4 (+ wounds/sustaining). Soak card damage is staged **up** by 2 (3 net − 1 dodge), then **down** by soak successes ÷ 2 as a separate step.
-- [ ] **18g.** Dodge with 4 successes against 3 net. **Out:** clean miss.
+- [ ] 🌐 **18a.** Start a melee attack. **Out:** the boxing card has a defender **Full Defense** checkbox, unticked.
+- [ ] 🌐 **18b.** Toggle Full Defense on the defender's sheet first, then start a melee attack. **Out:** the checkbox is pre-ticked. (The toggle no longer needs Combat Pool to switch on.)
+- [ ] 🌐 **18c.** Tick Full Defense and give the defender Combat Pool dice. Roll. **Out:** a warning; the defender's pool dice are zeroed and not spent.
+- [ ] 🌐 **18d.** Full Defense, defender rolls more successes than the attacker. **Out:** "Blocked"; no damage either way.
+- [ ] 🌐 **18e.** Full Defense, attacker wins with 3 net successes. **Out:** a 🛡 Defend button; the defender never deals damage, even with high successes.
+- [ ] 🌐 **18f.** Click Defend, dodge with Combat Pool, get 1 success. **Out:** TN 4 (+ wounds/sustaining). Soak card damage is staged **up** by 2 (3 net − 1 dodge), then **down** by soak successes ÷ 2 as a separate step.
+- [ ] 🌐 **18g.** Dodge with 4 successes against 3 net. **Out:** clean miss.
 
 ## 19. Surprise (CR 108–109)
 

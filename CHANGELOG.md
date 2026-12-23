@@ -162,8 +162,9 @@ bump, new world setting, data-model change).
     encumbrance, Karma and skill costs, range bands, recoil, initiative ties, melee skill choice,
     defaulting options, knockdown, Matrix and rigging helpers. Each test names its book page.
 61. **Automated browser tests (`npm run test:e2e`):** runs the installed Foundry in the background
-    with a throwaway copy of the system and a fresh test world, and clicks through 52 flows with
-    rigged dice: ranged attack → Defend → soak → assign, melee, Karma Pool, spellcasting, drain,
+    with a throwaway copy of the system and a fresh test world, and clicks through 91 flows with
+    rigged dice: ranged attack → Defend → soak → assign, ammunition types, defaulting, Knockdown,
+    Full Defense, melee, Karma Pool, spellcasting, drain,
     elemental manipulations, summoning, the Driving Test, vehicle gunnery, MIJI, cybercombat,
     dumpshock and Convergence, every GM tool, the Surprise Test and the Chase Open Test, and every
     compendium. Fails on any console error. `TESTING.md` marks the covered tests 🌐.
@@ -185,3 +186,6 @@ bump, new world setting, data-model change).
     "macro added" message). Broken copies from earlier versions are deleted on the next GM login.
 64. **Repository:** `node_modules/` was listed in `.gitignore` but 352 of its files were tracked; it
     is no longer in git.
+65. **Defaulting to Reaction with a VCR (CR 301):** the Default dialog never offered "Reaction via
+    VCR (+2)" for a Vehicle Skill, because it looked for a VCR rating the system never works out. It
+    now reads the rigger's active VCR (or any cyberware named Vehicle Control Rig).

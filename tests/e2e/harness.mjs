@@ -321,3 +321,28 @@ export async function waitForMessage(page, re, { after = 0, timeout = 15_000 } =
   }, [re.source, re.flags, after], { timeout });
   return handle.jsonValue();
 }
+
+/**
+ * Call a static chat-button handler (e.g. 'SR3EActor.handleAssignDamage') with a detached button
+ * carrying `payload`, as if the button on a card had been clicked. Does not await the handler
+ * (it may open a dialog); returns once it has started.
+ */
+export async function pressHandler(page, handler, payload) {
+  await page.evaluate(([h, p]) => {
+    const [cls, fn] = h.split('.');
+    const btn = document.createElement('button');
+    btn.dataset.payload = JSON.stringify(p);
+    window.__t.handlerDone = false;
+    Promise.resolve(game.sr3e[cls][fn](btn)).finally(() => { window.__t.handlerDone = true; });
+  }, [handler, payload]);
+}
+
+/** Wait for the handler started by pressHandler to finish. */
+export async function handlerDone(page, timeout = 10_000) {
+  await page.waitForFunction(() => window.__t.handlerDone, null, { timeout });
+}
+
+/** An actor's data, read in the page. */
+export async function actorData(page, id, fn) {
+  return page.evaluate(([i, f]) => (new Function('a', `return (${f})(a)`))(game.actors.get(i)), [id, fn.toString()]);
+}

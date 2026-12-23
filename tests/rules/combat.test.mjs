@@ -153,6 +153,19 @@ test('CC 88: the Default dialog never offers a Martial Arts Knowledge skill', as
   assert.doesNotMatch(dialogs[0].content, /Karate/);
 });
 
+test('CR 301: a rigger with a VCR can default a Vehicle Skill to Reaction at +2', async () => {
+  dialogs.length = 0;
+  const rigger = makeActor(SR3EActor, { items: [item('cyberware', 'Vehicle Control Rig', { rating: 2 })] });
+  await SR3EItem.promptDefaultChoice(rigger, { linkedAttr: 'reaction', vehicleSkill: true });
+  assert.match(dialogs[0].content, /Reaction via VCR 2 \(\+2 TN/);
+  dialogs.length = 0;
+  await SR3EItem.promptDefaultChoice(rigger, { linkedAttr: 'quickness' });
+  assert.doesNotMatch(dialogs[0].content, /via VCR/, 'only for Vehicle Skills');
+  dialogs.length = 0;
+  await SR3EItem.promptDefaultChoice(makeActor(SR3EActor), { linkedAttr: 'reaction', vehicleSkill: true });
+  assert.doesNotMatch(dialogs[0].content, /via VCR/, 'no VCR, no option');
+});
+
 test('CR 85, 87: defaulting warns at TN 8+ and for Sorcery', async () => {
   dialogs.length = 0;
   const a = makeActor(SR3EActor);

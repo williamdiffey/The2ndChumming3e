@@ -1,5 +1,6 @@
 // Layer 2 entry point: one Foundry server and one browser for every spec.
-// Run with `npm run test:e2e` (about a minute; Foundry and Google Chrome must be installed).
+// Run with `npm run test:e2e` (a few minutes; needs the installed Foundry and Playwright's
+// chromium-headless-shell). SR3E_SPECS=melee,karma runs only those spec files.
 import { before, after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openGM, closeAll, setCurrentTest } from './harness.mjs';
@@ -15,14 +16,10 @@ test('The world loads with no console errors', () => {
   assert.deepEqual(errors, []);
 });
 
-await import('./specs/compendiums.mjs');
-await import('./specs/ranged.mjs');
-await import('./specs/melee.mjs');
-await import('./specs/karma.mjs');
-await import('./specs/magic.mjs');
-await import('./specs/vehicles.mjs');
-await import('./specs/matrix.mjs');
-await import('./specs/gmtools.mjs');
+const SPECS = ['compendiums', 'basics', 'ranged', 'melee', 'karma', 'magic', 'ammo', 'knockdown', 'fulldefense',
+  'vehicles', 'matrix', 'gmtools'];
+const only = process.env.SR3E_SPECS?.split(',').map(x => x.trim()).filter(Boolean);
+for (const name of SPECS) if (!only || only.includes(name)) await import(`./specs/${name}.mjs`);
 
 test('No console errors during the whole run', () => {
   assert.deepEqual(errors, []);
