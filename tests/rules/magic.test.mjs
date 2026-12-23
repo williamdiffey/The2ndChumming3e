@@ -117,3 +117,21 @@ test('CR 160: an initiate with Magic 8 who loses 0.2 Essence drops to Magic 7, n
   });
   assert.equal(initiate.system.attributes.magic.value, 7);
 });
+
+test('CR 160: Magic loss at exact and fractional Essence', () => {
+  const magicAt = (essenceCost, magic = 6, extra = []) => makeActor(SR3EActor, {
+    attrs: { magic },
+    items: [item('cyberware', 'Ware', { essenceCost }), ...extra],
+  }).system.attributes.magic.value;
+  assert.equal(magicAt(0), 6, 'no Essence lost');
+  assert.equal(magicAt(1), 5, 'exactly 1 lost');
+  assert.equal(magicAt(1.1), 4, '1.1 lost counts as 2');
+  assert.equal(magicAt(6), 0, 'never below 0');
+  assert.equal(magicAt(0, 6, [item('bioware', 'Bio', { bioIndex: 1 })]), 5, 'Bio Index 1 = ½ Essence lost');
+});
+
+test('Mundanes are unaffected by Essence loss', () => {
+  const sam = makeActor(SR3EActor, { items: [item('cyberware', 'Wires', { essenceCost: 3 })] });
+  assert.equal(sam.system.attributes.magic.value, 0);
+  assert.equal(sam.system.attributes.essence.value, 3);
+});

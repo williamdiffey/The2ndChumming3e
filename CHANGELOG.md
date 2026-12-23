@@ -156,8 +156,15 @@ bump, new world setting, data-model change).
 58. Book text extracted to `rules pdfs/text/` (read with `pg.py`).
 
 ### Development
-59. **Automated rules tests (`npm test`):** 65 Node tests in `tests/rules/` check the rules maths
+59. **Automated rules tests (`npm test`):** 69 Node tests in `tests/rules/` check the rules maths
     against the books without starting Foundry: Rule of Six, damage staging, drain, spell TNs,
     conjuring drain, spirit attributes and powers, derived pools, wound modifiers, armour
     encumbrance, Karma and skill costs, range bands, recoil, initiative ties, melee skill choice,
     defaulting options, knockdown, Matrix and rigging helpers. Each test names its book page.
+
+### Fixed (found by the automated tests)
+60. **Magic loss from Essence (CR 160):** Magic now drops 1 point per full point of Essence lost, or
+    fraction thereof, instead of being capped at the Essence rating. An initiate with Magic 8 at
+    Essence 5.8 now has Magic 7 (was 5). The sheet's warning shows how much Magic Essence loss costs.
+    **Breaking:** if you lowered a character's base Magic by hand to allow for Essence loss, put it
+    back to the unreduced value.

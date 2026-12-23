@@ -22,6 +22,10 @@ test('CR 111: range TNs are Short 4, Medium 5, Long 6, Extreme 9', () => {
   assert.equal(band(51).beyond, true);
 });
 
+test('CR 119: grenade range TNs are 4 / 5 / 8 / 9', () => {
+  assert.deepEqual(SR3E.grenadeRangeTN.map(m => 4 + m), [4, 5, 8, 9]);
+});
+
 test('Magazine strings: size and loading mechanism', () => {
   assert.equal(SR3EItem._parseMagazineSize('15(c)'), 15);
   assert.equal(SR3EItem._parseLoadMechanism('15(c)'), 'c');
@@ -140,6 +144,13 @@ test('CR 84–85: defaulting offers the full skill or specialisation, pool cappe
   assert.match(html, /Pistols 4 → 4 dice \(pool ≤ 2\)/);
   assert.match(html, /Pistols \(Revolvers\) 6 → 6 dice \(pool ≤ 2\)/);
   assert.match(html, /Quickness 3 → 3 dice \(linked\)/);
+});
+
+test('CC 88: the Default dialog never offers a Martial Arts Knowledge skill', async () => {
+  dialogs.length = 0;
+  const a = makeActor(SR3EActor, { items: [skill('MA:Karate', 6, { category: 'Martial Arts Knowledge' })] });
+  await SR3EItem.promptDefaultChoice(a, { linkedAttr: 'strength' });
+  assert.doesNotMatch(dialogs[0].content, /Karate/);
 });
 
 test('CR 85, 87: defaulting warns at TN 8+ and for Sorcery', async () => {

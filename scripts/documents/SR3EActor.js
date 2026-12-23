@@ -1715,15 +1715,19 @@ _prepareCharacter(sys, attr) {
   const bioIndexCapacity = Math.round(((attr.essence?.value ?? 6) + 3) * 100) / 100;
   const bioIndexOver     = totalBioIndex > bioIndexCapacity;
 
-  // Magic — capped by effective magic (Essence − bioIndex÷2), then add adept force
-  const magicBase     = attr.magic?.base ?? 0;
-  const essenceVal    = attr.essence?.value ?? 6;
+  // Magic loses one point for every full point of Essence lost, or fraction thereof (SR3 p.160:
+  // Essence 5.8 → −1). It is NOT capped at the Essence rating, so an initiate with Magic 8 at
+  // Essence 5.8 has Magic 7. Bioware counts as ½ its Bio Index of lost Essence (M&M). Then add
+  // adept power bonuses.
+  const magicBase      = attr.magic?.base ?? 0;
+  const essenceVal     = attr.essence?.value ?? 6;
   const effectiveMagic = Math.max(0, essenceVal - (totalBioIndex / 2));
+  const essenceLost    = Math.max(0, Math.round((6 - effectiveMagic) * 1000) / 1000);
+  const magicLost      = magicBase > 0 ? Math.ceil(essenceLost) : 0;
   if (attr.magic && magicBase > 0) {
-    attr.magic.value = Math.min(magicBase, Math.floor(effectiveMagic))
-      + adeptBonus.mag;
+    attr.magic.value = Math.max(0, magicBase - magicLost) + adeptBonus.mag;
   }
-  const magicSuppressed = magicBase > 0 && effectiveMagic < magicBase;
+  const magicSuppressed = magicLost > 0;
 
   // Derived pools — all use .value so adept force benefits every relevant pool
   const combatPoolBase = Math.max(0, Math.floor(
@@ -1801,6 +1805,7 @@ _prepareCharacter(sys, attr) {
     bioIndexOver,
     effectiveMagic:     Math.round(effectiveMagic * 100) / 100,
     magicSuppressed,
+    magicLost,
     armorEncPenalty,
   };
 }

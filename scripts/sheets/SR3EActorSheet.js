@@ -1376,7 +1376,7 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
     const bioCap     = sys.derived?.bioIndexCapacity ?? 0;
     const bioOver    = sys.derived?.bioIndexOver     ?? false;
     const magicSupp  = sys.derived?.magicSuppressed  ?? false;
-    const effMagic   = sys.derived?.effectiveMagic   ?? 0;
+    const magicLost  = sys.derived?.magicLost        ?? 0;
     const magicBase  = actor.system.attributes?.magic?.base ?? 0;
 
     const activeVCRItem = activeVCRId ? actor.items.get(activeVCRId) : null;
@@ -1399,7 +1399,7 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
 
     const magicAlert = magicSupp ? `
       <div class="sr-alert sr-alert--warn" style="margin-top:4px">
-        ⚠ Magic suppressed by bioware — effective Magic ${Math.floor(effMagic)} (base ${magicBase})
+        ⚠ Essence loss costs ${magicLost} Magic — Magic ${Math.max(0, magicBase - magicLost)} (base ${magicBase}, SR3 p.160)
       </div>` : '';
 
     const bioSummary = bioware.length ? `
@@ -1409,8 +1409,7 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
         <span>/</span>
         <span>${bioCap}</span>
       </div>
-      ${bioAlert}
-      ${magicAlert}` : '';
+      ${bioAlert}` : '';
 
     return `<div class="tab ${this._activeTab === 'cyber' ? 'active' : ''}" data-tab="cyber" style="overflow-y:auto">
       ${vcrSlot}
@@ -1423,6 +1422,7 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
       <h3 class="section-hdr">Cyberware</h3>
       <div class="list-header"><span>Name</span><span>Grade</span><span>Essence</span><span>Rating</span><span></span></div>
       ${cwRows}
+      ${magicAlert}
       <button type="button" class="btn-add" data-action="itemCreate" data-type="cyberware">+ Cyberware</button>
       <h3 class="section-hdr" style="margin-top:1rem">Bioware</h3>
       <div class="list-header"><span>Name</span><span>Grade</span><span>Bio Index</span><span>Rating</span><span></span></div>

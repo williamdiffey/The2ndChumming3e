@@ -6,10 +6,26 @@ unless marked MD (Matrix Defragged).
 
 The previous test guide is in git (commit `a83d972`) if you need it.
 
-**Automated checks:** run `npm test` in the system folder. The 65 tests in `tests/rules/` check the
-rules maths (staging, drain, pools, costs, recoil, ranges, spirit stats…) without Foundry. Anything
-they cover only needs a quick look here: the test plan below is still needed for the chat cards,
-dialogs, buttons and how things look.
+## Level 1: automated rules checks (`npm test`)
+
+Run `npm test` in the system folder. **69 tests, all passing** (last run 2026-12-23). They load the
+real system code without Foundry and check the numbers against the books.
+
+**🤖 in the plan below** = the maths for that test is already checked automatically. You only need to
+confirm the card, dialog or sheet **shows** it and the buttons work; you don't need to set up
+several cases to check the arithmetic. A test with no 🤖 still needs the full check.
+
+| File (`tests/rules/`) | Tests | What it checks |
+|---|---|---|
+| `dice.test.mjs` | 6 | Rule of Six: successes, explosions below the TN, stopping at the TN, 20,000 random rolls (CR 38) |
+| `damage.test.mjs` | 5 | Damage codes incl. Strength codes, staging up, past Deadly adds Power, net staging down, Stun stays Stun (CR 110–123) |
+| `magic.test.mjs` | 15 | Drain TN and level codes, spell Target TNs and resistance attribute, elemental spells, Conjuring Drain levels, elemental attributes and powers, Magic loss from Essence (CR 160–196, 266–267) |
+| `character.test.mjs` | 18 | Reaction, Initiative, Combat/Spell/Astral/Hacking/Karma pools, wound modifiers, armour encumbrance, sustaining +2, Karma dice costs, skill and spec costs, racial limits (CR 43–44, 126, 178, 245–246, 285; MD 11) |
+| `combat.test.mjs` | 20 | Range table and range TNs, grenade TNs, magazines, recoil for every fire mode, initiative tie order, melee skill choice, Martial Arts vs Knowledge, spirits roll Reaction, Combat Pool cap, Default dialog options and warnings, knockdown triggers (CR 84–124, 265) |
+| `skills-matrix-rigging.test.mjs` | 5 | Active vs Knowledge skills, Orthodox dumpshock level, Signal Monitor tiers, Control Pool (CR 63, 227; R3 145; CC 88) |
+
+Also checked with no manual test: drain codes, spell Target codes, Conjuring Drain levels, the
+weapon range table, Magic loss from Essence.
 
 ---
 
@@ -39,30 +55,30 @@ dialogs, buttons and how things look.
 
 ## 2. Sustained spells (+2 TN each, SR3 p.178)
 
-- [ ] **2a.** Mage → Magic tab → **Spells Sustained = 1**. Roll any skill at TN 4. **Out:** the roll uses TN 6.
-- [ ] **2b.** Set it to 2. **Out:** TN 8.
+- [ ] 🤖 **2a.** Mage → Magic tab → **Spells Sustained = 1**. Roll any skill at TN 4. **Out:** the roll uses TN 6. *(L1: sustaining +2 per spell.)*
+- [ ] 🤖 **2b.** Set it to 2. **Out:** TN 8. *(L1: sustaining +2 per spell.)*
 - [ ] **2c.** With 1 sustained, have Target cast at the Mage so the Mage makes a Spell Resistance test. **Out:** no +2 on the resistance roll.
 - [ ] **2d.** Set it back to 0.
 
 ## 3. Defaulting (SR3 pp.84–87)
 
-- [ ] **3a.** Shooter fires the **SMG** (no SMG skill). **Out:** the Default dialog lists:
+- [ ] 🤖 **3a.** Shooter fires the **SMG** (no SMG skill). **Out:** the Default dialog lists: *(L1: the dialog lists full skill/spec dice and the ½-skill pool cap.)*
   - Pistols: **4 dice, +2 TN, pool max 2**
   - Pistols (Ares Predator): **5 dice, +3 TN, pool max 2**
   - Quickness (linked attribute): +4 TN, no pool
   - every other attribute, each with a ⚠ "not the linked attribute (SR3 p.85)" note
 - [ ] **3b.** Pick Pistols. **Out:** the Weapon Roll Options dialog opens next; its TN includes the +2 (modifier note says "Defaulting +2") and the Combat Pool box says max 2. **In:** Combat Pool 3. **Out:** a warning toast that the maximum is 2 (SR3 p.85); the roll still goes ahead with 4 + 3 = 7 dice.
 - [ ] **3c.** Pick Quickness. **Out:** the dialog shows "No Combat Pool when defaulting to an attribute"; 5 dice, TN includes +4.
-- [ ] **3d.** Fire the SMG at Extreme range with enough modifiers that the base TN is 8+. **Out:** the Default dialog shows the "TN 8 or more: no defaulting (SR3 p.85)" warning but still lets you continue.
+- [ ] 🤖 **3d.** Fire the SMG at Extreme range with enough modifiers that the base TN is 8+. **Out:** the Default dialog shows the "TN 8 or more: no defaulting (SR3 p.85)" warning but still lets you continue. *(L1: the TN 8+ warning text.)*
 - [ ] **3e.** Delete the Rigger's **Car** skill, then open the Car's **Driving Test**. **Out:** the Default dialog has a **"Reaction (VCR) +2 TN"** option (SR3 p.301).
 
 ## 4. Combat Pool cap and armour encumbrance
 
 - [ ] **4a.** Shooter fires the Predator. **Out:** Combat Pool is a box in the **Weapon Roll Options** dialog (no separate pop-up afterwards). **In:** Combat Pool 5. **Out:** a warning that the maximum is 4 (Pistols, SR3 p.43); 4 + 5 = 9 dice rolled; Combat Pool drops by 5.
 - [ ] **4a2.** Throw a grenade. **Out:** the Combat Pool box is in the AoE Weapon Roll Options dialog too.
-- [ ] **4b.** Give Target armour 7/3. **Out:** Combat Pool tooltip shows −1 armour encumbrance ((7 − 4) ÷ 2 = 1); **Quickness stays 4**.
-- [ ] **4c.** Armour 8/3. **Out:** −2. Armour 4/3: no penalty. Put the 5/3 vest back afterwards.
-- [ ] **4d.** Give Target 3 boxes of Stun. **Out:** Combat Pool doesn't change (wounds don't reduce pools).
+- [ ] 🤖 **4b.** Give Target armour 7/3. **Out:** Combat Pool tooltip shows −1 armour encumbrance ((7 − 4) ÷ 2 = 1); **Quickness stays 4**. *(L1: encumbrance maths.)*
+- [ ] 🤖 **4c.** Armour 8/3. **Out:** −2. Armour 4/3: no penalty. Put the 5/3 vest back afterwards. *(L1: encumbrance maths.)*
+- [ ] 🤖 **4d.** Give Target 3 boxes of Stun. **Out:** Combat Pool doesn't change (wounds don't reduce pools). *(L1: wounds don't change Combat Pool.)*
 
 ## 5. Ranged attack → Defend → Soak (SR3 pp.109–112)
 
@@ -78,7 +94,7 @@ Shooter fires the Predator (9M) at Target. Use physical dice (shift-click) where
 - [ ] **5h.** Soak card: Body 4, **TN = 9 − 5 ballistic = 4**. Switch to Impact. **Out:** TN becomes 6. Switch back.
 - [ ] **5i.** Soak card has a Combat Pool box. **In:** 2. **Out:** 4 + 2 = 6 dice rolled; Target's Combat Pool drops by 2.
 
-**Net staging** (net = attack hits − dodge hits − soak hits; 2 net = 1 stage):
+🤖 **Net staging** (net = attack hits − dodge hits − soak hits; 2 net = 1 stage): *(L1: every row's staging maths is checked; just confirm the card shows it.)*
 
 | # | Attack | Dodge | Soak | Out |
 |---|--------|-------|------|-----|
@@ -87,7 +103,7 @@ Shooter fires the Predator (9M) at Target. Use physical dice (shift-click) where
 | - [ ] 5l | 3 | 0 | 2 | net 1 → **9M** |
 | - [ ] 5m | 2 | 0 | 4 | net −2 → **9L** |
 | - [ ] 5n | 2 | 0 | 6 | net −4 → **no damage** |
-| - [ ] 5o | 8 | 0 | 0 | net 8 → **10D** (stages past D add Power) |
+| - [ ] 5o | 8 | 0 | 0 | net 8 → **11D** (M→S→D uses 4; the other 4 add 2 Power, CR 123) |
 
 ## 6. Damage tracks
 
@@ -101,14 +117,14 @@ Shooter fires the Predator (9M) at Target. Use physical dice (shift-click) where
 - [ ] **7c. Gel** loaded. **Out:** Power −2 (7M), Stun, and the soak card defaults to **Impact** armour.
 - [ ] **7d. Explosive** rounds and a Rule of One on the attack. **Out:** a misfire note (SR3 p.116).
 - [ ] **7e. Short burst:** a BF weapon with only **2 rounds** loaded, fire BF. **Out:** Power +2, level unchanged, short-burst note (SR3 p.115). With 1 round it fires as SS.
-- [ ] **7f. FA recoil:** FA 6 rounds with 0 compensation. **Out:** the recoil preview counts the burst's own rounds.
+- [ ] 🤖 **7f. FA recoil:** FA 6 rounds with 0 compensation. **Out:** the recoil preview counts the burst's own rounds. *(L1: recoil counts the burst's own rounds.)*
 - [ ] **7g. Vehicle target:** Predator (9M) at the Car. **Out:** Power **4** (9 ÷ 2 rounded down), level **L**, armour 3. A 6L weapon at the Car shows a "Light damage has no effect" warning (SR3 p.149).
 - [ ] **7h. AV** ammo at the Car. **Out:** no halving; armour 3 → **1**. AV vs Target acts as APDS.
 - [ ] **7i. Defending vehicle:** click Defend on the Car. **Out:** TN = Handling (4), dice from Control Pool. If the Rigger is jacked in (VCR mode), a "jacked-in riggers can't dodge (SR3 p.149)" warning shows.
 
 ## 8. Grenades (SR3 p.118)
 
-- [ ] **8a.** Throw a grenade: range TNs by band are **4 / 5 / 8 / 9**.
+- [ ] 🤖 **8a.** Throw a grenade: range TNs by band are **4 / 5 / 8 / 9**. *(L1: grenade TNs.)*
 - [ ] **8b.** Thrower with 3 Stun boxes. **Out:** the throw TN includes +1 for wounds.
 - [ ] **8c.** 10S **offensive** grenade, a token 3 m from where it lands. **Out:** Power **7**. Same with **Defensive**: Power **4**.
 - [ ] **8d.** Soak cards for the blast default to **Impact** armour.
@@ -122,28 +138,29 @@ Shooter fires the Predator (9M) at Target. Use physical dice (shift-click) where
 - [ ] **9d2.** Rule of Six in melee: set the attacker's TN to **8** and roll until a 6 comes up. **Out:** the attacker's card has a **💥 Roll explosions** button and a "⏳ result appears when both sides are finished" note; **no result card yet**. Click it. **Out:** once both sides are finished, the result card posts **once**, counting the exploded die as a success if its total reached 8.
 - [ ] **9d3.** As a player, roll the explosions for your side while the GM rolls the other side's. **Out:** the result card appears once, after the last side finishes, whichever side that is. Repeat the 💥 check for astral combat, cybercombat and a contested roll.
 - [ ] **9d4.** On a melee result card, use 🍀 Karma to re-roll failures until a re-rolled die shows a 6 below the TN. **Out:** that side's card posts again with a 💥 button; the new result card appears after you roll it.
-- [ ] **9e.** Combat Pool above the skill rating on either side. **Out:** a warning; the roll still happens.
+- [ ] 🤖 **9e.** Combat Pool above the skill rating on either side. **Out:** a warning; the roll still happens. *(L1: the pool cap.)*
 
 ## 10. Initiative
 
-- [ ] **10a. Ties:** two NPCs with the same total. **Out:** higher base Initiative goes first; then higher Reaction; if still tied, the order stays the same for the whole round.
+- [ ] 🤖 **10a. Ties:** two NPCs with the same total. **Out:** higher base Initiative goes first; then higher Reaction; if still tied, the order stays the same for the whole round. *(L1: tie order.)*
 - [ ] **10b. VCR:** Rigger jumped into the Car with VCR 1. **Out:** base **5 + 2 = 7** + **2d6** (wounds subtract).
 - [ ] **10c. AR / VR-Cold:** give the Shooter Wired Reflexes 1 and set AR mode. **Out:** the normal meat initiative with the wired-reflex die (MD p.10).
-- [ ] **10d. Spirit:** add a summoned Fire Elemental Force 4 to combat. **Out:** **15 + 1d6**. Projecting astral: **24 + 1d6**.
+- [ ] 🤖 **10d. Spirit:** add a summoned Fire Elemental Force 4 to combat. **Out:** **15 + 1d6**. Projecting astral: **24 + 1d6**. *(L1: spirit initiative.)*
 
 ## 11. Magic
 
 - [ ] **11a. Spell Pool cap:** Mage casts with 5 Spell Pool dice (Sorcery 4). **Out:** a warning that the maximum is 4 (SR3 p.182).
 - [ ] **11b. Sorcery Rule of One:** Mage with Sorcery 1 casts until the die shows 1. **Out:** the drain card has **+2 TN** and says why.
 - [ ] **11c. Projecting drain:** Mage set to Astral, casts at Force ≤ Magic. **Out:** **Physical** drain.
-- [ ] **11d. Elemental:** Mage casts Flamethrower Force 4, Moderate, at Target. **Out:**
+- [ ] 🤖 **11d. Elemental:** Mage casts Flamethrower Force 4, Moderate, at Target. **Out:** *(L1: Flamethrower is recognised as elemental.)*
   - cast TN **4** (not Target's Body), staging note shown
   - a **Defend** button on the result card (no Resist Spell, no Spell Defense)
   - soak: Target's impact armour counts at half: 3 → **1**, so soak TN = 4 − 1 = **3**
   - damage is Physical
 - [ ] **11e.** Flamethrower as an area spell (AoE). **Out:** Defend goes straight to soak (no dodge).
 - [ ] **11f. Conjuring cap:** Mage (Magic 4) summons a Force 9 spirit. **Out:** a warning that Force > 2 × Magic (SR3 p.188).
-- [ ] **11g. Spirit stats:** summon a Fire Elemental Force 4. **Out:** Body 5, Quickness 6, Strength 2, CHA/INT/WIL 4, Reaction 5. Its image shows (no broken icon).
+- [ ] 🤖 **11f2. Magic and Essence:** Mage (Magic 4) gets a 0.2 Essence datajack. **Out:** Magic **3**, and the Cyber tab shows, under Cyberware, "⚠ Essence loss costs 1 Magic — Magic 3 (base 4, SR3 p.160)". Set base Magic to 6 (an initiate) with Essence 5.8: Magic **5**, not capped at Essence. Remove the datajack afterwards. *(L1: the Magic maths.)*
+- [ ] 🤖 **11g. Spirit stats:** summon a Fire Elemental Force 4. **Out:** Body 5, Quickness 6, Strength 2, CHA/INT/WIL 4, Reaction 5. Its image shows (no broken icon). *(L1: spirit attributes.)*
 - [ ] **11h. Spirit armour:** shoot it with the Predator (9M). **Out:** soak card shows Immunity to Normal Weapons, Armor **8**, TN **2** (minimum).
 
 ## 12. Vehicles
@@ -174,22 +191,22 @@ Shooter fires the Predator (9M) at Target. Use physical dice (shift-click) where
 
 ## 13. Matrix
 
-- [ ] **13a. Hacking Pool (Defragged):** INT 6, cyberdeck MPCP 8. **Out:** **8** (6 + ⌊8 ÷ 3⌋); tooltip cites MD p.11.
+- [ ] 🤖 **13a. Hacking Pool (Defragged):** INT 6, cyberdeck MPCP 8. **Out:** **8** (6 + ⌊8 ÷ 3⌋); tooltip cites MD p.11. *(L1: Hacking Pool formula.)*
 - [ ] **13b. Cybercombat tie:** 2 vs 2 hits. **Out:** the **defender** wins (MD p.26).
 - [ ] **13c. Dumpshock (Defragged), VR-Cold:** GM trigger, host System 6. **Out:** **6S Stun**, +2 TN for 10 minutes note; soak card says armour doesn't apply (TN 6).
 - [ ] **13d.** Same in VR-Hot. **Out:** **6S Physical**.
 - [ ] **13e.** Same in TRM or AR. **Out:** an "immune" card, no soak button.
 - [ ] **13f.** Pick a host, then type a different Power. **Out:** the typed value is used. Picking a host again refills the fields.
 - [ ] **13g. Convergence:** fill a host's Overwatch to 10. **Out:** GOD message plus a dumpshock card at **System S**.
-- [ ] **13h. Orthodox** ruleset (needs a restart): crash a deck against an **Orange-8** host. **Out:** **8S Stun**.
+- [ ] 🤖 **13h. Orthodox** ruleset (needs a restart): crash a deck against an **Orange-8** host. **Out:** **8S Stun**. *(L1: Orange = Serious.)*
 
 ## 14. Karma (SR3 pp.244–245)
 
 - [ ] **14a.** Human Strength 6 → 7. **Out:** cost **21** (3 × 7, above racial limit 6).
 - [ ] **14b.** Human Strength 9 → 10. **Out:** ⚠ "over Attribute Maximum 9"; buying it shows a warning.
-- [ ] **14c.** Troll Body 10 → 11: **22**; 11 → 12: **36**.
-- [ ] **14d.** Pistols 2 → 3 with QUI 4: **4** (4.5 rounded down). Pistols 4 → 5 with QUI 4: **10**.
-- [ ] **14e.** New spec on Stealth 5 with QUI 6: **3** (6 × 0.5). Raising it from 6 to 7: **7**.
+- [ ] **14c.** Troll Body 10 → 11: **22**; 11 → 12: **36**. *(L1 checks the racial limits only, not the attribute cost.)*
+- [ ] 🤖 **14d.** Pistols 2 → 3 with QUI 4: **4** (4.5 rounded down). Pistols 4 → 5 with QUI 4: **10**. *(L1: skill cost multipliers.)*
+- [ ] 🤖 **14e.** New spec on Stealth 5 with QUI 6: **3** (6 × 0.5). Raising it from 6 to 7: **7**. *(L1: spec costs (the book example).)*
 - [ ] **14f.** Add a spec when the skill already has as many as its linked attribute. **Out:** ⚠ row; buying it warns.
 - [ ] **14g.** Raise a spec above 2 × base (base 3 → spec 7). **Out:** ⚠ row; buying it warns.
 - [ ] **14h.** Item sheet: the spec level dropdown goes past Lv2; levels over the maximum show ⚠.
@@ -204,14 +221,14 @@ Shooter fires the Predator (9M) at Target. Use physical dice (shift-click) where
 Set-up: a character with Unarmed Combat 2.
 
 - [ ] **16a.** Add a skill, category **Martial Arts**, style **Karate**, rating 5. **Out:** the item sheet labels it "Style" with the combat-skill note; linked attribute is Strength.
-- [ ] **16b.** Make an unarmed attack. **Out:** the boxing card uses **Karate (5)**, not Unarmed Combat (2).
-- [ ] **16c.** Change the Karate skill's category to **Martial Arts Knowledge**. Attack unarmed again. **Out:** the card uses Unarmed Combat (2). The knowledge skill is never offered.
-- [ ] **16d.** Delete Unarmed Combat, keep only the MA Knowledge skill, attack unarmed. **Out:** the Default dialog opens; the MA Knowledge skill is **not** listed as an option.
+- [ ] 🤖 **16b.** Make an unarmed attack. **Out:** the boxing card uses **Karate (5)**, not Unarmed Combat (2). *(L1: Karate is picked over Unarmed Combat.)*
+- [ ] 🤖 **16c.** Change the Karate skill's category to **Martial Arts Knowledge**. Attack unarmed again. **Out:** the card uses Unarmed Combat (2). The knowledge skill is never offered. *(L1: MA Knowledge isn't used.)*
+- [ ] 🤖 **16d.** Delete Unarmed Combat, keep only the MA Knowledge skill, attack unarmed. **Out:** the Default dialog opens; the MA Knowledge skill is **not** listed as an option. *(L1: MA Knowledge isn't offered in the Default dialog.)*
 - [ ] **16e.** Add a Martial Arts skill with a custom style name (type "Drunken Troll Fist"). **Out:** the name saves, the item's name updates, and it's used in combat like 16b.
 - [ ] **16f.** Add a Martial Arts Knowledge skill with a custom name. **Out:** the name saves; the skill appears with knowledge skills on the sheet.
 - [ ] **16g.** Add a maneuver specialisation (e.g. `MN: Kick`) to the Martial Arts skill. **Out:** it saves as a specialisation.
 - [ ] **16h.** Karma calculator: raise the Martial Arts skill and the MA Knowledge skill by 1. **Out:** the Martial Arts skill costs as an Active skill; the knowledge skill costs as a Knowledge skill.
-- [ ] **16i.** Regression: create a **Knowledge** skill named "Computer Theory" and an Active **Computer** skill rated lower. Do a Matrix action. **Out:** the Active Computer skill is used.
+- [ ] 🤖 **16i.** Regression: create a **Knowledge** skill named "Computer Theory" and an Active **Computer** skill rated lower. Do a Matrix action. **Out:** the Active Computer skill is used. *(L1: Knowledge skills aren't rolled as Active.)*
 
 ## 17. Knockdown (CR 124)
 
@@ -224,7 +241,7 @@ Set-up: a character with Unarmed Combat 2.
 - [ ] **17g.** Melee hit where the attacker (Strength 6) wins. **Out:** Knockdown TN = 6 (the striker's Strength), not Power ÷ 2.
 - [ ] **17h.** Melee where the **defender** wins and deals damage. **Out:** TN = the defender's Strength.
 - [ ] **17i.** Gel round hit, Power 6. **Out:** TN = 6 (full Power).
-- [ ] **17j.** Dumpshock, falling damage, a ramming collision and drain. **Out:** none of these post a Knockdown card.
+- [ ] 🤖 **17j.** Dumpshock, falling damage, a ramming collision and drain. **Out:** none of these post a Knockdown card. *(L1: no knockdown without an attacker or for dumpshock.)*
 - [ ] **17k.** Assign damage to a vehicle. **Out:** no Knockdown card.
 
 ## 18. Full Defense (CR 123–124) — melee
@@ -272,7 +289,7 @@ Set-up: two PCs (side A) and two NPCs (side B) in a combat or on the scene.
 
 Set-up: Shooter's Karma Pool set to **10** on the sheet (shows **10 / 10**). Target Karma Pool 5.
 
-- [ ] **22a.** Fire the Predator. **Out:** the dialog has **🍀 Extra Karma dice**, max 4 (the Pistols dice). Type 2. **Out:** the note turns green: "2 dice cost 3 Karma". Type 5: amber "⚠ max 4 dice".
+- [ ] 🤖 **22a.** Fire the Predator. **Out:** the dialog has **🍀 Extra Karma dice**, max 4 (the Pistols dice). Type 2. **Out:** the note turns green: "2 dice cost 3 Karma". Type 5: amber "⚠ max 4 dice". *(L1: Karma dice costs.)*
 - [ ] **22b.** Roll with 2 Karma dice. **Out:** the card label ends "+ 2 Karma dice", the card notes "🍀 Karma Pool: bought 2 extra dice (3 Karma)", and the sheet shows **7 / 10**.
 - [ ] **22c.** Skill roll and attribute roll from the sheet. **Out:** both dialogs have the Extra Karma dice box (no Combat Pool box); it works like 22b.
 - [ ] **22d.** A result card with some failed dice. **Out:** a **🍀 Karma Pool (7 left)** button. Click it, choose **Re-roll**. **Out:** costs 1; a new card posts with only the failed dice re-rolled (successes kept); the old card says "Replaced by a Karma Pool card below" and all its buttons (Defend etc.) are disabled.
@@ -306,12 +323,12 @@ Raise TNs above 6 (or roll until a 6 comes up) so explosions happen.
 
 Summon each with a high Conjuring skill so it succeeds. Spirits summoned before this change keep their old setup: summon new ones.
 
-- [ ] **24a.** Summon a Force 5 **Fire Elemental**. **Out:** the chat card lists Powers: Engulf, Flame Aura, Guard, Materialization, Innate Spell (Flamethrower), and Weaknesses: Vulnerability (Water). Sheet: B6 Q7 S3 C/I/W/E/M 5, R6.
+- [ ] 🤖 **24a.** Summon a Force 5 **Fire Elemental**. **Out:** the chat card lists Powers: Engulf, Flame Aura, Guard, Materialization, Innate Spell (Flamethrower), and Weaknesses: Vulnerability (Water). Sheet: B6 Q7 S3 C/I/W/E/M 5, R6. *(L1: attributes and powers.)*
 - [ ] **24b.** Its Notes show the stat block: Attacks 3M (+2 Power with Flame Aura), walk 7 m / run 21 m, Immunity Armor 10, Astral Combat Pool 7.
-- [ ] **24c.** Its Weapons tab has **Fire Elemental attack** (3M), equipped. Attacking with it opens the normal melee card with no Default dialog: the spirit's side shows **Reaction (spirit, SR3 p.265)** with 6 dice and Combat Pool capped at 6. Same when a spirit is the defender.
+- [ ] 🤖 **24c.** Its Weapons tab has **Fire Elemental attack** (3M), equipped. Attacking with it opens the normal melee card with no Default dialog: the spirit's side shows **Reaction (spirit, SR3 p.265)** with 6 dice and Combat Pool capped at 6. Same when a spirit is the defender. *(L1: spirits roll Reaction.)*
 - [ ] **24d.** Magic tab → cast **Flamethrower (innate)**. **Out:** the Force box is locked at 5 with a note; no Spell Pool prompt; it resolves as an elemental attack (TN 4, Defend button, half impact soak); the result card says no Drain instead of a Resist Drain button.
-- [ ] **24e.** Summon an **Earth Elemental**: attack (F+4)S with Reach 1; weakness Vulnerability (Air); no Concealment power.
-- [ ] **24f.** Summon an **Air Elemental**: no attack weapon ("As Powers"); powers include Noxious Breath and Psychokinesis.
+- [ ] 🤖 **24e.** Summon an **Earth Elemental**: attack (F+4)S with Reach 1; weakness Vulnerability (Air); no Concealment power. *(L1: no Concealment.)*
+- [ ] 🤖 **24f.** Summon an **Air Elemental**: no attack weapon ("As Powers"); powers include Noxious Breath and Psychokinesis. *(L1: Air powers.)*
 - [ ] **24g.** Summon a **Storm Spirit**: Innate Spell (Lightning Bolt) castable the same way as 24d. A **Wind Spirit** gets no attack weapon.
 - [ ] **24h.** Hit a materialized spirit with a normal weapon: the soak card applies Armor 2 × Essence.
 

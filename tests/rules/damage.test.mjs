@@ -26,7 +26,7 @@ test('CR 112: every 2 net successes raise the Damage Level one step', () => {
   assert.equal(SR3EItem.stageDamage(base, 5).level, 'D');
 });
 
-test('Past Deadly, every further 2 successes add 1 Power', () => {
+test('CR 123: past Deadly, every further 2 successes add 1 Power (9M + 8 net = 11D)', () => {
   const r = SR3EItem.stageDamage(base, 8);      // M→S→D uses 4, then +2 Power
   assert.equal(r.level, 'D');
   assert.equal(r.power, 11);
