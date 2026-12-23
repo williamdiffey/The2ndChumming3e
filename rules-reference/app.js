@@ -33,7 +33,7 @@ const TOOLS = {
   planner: { t: 'Character planner', d: 'Priorities, Attributes, pools and budget.' },
   finder: { t: 'Book page finder', d: 'Where a topic sits in each book.' }
 };
-const GROUPS = ['Core', 'Characters', 'Combat', 'Magic', 'Matrix', 'Rigging', 'Running the shadows', 'Lookup', 'Tools'];
+const GROUPS = ['Core', 'Characters', 'Combat', 'Magic', 'Matrix', 'Orthodox Matrix', 'Rigging', 'Running the shadows', 'Lookup', 'Tools'];
 
 function sections() {
   const out = {};
