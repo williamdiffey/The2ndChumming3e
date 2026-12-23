@@ -382,3 +382,15 @@ The compendium was rebuilt from *Mr. Johnson's Little Black Book*. Do a full res
 - [ ] 🌐 **25e.** Import **Security Rigger**: VCR rating 3 is recognised (vehicle initiative uses it).
 - [ ] 🌐 **25f.** Import **Club Owner**: the link to the Eurocar Westwind 2000 in its Notes opens the vehicle.
 - [ ] **25g.** Skim a few contacts against the book for stand-in items and notes that read oddly.
+
+## 26. Core Rules Characters (compendium)
+
+New compendium in a **Characters** folder. Do a full restart first.
+
+- [ ] 🌐 **26a.** Open **Core Rules Characters**: folders Archetypes (16), Sample Contacts (6) and Dragons (3).
+- [ ] 🌐 **26b.** Drag **Street Samurai** into the world. **Out:** B6 Q6 S7 C3 I6 W3, Essence 0.01, Initiative 11 + 3D6, 1,000,000¥; Notes give CR 75 and say the book lists no gear.
+- [ ] 🌐 **26c.** Attack with the samurai's **Spurs (two)**: the melee card shows Cyber Implant Combat with 6 dice (no Default dialog).
+- [ ] 🌐 **26d.** **Combat Mage**: 7 spells on the Magic tab, each with its Force in the name; casting Mana Bolt works like the compendium spell.
+- [ ] 🌐 **26e.** **Western Dragon**: Initiative 7 + 2D6, Scales (Hardened Armor) worn, bite and claws 14D Reach 3; in melee it rolls **Reaction (critter)** with 7 dice.
+- [ ] 🌐 **26f.** **Mr. Johnson**: Notes give Karma Pool 2 and Professional Rating 3; Etiquette has a Corporate specialisation.
+- [ ] **26g.** Skim a few archetypes against the book (CR 65–80) for anything that reads oddly.

@@ -232,3 +232,23 @@ bump, new world setting, data-model change).
 76. **Skills:** each skill sits in its proper Active or Knowledge category, with specialisations as
     proper specialisations. Book oddities (e.g. a specialisation no higher than its skill) are kept
     and noted.
+77. **More implants matched:** a later pass recognises more implant names (display links, cyberears,
+    commlinks and so on), so five contacts now carry the real compendium item instead of a plain one.
+    Every contact's Essence is unchanged.
+
+### Core Rules Characters (new compendium)
+78. **New "Core Rules Characters" compendium** built from *Shadowrun, Third Edition* by
+    `tools/build-core-characters.mjs` (writes `scripts/macros/populate-core-characters.js`):
+    - **16 archetypes** (CR 65–80): attributes, skills and specialisations, languages with their
+      Read/Write ratings, cyberware with the book's Essence, spells, adept powers and starting
+      nuyen. The book lists no gear for them, so they come with their nuyen to spend. Cyber-weapons
+      (spurs, the ganger's hand blade) are real melee items that roll Cyber Implant Combat.
+    - **6 sample contacts** (CR 257–259): Bartender, Fixer, Mechanic, Mr. Johnson, Talismonger and
+      Technician, with Karma Pool and Professional Rating in their Notes.
+    - **3 dragons** (CR 268): Eastern Dragon, Feathered Serpent and Western Dragon, with Hardened
+      Armor worn, their bite and claws as a melee weapon, 2D6 Initiative, the dragon powers and the
+      great-dragon modifiers in their Notes.
+79. **Dragons attack with Reaction (CR 265):** like spirits, a character flagged as a critter rolls
+    its Reaction for physical attacks, and its Essence isn't reduced by cyberware.
+80. **Compendium sidebar:** a new "Characters" folder holds Core Rules Characters and Mr. Johnson's
+    Contacts.

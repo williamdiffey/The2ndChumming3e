@@ -150,6 +150,16 @@ Run that macro as GM (it offers "Delete & Rebuild"), then copy the pack folder b
 `LOCK`. Fix data problems in the generator's alias/name tables, not in the macro. Stat blocks are
 **B Q S I W C**; boosted values print as "6 (7)" and are entered boosted (unboosted in Notes).
 
+### Core Rules Characters — generated, don't hand-edit
+`packs/sr3e-core-characters` is built by `node tools/build-core-characters.mjs` (writes
+`scripts/macros/populate-core-characters.js`; build and copy back the same way). The archetypes
+(CR 65–80), sample contacts (CR 257–259) and dragons (CR 268) are **transcribed** in the generator
+as data (the archetype pages are in columns that don't parse reliably). Both generators share
+`tools/lib/chargen.mjs` (skill, cyberware, spell and adept-power matching); after changing it,
+regenerate both macros and check the diff. Dragons are `character` actors with
+`flags.The2ndChumming3e.critter` (rolls Reaction in melee, printed Essence): the `npc` type has no
+`equippedArmor`, `reactionBonus` or `diceBonus`.
+
 ### VCR lookups
 Always find a rigger's VCR with `isVCRItem(item)` / `vcrItemRating(item)` from `config.js`: the
 compendium names it "Vehicle Ctrl Rig [N]" and may leave `rating` empty.

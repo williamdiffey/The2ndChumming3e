@@ -1696,7 +1696,8 @@ _prepareCharacter(sys, attr) {
   // Essence — reduced by cyberware only (M&M rules: bioware uses Bio Index, not Essence).
   // A spirit's Essence is its Force (set at summoning, SR3 pp.266–267), not 6 − cyberware, and
   // it doesn't cost the spirit Magic.
-  const isSpirit = !!this.getFlag?.('The2ndChumming3e', 'isSpirit');
+  // Dragons and other critters (flag `critter`) likewise have a printed Essence (SR3 p.268).
+  const isSpirit = !!this.getFlag?.('The2ndChumming3e', 'isSpirit') || !!this.getFlag?.('The2ndChumming3e', 'critter');
   if (attr.essence && isSpirit) {
     attr.essence.value = attr.essence.base ?? attr.essence.value ?? 6;
   } else if (attr.essence) {

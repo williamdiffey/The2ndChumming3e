@@ -211,6 +211,14 @@
       "ownership": { "PLAYER": "OBSERVER", "ASSISTANT": "OWNER" }
     },
     {
+      "name": "sr3e-core-characters",
+      "label": "Core Rules Characters",
+      "path": "packs/sr3e-core-characters",
+      "type": "Actor",
+      "system": "The2ndChumming3e",
+      "ownership": { "PLAYER": "OBSERVER", "ASSISTANT": "OWNER" }
+    },
+    {
       "name": "sr3e-ic",
       "label": "Intrusion Countermeasures",
       "path": "packs/sr3e-ic",
@@ -297,6 +305,11 @@
       "name": "Matrix — Orthodox SR3",
       "sorting": "a",
       "packs": ["sr3e-odm-cyberdecks", "sr3e-odm-programs"]
+    },
+    {
+      "name": "Characters",
+      "sorting": "a",
+      "packs": ["sr3e-core-characters", "sr3e-mr-johnsons-contacts"]
     },
     {
       "name": "Reference",

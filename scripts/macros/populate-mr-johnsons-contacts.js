@@ -1277,11 +1277,14 @@ const CONTACTS = [
     }
    },
    {
-    "data": {
+    "ref": {
+     "pack": "sr3e-cyberware",
+     "id": "sr3ecyberwar0427"
+    },
+    "overrides": {
      "name": "display link",
-     "type": "cyberware",
      "system": {
-      "essenceCost": 0.3,
+      "essenceCost": 0.1,
       "grade": "Standard",
       "rating": 0
      }
@@ -1292,7 +1295,7 @@ const CONTACTS = [
      "name": "memory [150 Mp]",
      "type": "cyberware",
      "system": {
-      "essenceCost": 0.3,
+      "essenceCost": 0.5,
       "grade": "Standard",
       "rating": 0
      }
@@ -2325,11 +2328,14 @@ const CONTACTS = [
     }
    },
    {
-    "data": {
+    "ref": {
+     "pack": "sr3e-cyberware",
+     "id": "sr3ecyberwar0397"
+    },
+    "overrides": {
      "name": "Cyberears (Hearing Amplification, Recorder)",
-     "type": "cyberware",
      "system": {
-      "essenceCost": 0.4,
+      "essenceCost": 0.3,
       "grade": "Standard",
       "rating": 0
      }
@@ -2371,7 +2377,7 @@ const CONTACTS = [
     "overrides": {
      "name": "Headware Memory [300 Mp]",
      "system": {
-      "essenceCost": 1,
+      "essenceCost": 1.1,
       "grade": "Standard",
       "rating": 0
      }
@@ -2730,11 +2736,14 @@ const CONTACTS = [
     }
    },
    {
-    "data": {
+    "ref": {
+     "pack": "sr3e-cyberware",
+     "id": "sr3ecyberwar0397"
+    },
+    "overrides": {
      "name": "Cyberears (Hearing Amplification, Recorder, Select Sound Filter)",
-     "type": "cyberware",
      "system": {
-      "essenceCost": 0.25,
+      "essenceCost": 0.3,
       "grade": "Standard",
       "rating": 0
      }
@@ -2759,7 +2768,7 @@ const CONTACTS = [
      "name": "Data Compactor 2",
      "type": "cyberware",
      "system": {
-      "essenceCost": 0.25,
+      "essenceCost": 0.225,
       "grade": "Standard",
       "rating": 2
      }
@@ -2798,7 +2807,7 @@ const CONTACTS = [
      "name": "Voice Modulator",
      "type": "cyberware",
      "system": {
-      "essenceCost": 0.25,
+      "essenceCost": 0.225,
       "grade": "Standard",
       "rating": 0
      }
@@ -3130,11 +3139,14 @@ const CONTACTS = [
     }
    },
    {
-    "data": {
+    "ref": {
+     "pack": "sr3e-cyberware",
+     "id": "sr3ecyberwar0258"
+    },
+    "overrides": {
      "name": "Commlink 4",
-     "type": "cyberware",
      "system": {
-      "essenceCost": 0.7,
+      "essenceCost": 0.3,
       "grade": "Standard",
       "rating": 4
      }
@@ -3145,7 +3157,7 @@ const CONTACTS = [
      "name": "Cyberarm with electronics tools",
      "type": "cyberware",
      "system": {
-      "essenceCost": 0.7,
+      "essenceCost": 0.9,
       "grade": "Standard",
       "rating": 0
      }
@@ -3198,7 +3210,7 @@ const CONTACTS = [
      "name": "Headware Telephone",
      "type": "cyberware",
      "system": {
-      "essenceCost": 0.7,
+      "essenceCost": 0.9,
       "grade": "Standard",
       "rating": 0
      }
@@ -13474,9 +13486,12 @@ const CONTACTS = [
     }
    },
    {
-    "data": {
+    "ref": {
+     "pack": "sr3e-cyberware",
+     "id": "sr3ecyberwar0397"
+    },
+    "overrides": {
      "name": "Cyberears (Select Sound Filter 5, Sound Dampener)",
-     "type": "cyberware",
      "system": {
       "essenceCost": 0.3,
       "grade": "Standard",

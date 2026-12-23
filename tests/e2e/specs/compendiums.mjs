@@ -76,6 +76,53 @@ describe('Compendiums', () => {
     assert.match(card.text, /Pistols 4/);
   });
 
+  test('Core Rules Characters: archetypes, sample contacts and dragons from the book', async () => {
+    await H.resetWorld(page);
+    const info = await page.evaluate(async () => {
+      const pack = game.packs.get('The2ndChumming3e.sr3e-core-characters');
+      const docs = await pack.getDocuments();
+      const folder = name => docs.filter(d => d.folder?.name === name).length;
+      const sam = await game.actors.importFromCompendium(pack, docs.find(d => d.name === 'Street Samurai').id);
+      const s = sam.system, a = s.attributes;
+      const spur = sam.items.get(s.equippedMelee);
+      const samPool = game.sr3e.SR3EItem._buildMeleePoolInfo(sam, spur);
+      const mage = docs.find(d => d.name === 'Combat Mage');
+      const dragon = docs.find(d => d.name === 'Western Dragon');
+      const bite = dragon.items.get(dragon.system.equippedMelee);
+      const dragonPool = game.sr3e.SR3EItem._buildMeleePoolInfo(dragon, bite);
+      const johnson = docs.find(d => d.name === 'Mr. Johnson');
+      return {
+        archetypes: folder('Archetypes'), contacts: folder('Sample Contacts'), dragons: folder('Dragons'),
+        live: game.sr3e.isLiveActor(sam),
+        stats: [a.body.value, a.quickness.value, a.strength.value, a.charisma.value, a.intelligence.value, a.willpower.value].join(' '),
+        essence: a.essence.value, init: `${s.derived.initiative}+${s.derived.initiativeDice}D6`, nuyen: s.nuyen,
+        samSkill: samPool.skillName, samDice: samPool.skillDice,
+        mageSpells: mage.items.filter(i => i.type === 'spell').map(i => `${i.name}|${i.system.drain}`),
+        rigger: docs.find(d => d.name === 'Vehicle Rigger').system.derived.vcrRating,
+        dragon: { init: `${dragon.system.derived.initiative}+${dragon.system.derived.initiativeDice}D6`, armour: dragon.items.get(dragon.system.equippedArmor)?.system.ballistic,
+          damage: bite.system.damage, reach: bite.system.reach, skill: dragonPool.skillName, dice: dragonPool.skillDice },
+        johnson: { pr: /Professional Rating 3/.test(johnson.system.notes), etiquette: johnson.items.getName('Etiquette')?.system.specialisations },
+      };
+    });
+    assert.deepEqual([info.archetypes, info.contacts, info.dragons], [16, 6, 3]);
+    assert.equal(info.live, false, 'an imported archetype stays out of target lists until marked live');
+    // CR 75: B 4 (6) Q 6 S 5 (7) C 3 I 6 W 3, E .01, Reaction 6 (11) with Wired Reflexes 2.
+    assert.equal(info.stats, '6 6 7 3 6 3');
+    assert.equal(info.essence, 0.01);
+    assert.equal(info.init, '11+3D6');
+    assert.equal(info.nuyen, 1000000);
+    assert.match(info.samSkill, /Cyber Implant Combat/, 'spurs roll Cyber Implant Combat (CR 85)');
+    assert.equal(info.samDice, 6, 'Cyber Implant Combat 4 + Spurs specialisation 6');
+    assert.equal(info.mageSpells.length, 7);
+    // Book names are kept; the rules data (drain etc.) comes from the Spells compendium.
+    assert.ok(info.mageSpells.some(n => /^Mana Bolt \(F4\)\|.+/.test(n)), `Mana Bolt carries Manabolt's drain: ${info.mageSpells}`);
+    assert.equal(info.rigger, 3, 'Vehicle Control Rig 3');
+    // CR 268: Western Dragon B 15/8, R 7, INTV 7 + 2D6, Attacks 14D +3 Reach; attacks with Reaction (CR 265).
+    assert.deepEqual(info.dragon, { init: '7+2D6', armour: 8, damage: '14D', reach: 3, skill: 'Reaction (critter, SR3 p.265)', dice: 7 });
+    assert.ok(info.johnson.pr, 'Karma Pool / Professional Rating in the notes');
+    assert.deepEqual(info.johnson.etiquette, [{ name: 'Corporate', level: 4 }], 'Etiquette 4 (Corporate 8)');
+  });
+
   test('the startup macros are real scripts (no leftovers from removed files)', async () => {
     const macros = await page.evaluate(() => game.macros.map(m => ({ name: m.name, html: /^\s*</.test(m.command ?? '') })));
     assert.ok(!macros.some(m => /Sample Characters/.test(m.name)), 'no sample-character macros');

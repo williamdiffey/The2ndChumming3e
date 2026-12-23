@@ -295,10 +295,12 @@ export class SR3EItem extends Item {
     // Spirits make physical attacks with their Reaction, not a skill (SR3 pp.264–265:
     // Materialization, and the Statistics Key "R: Used for physical attacks"). Combat Pool
     // works as for characters (SR3 p.266), capped at the dice rolled (p.43).
-    if (actor?.getFlag?.('The2ndChumming3e', 'isSpirit')) {
+    // Dragons and other critters (flag `critter`) use the same Statistics Key (SR3 p.265).
+    const isSpirit = actor?.getFlag?.('The2ndChumming3e', 'isSpirit');
+    if (isSpirit || actor?.getFlag?.('The2ndChumming3e', 'critter')) {
       const rea = Math.max(1, actor.system.attributes?.reaction?.value ?? actor.system.attributes?.reaction?.base ?? 1);
       return {
-        skillName: 'Reaction (spirit, SR3 p.265)', skillRating: rea, specName: '', specBonus: 0,
+        skillName: `Reaction (${isSpirit ? 'spirit' : 'critter'}, SR3 p.265)`, skillRating: rea, specName: '', specBonus: 0,
         skillDice: rea, availPool: actor.system.derived?.availableCombatPool ?? 0, poolCap: rea, isDefault: false,
       };
     }
