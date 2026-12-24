@@ -7131,7 +7131,180 @@ _prepareCharacter(sys, attr) {
   /** Detection Factor = ⌈(Masking + Sleaze) ÷ 2⌉, or ½ Masking with no Sleaze (SR3 p.207). */
   orthoDetectionFactor() {
     const m = this.system.orthodoxDeck?.masking ?? 0, s = this.orthoSleaze();
-    return s > 0 ? Math.ceil((m + s) / 2) : Math.ceil(m / 2);
+    const df = s > 0 ? Math.ceil((m + s) / 2) : Math.ceil(m / 2);
+    // Each suppressed IC costs 1 point while the decker stays on the host (SR3 p.212).
+    return Math.max(0, df - this.orthoSuppressed().length);
+  }
+
+  /** IC the decker is suppressing on the current host: [{ id, name, rating }] (SR3 p.212). */
+  orthoSuppressed() {
+    return this.getFlag('The2ndChumming3e', 'suppressedIC') ?? [];
+  }
+
+  /**
+   * The crash card's choice (SR3 p.212): suppress the IC (Detection Factor −1 while on the
+   * host) or let it crash (security tally + its rating).
+   */
+  static async handleICSuppress(btn) {
+    const c = JSON.parse(btn.dataset.payload);
+    const decker = game.actors.get(c.deckerActorId);
+    if (!decker) return;
+    btn.closest('.sr-soak-action')?.querySelectorAll('button').forEach(b => { b.disabled = true; });
+    if (btn.dataset.mode === 'suppress') {
+      const list = [...decker.orthoSuppressed(), { id: c.icActorId, name: c.icName, rating: c.rating }];
+      await decker.setFlag('The2ndChumming3e', 'suppressedIC', list);
+      ui.notifications.info(`${decker.name} suppresses ${c.icName}: Detection Factor now ${decker.orthoDetectionFactor()}.`);
+    } else {
+      const tally = (decker.system.orthodoxRunState?.securityTally ?? 0) + (c.rating ?? 0);
+      await decker.update({ 'system.orthodoxRunState.securityTally': tally });
+      ui.notifications.info(`${c.icName} crashes: ${decker.name}'s security tally +${c.rating} → ${tally}.`);
+    }
+  }
+
+  /**
+   * Combat maneuvers (SR3 p.224–225): an Opposed Test, the maneuvering icon's Evasion against
+   * the opposing icon's Sensor; IC use the host's Security Value for either. Each side's TN is
+   * the other side's rating: the maneuverer's TN = opposing Sensor − Cloak, the opposer's TN =
+   * maneuverer's Evasion − Lock-On. Hacking Pool may be added. A tie or worse fails.
+   */
+  async rollOrthodoxManeuver() {
+    const sys  = this.system;
+    const host = game.actors.get(sys.orthodoxRunState?.currentHostId ?? '');
+    if (!host) return void ui.notifications.warn('Log on to a host first.');
+    const sv    = host.system.orthodoxSecurityValue ?? 0;
+    const deck  = sys.orthodoxDeck ?? {};
+    const prog  = re => this.orthoLoadedPrograms().filter(i => re.test(i.name))
+      .reduce((m, i) => Math.max(m, i.system.rating ?? 0), 0);
+    const cloak = prog(/^cloak/i), lockOn = prog(/^lock-?on/i);
+    const cmMod = SR3EActor.orthoCMMod(sys.orthodoxMatrixCM?.value ?? 0);
+    const hpAvail = sys.derived?.availableOrthodoxHackingPool ?? 0;
+    const ics  = SR3EActor.orthoRunningIC(host);
+    const icOpts = ics.map(a => `<option value="${a.id}">${a.name}</option>`).join('');
+
+    let res = null;
+    await foundry.applications.api.DialogV2.wait({
+      window: { title: `${this.name}: Combat Maneuver` },
+      content: `<div style="padding:8px 0;display:flex;flex-direction:column;gap:8px">
+        <label>Maneuver:
+          <select id="mv-type" style="margin-left:4px">
+            <option value="evade">Evade detection</option>
+            <option value="parry">Parry attack</option>
+            <option value="position">Position attack</option>
+          </select></label>
+        <label>Against:
+          <select id="mv-opp" style="margin-left:4px">${icOpts}<option value="">Another icon (enter its rating)</option></select></label>
+        <label>Who maneuvers:
+          <select id="mv-who" style="margin-left:4px">
+            <option value="decker">${this.name}</option>
+            <option value="opp">The opposing icon</option>
+          </select></label>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <label>Other icon's Sensor / Evasion (if not IC):
+            <input type="number" id="mv-other" value="${sv}" min="0" style="width:50px"></label>
+          <label>Hacking Pool (available ${hpAvail}):
+            <input type="number" id="mv-hp" value="0" min="0" max="${hpAvail}" style="width:50px"></label>
+        </div>
+        <p style="margin:0;font-size:11px;color:var(--sr-muted)">Evasion ${deck.evasion ?? 0} · Sensor ${deck.sensor ?? 0} ·
+          Cloak ${cloak} · Lock-On ${lockOn}${cmMod ? ` · Condition Monitor +${cmMod} TN` : ''}. IC use the host's Security Value (${sv}).
+          A tie or worse fails (SR3 p.224).</p>
+      </div>`,
+      buttons: [
+        { label: 'Roll', action: 'ok', default: true, callback: (_e, _b, dlg) => {
+          const q = x => dlg.element.querySelector(x);
+          res = { type: q('#mv-type').value, oppId: q('#mv-opp').value, who: q('#mv-who').value,
+                  other: Math.max(0, parseInt(q('#mv-other').value) || 0), hp: Math.max(0, parseInt(q('#mv-hp').value) || 0) };
+        } },
+        { label: 'Cancel', action: 'cancel' },
+      ],
+    });
+    if (!res) return;
+    const opp   = res.oppId ? game.actors.get(res.oppId) : null;
+    const oppName = opp?.name ?? 'Opposing icon';
+    const oppR  = opp ? sv : res.other;           // IC: Security Value for Evasion and Sensor
+    const hp    = Math.min(res.hp, hpAvail);
+    if (hp > 0) await this.update({ 'system.hackingPoolSpent': (sys.hackingPoolSpent ?? 0) + hp });
+
+    const dMan  = res.who === 'decker';
+    const dDice = (dMan ? (deck.evasion ?? 0) : (deck.sensor ?? 0)) + hp;
+    const dTN   = Math.max(2, (dMan ? oppR - cloak : oppR - lockOn) + cmMod);
+    const oDice = oppR;
+    const oTN   = Math.max(2, dMan ? (deck.evasion ?? 0) : (deck.sensor ?? 0));
+    const dRes  = await SR3EActor._resolveOrthoRoll(this, dDice, dTN, `${this.name}: ${dMan ? 'Evasion' : 'Sensor'}`);
+    const oRes  = await SR3EActor._resolveOrthoRoll(opp ?? this, oDice, oTN, `${oppName}: ${dMan ? 'Sensor' : 'Evasion'}`);
+    const manHits = dMan ? dRes.successes : oRes.successes;
+    const oppHits = dMan ? oRes.successes : dRes.successes;
+    const manName = dMan ? this.name : oppName, opName = dMan ? oppName : this.name;
+    const net = manHits - oppHits;
+    const label = { evade: 'Evade detection', parry: 'Parry attack', position: 'Position attack' }[res.type];
+    let effect;
+    if (net > 0) {
+      effect = {
+        evade: manName === this.name
+          ? `${this.name} evades ${oppName}${opp ? `: it re-detects him after ${net} Combat Turn${net !== 1 ? 's' : ''}, 1 turn sooner per point added to his security tally` : ''} (SR3 p.225).`
+          : `${oppName} evades ${this.name}: he needs a Locate IC (or Locate Decker) operation to find it again (SR3 p.225).`,
+        parry: `Attacks against ${manName} are +${net} TN until ${opName}'s next attack (SR3 p.225).`,
+        position: `${manName}'s next attack: −${net} TN or +${net} Power (SR3 p.225).`,
+      }[res.type];
+    } else if (res.type === 'position' && net < 0) {
+      effect = `The maneuver backfires: ${opName}'s next attack gets −${-net} TN or +${-net} Power (SR3 p.225).`;
+    } else {
+      effect = `The maneuver fails (${manHits} vs ${oppHits}).`;
+    }
+    await ChatMessage.create({
+      speaker: ChatMessage.getSpeaker({ actor: this }),
+      content: `<div class="sr-roll-card sr-miji-card">
+        <div class="sr-roll-header">🌀 ${label}: ${manName} vs ${opName}</div>
+        <div class="sr-miji-result-grid">
+          <div><strong>${this.name}</strong> (${dMan ? 'Evasion' : 'Sensor'}${hp ? ` + ${hp} HP` : ''}): ${dDice} dice vs TN ${dTN}: ${dRes.successes}<br>${SR3EActor._orthoDiceHtml(dRes)}</div>
+          <div><strong>${oppName}</strong> (${opp ? 'Security Value' : dMan ? 'Sensor' : 'Evasion'}): ${oDice} dice vs TN ${oTN}: ${oRes.successes}<br>${SR3EActor._orthoDiceHtml(oRes)}</div>
+        </div>
+        <div class="sr-staging-result" style="color:${net > 0 ? 'var(--sr-green)' : 'var(--sr-muted)'}">${effect}</div>
+      </div>`,
+      style: CONST.CHAT_MESSAGE_STYLES.ROLL,
+    });
+  }
+
+  /**
+   * Medic utility (SR3 p.222): a Success Test of (rating) dice against TN 4 / 5 / 6 for a
+   * Light / Moderate / Serious damaged icon; each success clears 1 box, and the program loses
+   * 1 rating point per use whatever the result.
+   */
+  async rollOrthodoxMedic() {
+    const medic = this.orthoLoadedPrograms().filter(i => /^medic/i.test(i.name))
+      .sort((a, b) => (b.system.rating ?? 0) - (a.system.rating ?? 0))[0];
+    if (!medic) return void ui.notifications.warn('Load a Medic utility first (SR3 p.222).');
+    const boxes  = this.system.orthodoxMatrixCM?.value ?? 0;
+    if (boxes <= 0) return void ui.notifications.info('The icon has no damage to repair.');
+    if (boxes >= 10) return void ui.notifications.warn('The icon has crashed: Medic can\'t repair it.');
+    const rating = medic.system.rating ?? 0;
+    if (rating <= 0) return void ui.notifications.warn(`${medic.name} is down to rating 0: load a fresh copy (Swap Memory).`);
+    const level  = boxes >= 6 ? 'Serious' : boxes >= 3 ? 'Moderate' : 'Light';
+    const tn     = { Light: 4, Moderate: 5, Serious: 6 }[level];
+    const r      = await SR3EActor._resolveOrthoRoll(this, rating, tn, `${this.name}: Medic`);
+    const fixed  = Math.min(boxes, r.successes);
+    await this.update({ 'system.orthodoxMatrixCM.value': boxes - fixed });
+    await medic.update({ 'system.rating': rating - 1 });
+    await ChatMessage.create({
+      speaker: ChatMessage.getSpeaker({ actor: this }),
+      content: `<div class="sr-roll-card sr-miji-card">
+        <div class="sr-roll-header">🩹 ${medic.name}: repairing ${this.name}'s icon</div>
+        <div class="sr-miji-result-grid"><div>${rating} dice vs TN ${tn} (${level} damage): ${r.successes} success${r.successes !== 1 ? 'es' : ''}<br>${SR3EActor._orthoDiceHtml(r)}</div></div>
+        <div class="sr-staging-result">Matrix Condition Monitor ${boxes} → ${boxes - fixed}. ${medic.name} loses 1 rating point (${rating} → ${rating - 1});
+          a fresh copy restores it (Swap Memory, SR3 p.222).</div>
+      </div>`,
+      style: CONST.CHAT_MESSAGE_STYLES.ROLL,
+    });
+  }
+
+  /** Release one suppressed IC: Detection Factor +1, security tally + its rating (SR3 p.212). */
+  async orthoReleaseSuppressed(icId) {
+    const list = this.orthoSuppressed();
+    const ic   = list.find(x => x.id === icId);
+    if (!ic) return;
+    const tally = (this.system.orthodoxRunState?.securityTally ?? 0) + (ic.rating ?? 0);
+    await this.setFlag('The2ndChumming3e', 'suppressedIC', list.filter(x => x !== ic));
+    await this.update({ 'system.orthodoxRunState.securityTally': tally });
+    ui.notifications.info(`${this.name} releases ${ic.name}: security tally +${ic.rating} → ${tally}.`);
   }
 
   /** A full Rule-of-Six roll; the player explodes any 6s by hand (SR3EActor.rollInteractive). */
@@ -7587,7 +7760,15 @@ _prepareCharacter(sys, attr) {
     const icDef   = orthoICType(sys.orthodoxIcType);
     const icType  = icDef?.name ?? sys.orthodoxIcType ?? 'IC';
     const grade   = icDef?.grade ?? 'White';
-    const typeNote = !icDef?.damage
+    // Cripplers and rippers attack one persona rating instead (SR3 p.227, 229).
+    const cripples = icDef?.cripples ?? null;
+    const isRipper = !!cripples && /ripper/i.test(icType);
+    const attrName = { bod: 'Bod', evasion: 'Evasion', sensor: 'Sensor', masking: 'Masking' }[cripples];
+    const typeNote = cripples
+      ? `<p style="margin:0;font-size:11px;color:var(--sr-muted)">${icType} attacks the icon's <strong>${attrName}</strong>: the decker
+          resists with ${attrName} against TN = IC rating; every 2 net IC successes lower it by 1${isRipper ? '. At 0 the ripper attacks the MPCP' : ' (never below 1)'}.
+          No Armor or Hardening (SR3 p.227${isRipper ? ', 229' : ''}).</p>`
+      : !icDef?.damage
       ? `<p style="margin:0;font-size:11px;color:var(--sr-amber)">⚠ ${icType} IC doesn't do standard icon damage: its own effect is in its description (SR3 p.227–230${icDef?.src ? `, ${icDef.src}` : ''}). This card resolves a killer-style attack only.</p>`
       : '';
     // Black IC hits the decker too (SR3 p.230): lethal = Physical, resisted with Body;
@@ -7611,7 +7792,8 @@ _prepareCharacter(sys, attr) {
       const hard  = a.system.orthodoxDeck?.hardening ?? 0;
       const meat  = nonLethal ? (a.system.attributes?.willpower?.value ?? 0) : (a.system.attributes?.body?.value ?? 0);
       const down  = isBlack && (a.system.orthodoxMatrixCM?.value ?? 0) >= 10 ? 1 : 0;
-      return `<option value="${a.id}" data-bod="${bod}" data-hp="${hp}" data-armor="${armor}" data-hard="${hard}" data-meat="${meat}" data-down="${down}">${a.name}${onHost(a) ? ` (on ${host.name})` : ''}${down ? ' — icon down' : ''}</option>`;
+      const cAttr = cripples ? (a.system.orthodoxDeck?.[cripples] ?? 0) : bod;
+      return `<option value="${a.id}" data-bod="${cAttr}" data-hp="${hp}" data-armor="${armor}" data-hard="${hard}" data-meat="${meat}" data-down="${down}">${a.name}${onHost(a) ? ` (on ${host.name})` : ''}${down ? ' — icon down' : ''}</option>`;
     }).join('');
 
     let hookId = Hooks.on('renderDialogV2', (_app, html) => {
@@ -7622,7 +7804,7 @@ _prepareCharacter(sys, attr) {
         const o = q('#icia-target').selectedOptions[0];
         if (!o) return;
         q('#icia-bod').value         = o.dataset.bod ?? 0;
-        q('#icia-armor').value       = o.dataset.armor ?? 0;
+        q('#icia-armor').value       = cripples ? 0 : (o.dataset.armor ?? 0);
         q('#icia-hp-max').textContent = o.dataset.hp ?? 0;
         q('#icia-def-hp').max        = o.dataset.hp ?? 0;
         if (q('#icia-hard')) q('#icia-hard').value = o.dataset.hard ?? 0;
@@ -7674,7 +7856,7 @@ _prepareCharacter(sys, attr) {
           </label>
         </div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-          <label>Persona Bod:
+          <label>${cripples ? `Persona ${attrName}` : 'Persona Bod'}:
             <input type="number" id="icia-bod" value="0" min="0" max="30" style="width:50px;margin-left:4px">
           </label>
           <label>Armor utility:
@@ -7704,8 +7886,8 @@ _prepareCharacter(sys, attr) {
         </p>` : ''}
         <p style="margin:0;font-size:11px;color:var(--sr-muted)">
           The IC attacks with the host's Security Value against the Cybercombat Target Numbers Table
-          (SR3 p.212, 224). The decker resists with the persona's Bod against TN = Power − Armor
-          (p.226); Hacking Pool may be added (p.207).
+          (SR3 p.212, 224). ${cripples ? '' : `The decker resists with the persona's Bod against TN = Power − Armor
+          (p.226); `}Hacking Pool may be added (p.207).
         </p>
         ${typeNote}
       </div>`,
@@ -7750,7 +7932,7 @@ _prepareCharacter(sys, attr) {
     const resDice = iconDown ? 0 : bod + defHp;
     // Hardening lowers the Power of black IC damage to the icon and to the decker (SR3 p.206).
     const hardMod = isBlack ? hardening : 0;
-    const resTN   = Math.max(2, power - armor - hardMod);
+    const resTN   = cripples ? Math.max(2, rating) : Math.max(2, power - armor - hardMod);
     const meatTN  = Math.max(2, power - hardMod);
     const lvlName = { L: 'Light', M: 'Moderate', S: 'Serious', D: 'Deadly' }[level];
 
@@ -7771,6 +7953,7 @@ _prepareCharacter(sys, attr) {
       resDice,
       resTN,
       black:     isBlack ? { nonLethal, meatDice, meatTN, hardening, rating, iconDown } : null,
+      cripple:   cripples ? { attr: cripples, attrName, ripper: isRipper, rating } : null,
     };
     const payload = JSON.stringify(ctx).replace(/'/g, '&#39;');
 
@@ -7779,7 +7962,7 @@ _prepareCharacter(sys, attr) {
       content: `<div class="sr-roll-card sr-miji-card">
         <div class="sr-roll-header">⚔ ${this.name} [${icType}] attacks ${deckerActor.name}</div>
         <div style="font-size:11px;color:var(--sr-muted);text-align:center;margin-bottom:4px">
-          ${host.name} (${code}) &nbsp;|&nbsp; Damage: <strong>${power}${level}</strong> (${lvlName})
+          ${host.name} (${code}) &nbsp;|&nbsp; ${cripples ? `Attacks: <strong>${attrName}</strong>` : `Damage: <strong>${power}${level}</strong> (${lvlName})`}
           ${armor > 0 ? ` &nbsp;|&nbsp; Armor ${armor}` : ''}
           ${defHp > 0 ? ` &nbsp;|&nbsp; Hacking Pool spent: ${defHp}` : ''}
         </div>
@@ -7787,8 +7970,8 @@ _prepareCharacter(sys, attr) {
           ${SR3EActor._orthoCorner(this.name, `Security Value ${atkDice}`,
                     atkDice, atkTN, 'TN', 'sr-icia-atk-dice', 'sr-icia-atk-tn')}
           <div class="sr-melee-vs">VS</div>
-          ${SR3EActor._orthoCorner(deckerActor.name, `Resists: Bod ${bod}${defHp > 0 ? ` + ${defHp} HP` : ''}`,
-                    resDice, resTN, `TN (Power${armor > 0 ? ' − Armor' : ''}${hardMod > 0 ? ' − Hardening' : ''})`, 'sr-icia-def-dice', 'sr-icia-def-tn')}
+          ${SR3EActor._orthoCorner(deckerActor.name, `Resists: ${cripples ? attrName : 'Bod'} ${bod}${defHp > 0 ? ` + ${defHp} HP` : ''}`,
+                    resDice, resTN, cripples ? 'TN (IC rating)' : `TN (Power${armor > 0 ? ' − Armor' : ''}${hardMod > 0 ? ' − Hardening' : ''})`, 'sr-icia-def-dice', 'sr-icia-def-tn')}
         </div>
         ${isBlack ? `<div style="font-size:11px;text-align:center;margin:4px 0">
           ${deckerActor.name}'s meatbody resists ${nonLethal ? 'Stun' : 'Physical'} damage:
@@ -7863,7 +8046,20 @@ _prepareCharacter(sys, attr) {
       }
     }
     let outcome;
-    if (ctx.black?.iconDown && !hit.miss) {
+    if (ctx.cripple) {
+      // Success Contest: every 2 net IC successes lower the persona rating by 1 (SR3 p.227).
+      const cr   = ctx.cripple;
+      const net  = aHits - rHits;
+      const pts  = net > 0 ? Math.floor(net / 2) : 0;
+      if (!pts) {
+        outcome = `<div class="sr-staging-result" style="color:var(--sr-green)">✓ No effect (${aHits} vs ${rHits}: the IC needs 2 net successes per point)</div>`;
+      } else {
+        const pay = JSON.stringify({ deckerActorId: ctx.deckerActorId, icActorId: ctx.icActorId, icName: ctx.icName,
+          attr: cr.attr, attrName: cr.attrName, points: pts, ripper: cr.ripper, rating: cr.rating }).replace(/'/g, '&#39;');
+        outcome = `<div class="sr-staging-result" style="color:var(--sr-red)">✗ ${aHits} vs ${rHits}: ${ctx.deckerName}'s ${cr.attrName} −${pts}</div>
+          <div class="sr-soak-action"><button class="sr-cripple-btn" data-payload='${pay}'>💻 Lower ${ctx.deckerName}'s ${cr.attrName} by ${pts}</button></div>`;
+      }
+    } else if (ctx.black?.iconDown && !hit.miss) {
       outcome = `<div class="sr-staging-result" style="color:var(--sr-muted)">${ctx.deckerName}'s icon is already down: only the decker resists (SR3 p.230).</div>`;
     } else if (hit.miss) {
       outcome = `<div class="sr-staging-result" style="color:var(--sr-green)">✓ No successes: the attack misses (SR3 p.226)</div>`;
@@ -7956,12 +8152,49 @@ _prepareCharacter(sys, attr) {
    * dice against TN = MPCP + Hardening (blaster, p.229); every 2 successes cost 1 MPCP point.
    * An MPCP brought to 0 also loses everything downloaded this run.
    */
+  /**
+   * Crippler/ripper damage (SR3 p.227, 229): lower one persona rating. A crippler stops at 1;
+   * a ripper that brings it to 0 then attacks the MPCP (rating dice vs MPCP + Hardening).
+   */
+  static async handleCripple(btn) {
+    const c = JSON.parse(btn.dataset.payload);
+    btn.disabled = true;
+    const decker = game.actors.get(c.deckerActorId);
+    if (!decker) return;
+    const cur  = decker.system.orthodoxDeck?.[c.attr] ?? 0;
+    const next = Math.max(c.ripper ? 0 : 1, cur - c.points);
+    await decker.update({ [`system.orthodoxDeck.${c.attr}`]: next });
+    ui.notifications.info(`${decker.name}: ${c.attrName} ${cur} → ${next} (${c.icName}).`);
+    if (c.ripper && next === 0 && cur > 0) {
+      await SR3EActor._postMpcpAttack(decker, { icActorId: c.icActorId, icName: c.icName, dice: c.rating ?? 0,
+        why: `${c.attrName} is down to 0: the ripper attacks the MPCP with its rating, ${c.rating ?? 0} dice (SR3 p.229).`,
+        ref: 'p.229' });
+    }
+  }
+
+  /** A blaster-style MPCP attack: dice vs TN = MPCP + Hardening, −1 MPCP per 2 successes (SR3 p.229). */
+  static async _postMpcpAttack(decker, { icActorId, icName, dice, why, ref }) {
+    const mpcp = decker.system.orthodoxDeck?.mccp ?? 0;
+    const hard = decker.system.orthodoxDeck?.hardening ?? 0;
+    const tn   = Math.max(2, mpcp + hard);
+    const payload = JSON.stringify({ deckerActorId: decker.id, icActorId, icName, dice, tn }).replace(/'/g, '&#39;');
+    await ChatMessage.create({
+      speaker: { alias: 'Cybercombat' },
+      content: `<div class="sr-roll-card sr-miji-card">
+        <div class="sr-roll-header">☠ ${icName}: attack on ${decker.name}'s MPCP</div>
+        <div class="sr-staging-result">${why} ${dice} dice vs TN ${tn} (MPCP ${mpcp}${hard ? ` + Hardening ${hard}` : ''}), SR3 ${ref}.</div>
+        <div class="sr-soak-action"><button class="sr-black-final-btn" data-payload='${payload}'>🎲 Roll the MPCP attack</button></div>
+      </div>`,
+      style: CONST.CHAT_MESSAGE_STYLES.ROLL,
+    });
+  }
+
   static async _postBlackFinalShot(decker, b) {
     const mpcp = decker.system.orthodoxDeck?.mccp ?? 0;
     const hard = decker.system.orthodoxDeck?.hardening ?? 0;
     const tn   = Math.max(2, mpcp + hard);
     const payload = JSON.stringify({ deckerActorId: decker.id, icActorId: b.icActorId, icName: b.icName,
-      dice: 2 * (b.rating ?? 0), tn }).replace(/'/g, '&#39;');
+      dice: 2 * (b.rating ?? 0), tn, black: true }).replace(/'/g, '&#39;');
     await ChatMessage.create({
       speaker: { alias: 'Cybercombat' },
       content: `<div class="sr-roll-card sr-miji-card">
@@ -7986,7 +8219,7 @@ _prepareCharacter(sys, attr) {
     const cur  = decker.system.orthodoxDeck?.mccp ?? 0;
     const next = Math.max(0, cur - lost);
     if (lost > 0) await decker.update({ 'system.orthodoxDeck.mccp': next });
-    const wiped = lost > 0 && next === 0;
+    const wiped = c.black && lost > 0 && next === 0;
     await ChatMessage.create({
       speaker: { alias: 'Cybercombat' },
       content: `<div class="sr-roll-card sr-miji-card">
@@ -8093,9 +8326,10 @@ _prepareCharacter(sys, attr) {
       const steps     = hit.staged.staged ?? 0;
       const stageNote = steps > 0 ? `staged up ${steps}` : steps < 0 ? `staged down ${-steps}` : 'not staged';
       const assignCtx = JSON.stringify({
-        icActorId: ctx.icActorId,
-        icName:    ctx.icName,
-        dmgCode:   finalCode,
+        icActorId:     ctx.icActorId,
+        icName:        ctx.icName,
+        deckerActorId: ctx.deckerActorId,
+        dmgCode:       finalCode,
         boxes,
       }).replace(/'/g, '&#39;');
       outcome = `<div class="sr-staging-result" style="color:var(--sr-red)">
@@ -8139,11 +8373,21 @@ _prepareCharacter(sys, attr) {
     await icActor.update({ 'system.woundValue': newVal });
 
     if (newVal >= 10 && cur < 10) {
+      // Crashing IC adds its rating to the decker's security tally, unless he suppresses it,
+      // which costs 1 Detection Factor while he stays on the host (SR3 p.212).
+      const decker  = ctx.deckerActorId ? game.actors.get(ctx.deckerActorId) : null;
+      const choice  = decker ? JSON.stringify({ deckerActorId: decker.id, icActorId: icActor.id, icName: ctx.icName,
+        rating: icActor.system.rating ?? 0 }).replace(/'/g, '&#39;') : '';
       await ChatMessage.create({
         speaker: { alias: 'Cybercombat' },
         content: `<div class="sr-roll-card sr-miji-card">
           <div class="sr-roll-header">💥 ${ctx.icName} crashes</div>
           <div class="sr-staging-result">All 10 boxes of its Condition Monitor are filled (SR3 p.226).</div>
+          ${decker ? `<div style="font-size:11px;color:var(--sr-muted);text-align:center">${decker.name} chooses now (SR3 p.212):</div>
+          <div class="sr-soak-action" style="display:flex;gap:6px">
+            <button class="sr-ic-suppress-btn" data-mode="suppress" data-payload='${choice}'>🤫 Suppress it (Detection Factor −1)</button>
+            <button class="sr-ic-suppress-btn" data-mode="crash" data-payload='${choice}'>📢 Let it crash (security tally +${icActor.system.rating ?? 0})</button>
+          </div>` : ''}
         </div>`,
       });
     } else if (newVal > cur) {

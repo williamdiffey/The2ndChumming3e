@@ -141,6 +141,9 @@ export const PAGE_REFS = [
   { sel: A('clearOrthoHost'),     ref: 'CR 217' },   // Graceful Logoff
   { sel: A('rollOrthodoxSystemTest'),  ref: 'CR 209' },
   { sel: A('rollOrthodoxCybercombat'), ref: 'CR 222' },
+  { sel: A('rollOrthodoxManeuver'), ref: 'CR 224–225' },
+  { sel: A('rollOrthodoxMedic'),    ref: 'CR 222' },
+  { sel: A('releaseSuppressed'),    ref: 'CR 212' },
   { sel: A('toggleOrthoMatrixCM'),     ref: 'CR 226' },
   { sel: A('addOrthodoxCyberdeck'),    ref: 'CR 206' },
   { sel: A('addOrthodoxProgram'),      ref: 'CR 220' },
@@ -168,6 +171,8 @@ export const PAGE_REFS = [
   { sel: '.sr-icia-assign-btn, .sr-occ-assign-btn', ref: 'CR 226' },
   { sel: '.sr-overload-btn',            ref: 'CR 226–227' },
   { sel: '.sr-black-final-btn',         ref: 'CR 229–230' },
+  { sel: '.sr-cripple-btn',             ref: 'CR 227, 229' },
+  { sel: '.sr-ic-suppress-btn',         ref: 'CR 212' },
   { sel: '.sr-matrix-decker-resist-btn, .sr-matrix-decker-resist-roll-btn, .sr-matrix-ic-resist-btn, .sr-matrix-ic-resist-roll-btn', ref: 'MD 26–27' },
   { sel: '.sheaf-activate-btn',          ref: 'MD 23' },
   { sel: '.sr-occ-roll-btn',             ref: 'CR 222' },

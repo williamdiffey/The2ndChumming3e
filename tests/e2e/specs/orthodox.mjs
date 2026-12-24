@@ -307,10 +307,10 @@ describe('Matrix — Orthodox (SR3 pp.207–226)', () => {
     const opts = await sheet.locator('select[name="system.orthodoxIcType"] option').allTextContents();
     for (const t of ['Tar Pit', 'Lethal Black IC', 'Non-Lethal Black IC', 'Ripper (Jam-Rip)']) assert.ok(opts.includes(t), t);
     await page.evaluate(id => game.actors.get(id).sheet.close(), ic);
-    // Its attack dialog says a crippler doesn't do standard icon damage.
+    // Its attack dialog treats it as a crippler that attacks Masking.
     await H.start(page, id => game.actors.get(id).rollOrthodoxICAttack(), ic);
     const d = await H.dialog(page, 'Attack Decker');
-    assert.match(await d.textContent(), /Crippler \(Marker\) IC doesn't do standard icon damage/);
+    assert.match(await d.textContent(), /Crippler \(Marker\) attacks the icon's Masking/);
     await H.press(d, 'Cancel');
   });
 
@@ -429,6 +429,98 @@ describe('Matrix — Orthodox (SR3 pp.207–226)', () => {
     const out = await H.waitForMessage(page, /MPCP attack result/, { after: before });
     assert.match(out.text, /MPCP 3 → 1/);
     assert.equal(await H.actorData(page, decker, a => a.system.orthodoxDeck.mccp), 1);
+  });
+
+  test('28v: a crashed IC can be suppressed (Detection Factor −1) or left to raise the tally; release gives the point back (SR3 p.212)', async () => {
+    await fresh();
+    const crash = async () => {
+      const before = await H.messageCount(page);
+      await page.evaluate(([i, d]) => {
+        const btn = document.createElement('button');
+        btn.dataset.payload = JSON.stringify({ icActorId: i, icName: 'Killer', deckerActorId: d, dmgCode: '4D', boxes: 10 });
+        return game.sr3e.SR3EActor.handleOrthodoxICDamage(btn);
+      }, [ic, decker]);
+      return H.waitForMessage(page, /crashes/, { after: before });
+    };
+    const df = () => page.evaluate(d => game.actors.get(d).orthoDetectionFactor(), decker);
+    assert.equal(await df(), 2);                               // Masking 4, no Sleaze
+    let card = await crash();
+    await H.clickInMessage(page, card.id, '.sr-ic-suppress-btn[data-mode="suppress"]');
+    await page.waitForFunction(d => game.actors.get(d).orthoSuppressed().length === 1, decker);
+    assert.equal(await df(), 1);
+    await page.evaluate(([d, i]) => game.actors.get(d).orthoReleaseSuppressed(i), [decker, ic]);
+    assert.equal(await df(), 2);
+    assert.equal(await H.actorData(page, decker, a => a.system.orthodoxRunState.securityTally), 6);
+    await page.evaluate(i => game.actors.get(i).update({ 'system.woundValue': 0 }), ic);
+    card = await crash();
+    await H.clickInMessage(page, card.id, '.sr-ic-suppress-btn[data-mode="crash"]');
+    await page.waitForFunction(d => game.actors.get(d).system.orthodoxRunState.securityTally === 12, decker);
+  });
+
+  test('28w: crippler IC lowers a persona rating by 1 per 2 net successes, never below 1; a ripper at 0 attacks the MPCP (SR3 p.227, 229)', async () => {
+    await fresh();
+    await page.evaluate(i => game.actors.get(i).update({ 'system.orthodoxIcType': 'Crippler (Acid)' }), ic);
+    const attack = async () => {
+      const before = await H.messageCount(page);
+      await H.start(page, id => game.actors.get(id).rollOrthodoxICAttack(), ic);
+      const d = await H.dialog(page, 'Attack Decker');
+      const seen = [await d.locator('#icia-bod').inputValue(), await d.locator('#icia-armor').inputValue()];
+      await H.press(d, 'Post Card');
+      const card = await H.nextMessage(page, before);
+      const tn = await page.evaluate(id => new DOMParser().parseFromString(game.messages.get(id).content, 'text/html')
+        .querySelector('.sr-icia-def-tn').value, card.id);
+      // IC 6 dice at TN 4: 5 hits; Bod at TN 6 (the IC's rating): none → 5 net, 2 points.
+      return { seen, tn: String(tn), res: await rollCard(card, '.sr-icia-roll-btn', [5, 5, 5, 5, 5, 2, 1, 1, 1, 1]) };
+    };
+    let { seen, tn, res } = await attack();
+    assert.deepEqual(seen, ['4', '0']);
+    assert.equal(tn, '6');
+    assert.match(res.text, /Bod −2/);
+    await H.clickInMessage(page, res.id, '.sr-cripple-btn');
+    await page.waitForFunction(d => game.actors.get(d).system.orthodoxDeck.bod === 2, decker);
+    // A crippler stops at 1.
+    ({ res } = await attack());
+    await H.clickInMessage(page, res.id, '.sr-cripple-btn');
+    await page.waitForFunction(d => game.actors.get(d).system.orthodoxDeck.bod === 1, decker);
+    // A ripper takes it to 0 and goes for the MPCP: 6 dice vs MPCP 6.
+    await page.evaluate(([i, d]) => Promise.all([
+      game.actors.get(i).update({ 'system.orthodoxIcType': 'Ripper (Acid-Rip)' }),
+      game.actors.get(d).update({ 'system.orthodoxDeck.bod': 2 }),
+    ]), [ic, decker]);
+    ({ res } = await attack());
+    const before = await H.messageCount(page);
+    await H.clickInMessage(page, res.id, '.sr-cripple-btn');
+    const mp = await H.waitForMessage(page, /attack on Decker's MPCP/, { after: before });
+    assert.match(mp.text, /6 dice vs TN 6/);
+    assert.equal(await H.actorData(page, decker, a => a.system.orthodoxDeck.bod), 0);
+  });
+
+  test('28x: a combat maneuver is Evasion vs the IC\'s Security Value; evading buys Combat Turns (SR3 p.224–225)', async () => {
+    await fresh();
+    const before = await H.messageCount(page);
+    // Decker: Evasion 4 at TN 6 (Security Value), three 6s. IC: 6 dice at TN 4 (his Evasion), one hit.
+    await H.rig(page, [6, 6, 6, 1, 5, 1, 1, 1, 1, 1]);
+    await H.start(page, id => game.actors.get(id).rollOrthodoxManeuver(), decker);
+    await H.press(await H.dialog(page, 'Combat Maneuver'), 'Roll');
+    const card = await H.waitForMessage(page, /Evade detection/, { after: before });
+    assert.match(card.text, /4 dice vs TN 6: 3/);
+    assert.match(card.text, /6 dice vs TN 4: 1/);
+    assert.match(card.text, /re-detects him after 2 Combat Turns/);
+  });
+
+  test('28y: Medic rolls its rating against the icon\'s damage level, repairs a box per success and loses a rating point (SR3 p.222)', async () => {
+    await fresh();
+    await page.evaluate(d => Promise.all([
+      game.actors.get(d).update({ 'system.orthodoxMatrixCM.value': 4 }),
+      game.actors.get(d).createEmbeddedDocuments('Item', [{ name: 'Medic', type: 'program', system: { rating: 4, multiplier: 4, category: 'defense' } }]),
+    ]), decker);
+    const before = await H.messageCount(page);
+    await H.rig(page, [5, 5, 1, 1]);                         // Moderate: TN 5, two successes
+    await H.start(page, id => game.actors.get(id).rollOrthodoxMedic(), decker);
+    const card = await H.waitForMessage(page, /repairing/, { after: before });
+    assert.match(card.text, /4 dice vs TN 5 \(Moderate damage\): 2 successes/);
+    assert.equal(await H.actorData(page, decker, a => a.system.orthodoxMatrixCM.value), 2);
+    assert.equal(await H.actorData(page, decker, a => a.items.getName('Medic').system.rating), 3);
   });
 
   test('28s: the Orthodox program compendium follows the books, with a page on every entry (SR3 p.220–222, MTX 70–75)', async () => {

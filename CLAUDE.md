@@ -969,6 +969,10 @@ The character sheet (`SR3EActorSheet`) renders its Matrix tab differently depend
   payload carries `blackFinal`: `handleAssignDamage` posts `_postBlackFinalShot` (MPCP attack,
   `.sr-black-final-btn`) once the decker is dead (lethal) or out (non-lethal). A black IC icon crash
   in `handleOrthodoxICAssign` posts "icon is down" instead of dumpshock; the next attack is +2 Power.
+- Suppressed IC live in the decker's flag `suppressedIC` ([{id,name,rating}]); `orthoDetectionFactor()`
+  subtracts one per entry (CR 212). Cripplers/rippers use `cripples` in `ORTHO_IC_TYPES`
+  (`handleCripple`, `_postMpcpAttack`). Actions `rollOrthodoxManeuver` (CR 224–225) and
+  `rollOrthodoxMedic` (CR 222) are on the actor.
 - Orthodox program compendium: `scripts/macros/populate-odm-programs.js` is the source (book text
   paraphrased with a page per entry, ids `sr3eodmprog000NN`); rebuild it in the test Foundry and copy
   `packs/sr3e-odm-programs` back with an empty LOCK.

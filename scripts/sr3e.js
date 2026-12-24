@@ -2237,6 +2237,26 @@ Hooks.on('renderChatMessageHTML', (message, html, _data) => {
     });
   });
 
+  html.querySelectorAll('.sr-cripple-btn').forEach((btn, i) => {
+    if (!_checkBtn(btn, mid, 'cripple', i)) return;
+    btn.addEventListener('click', async event => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!_claimBtn(btn, mid, 'cripple', i)) return;
+      await SR3EActor.handleCripple(btn);
+    });
+  });
+
+  html.querySelectorAll('.sr-ic-suppress-btn').forEach((btn, i) => {
+    if (!_checkBtn(btn, mid, 'icsuppress', 0)) return;
+    btn.addEventListener('click', async event => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!_claimBtn(btn, mid, 'icsuppress', 0)) return;   // one choice per crash card
+      await SR3EActor.handleICSuppress(btn);
+    });
+  });
+
   html.querySelectorAll('.sr-black-final-btn').forEach((btn, i) => {
     if (!_checkBtn(btn, mid, 'blackfinal', i)) return;
     btn.addEventListener('click', async event => {

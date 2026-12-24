@@ -328,3 +328,15 @@ bump, new world setting, data-model change).
 100. **Orthodox cyberdecks:** removed the six "Maxed-out deck" entries, which had no book source.
     The 12 remaining decks have fixed IDs (`sr3eodmdeck00000`…), and the Response Increase limit in
     their notes is capped at 3.
+101. **Suppressing IC (CR 212):** when the decker crashes an IC, the card offers Suppress (Detection
+    Factor −1 while on the host) or Let it crash (security tally + its rating). Suppressed IC are
+    listed on the Matrix tab with a Release button, and the list clears on logging off.
+102. **Cripplers and rippers (CR 227, 229):** their attacks are now resolved: the decker resists with
+    the attacked persona rating against TN = IC rating (no Armor or Hardening), and every 2 net IC
+    successes lower that rating by 1. Cripplers stop at 1; a ripper that reaches 0 attacks the MPCP.
+103. **Combat maneuvers (CR 224–225):** a 🌀 Maneuver action on the Orthodox Matrix tab: evade
+    detection, parry attack or position attack, by the decker or against him, with Cloak, Lock-On and
+    Hacking Pool. The card states the effect; apply parry and position bonuses in the next attack's
+    dialog.
+104. **Medic utility (CR 222):** a 🩹 Medic action rolls the loaded Medic's rating against TN 4, 5 or 6
+    by damage level, clears a box per success and lowers the program's rating by 1.

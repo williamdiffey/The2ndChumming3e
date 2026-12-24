@@ -99,6 +99,9 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
         rollDumpshock:      SR3EActorSheet._onRollDumpshock,
         rollProgram:        SR3EActorSheet._onRollProgram,
         refreshHackingPool:      SR3EActorSheet._onRefreshHackingPool,
+        releaseSuppressed:       SR3EActorSheet._onReleaseSuppressed,
+        rollOrthodoxManeuver:    SR3EActorSheet._onRollOrthodoxManeuver,
+        rollOrthodoxMedic:       SR3EActorSheet._onRollOrthodoxMedic,
         awardKarma:              SR3EActorSheet._onAwardKarma,
         spendKarmaCalculator:    SR3EActorSheet._onSpendKarmaCalculator,
         useNodePrompt:           SR3EActorSheet._onUseNodePrompt,
@@ -1922,6 +1925,14 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">
         ${alertBtns}
       </div>
+      ${(() => {
+        const sup = actor.orthoSuppressed?.() ?? [];
+        if (!sup.length) return '';
+        return `<div style="font-size:12px;margin-bottom:6px" data-tooltip="Each suppressed IC lowers the Detection Factor by 1 while you stay on this host. Releasing one gives the point back but adds its rating to the security tally (SR3 p.212).">
+          🤫 Suppressing: ${sup.map(x => `${x.name} (${x.rating})
+            <button type="button" class="btn-xs" data-action="releaseSuppressed" data-ic="${x.id}">Release</button>`).join(' · ')}
+        </div>`;
+      })()}
       <div style="font-size:11px;color:var(--sr-muted);margin-bottom:8px">
         The security tally accumulates as the host scores successes on Security Tests. Trigger steps (set by the GM on the Host sheet) activate IC and alerts. ${currentHost ? `Alert status is the host's: passive and active alerts raise every subsystem rating by 2 (SR3 p.211).` : 'Log on to a host to see its alert status.'}
       </div>
@@ -1934,6 +1945,12 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
         <button type="button" class="btn-roll" data-action="rollOrthodoxCybercombat"
                 title="Attack deployed IC on the current host (attack utility vs Cybercombat TN; IC soaks with Security Value)"
                 ${!currentHost ? 'disabled' : ''}>⚔ Cybercombat</button>
+        <button type="button" class="btn-roll" data-action="rollOrthodoxManeuver"
+                title="Combat maneuver: evade detection, parry an attack or position for one (Evasion vs Sensor, Opposed Test)"
+                ${!currentHost ? 'disabled' : ''}>🌀 Maneuver</button>
+        <button type="button" class="btn-roll" data-action="rollOrthodoxMedic"
+                title="Run a loaded Medic utility to repair the Matrix Condition Monitor"
+                ${(actor.system.orthodoxMatrixCM?.value ?? 0) > 0 ? '' : 'disabled'}>🩹 Medic</button>
       </div>
       ${!currentHost ? `<div style="font-size:11px;color:var(--sr-muted);margin-bottom:8px">Log on to a host to enable matrix actions.</div>` : ''}
 
@@ -3157,10 +3174,14 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
     });
     if (!chosen) return;
     await actor.update({ 'system.orthodoxRunState.currentHostId': chosen, 'system.orthodoxRunState.securityTally': 0, 'system.orthodoxRunState.alertLevel': 'none' });
+    // Suppressed IC can't be held in a system the decker has left (SR3 p.212).
+    await actor.unsetFlag('The2ndChumming3e', 'suppressedIC');
   }
 
   static async _onClearOrthoHost(_ev, _target) {
     await this.actor.update({ 'system.orthodoxRunState.currentHostId': '', 'system.orthodoxRunState.securityTally': 0, 'system.orthodoxRunState.alertLevel': 'none' });
+    // Suppressed IC can't be held in a system the decker has left (SR3 p.212).
+    await this.actor.unsetFlag('The2ndChumming3e', 'suppressedIC');
   }
 
   static async _onRollOrthodoxSystemTest(_ev, _target) {
@@ -3561,6 +3582,18 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
 
   static async _onRefreshHackingPool(_ev, _target) {
     await this.actor.refreshHackingPool();
+  }
+
+  static async _onReleaseSuppressed(_ev, target) {
+    await this.actor.orthoReleaseSuppressed(target.dataset.ic);
+  }
+
+  static async _onRollOrthodoxManeuver(_ev, _target) {
+    await this.actor.rollOrthodoxManeuver();
+  }
+
+  static async _onRollOrthodoxMedic(_ev, _target) {
+    await this.actor.rollOrthodoxMedic();
   }
 
   static async _onUseNodePrompt(_ev, target) {
