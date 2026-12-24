@@ -523,6 +523,52 @@ describe('Matrix — Orthodox (SR3 pp.207–226)', () => {
     assert.equal(await H.actorData(page, decker, a => a.items.getName('Medic').system.rating), 3);
   });
 
+  test('28z: Probe IC adds a Probe Test to every System Test; reaching trigger steps whispers their events to the GM (SR3 p.210–211, 228)', async () => {
+    await fresh();
+    const probe = await H.createActor(page, { name: 'Probe', type: 'ic', system: { rating: 3, orthodoxIcType: 'Probe', activeHostId: host } });
+    await page.evaluate(([h, k, p]) => game.actors.get(h).update({
+      'system.orthodoxActiveIC': [
+        { actorId: k, name: 'Killer', icType: 'Killer', rating: 6, alertRequired: 'any' },
+        { actorId: p, name: 'Probe', icType: 'Probe', rating: 3, alertRequired: 'any' },
+      ],
+      'system.triggerSteps': [{ tally: 2, event: 'Probe 5 activates' }, { tally: 4, event: 'Passive alert' }, { tally: 20, event: 'Black IC' }],
+    }), [host, ic, probe]);
+    let before = await H.messageCount(page);
+    await H.start(page, id => game.actors.get(id).rollOrthodoxSystemTest(), decker);
+    await H.press(await H.dialog(page, 'System Test'), 'Roll');
+    const card = await H.nextMessage(page, before);
+    // Decker 5 dice at TN 5: 2. Host 6 dice vs Detection Factor 2: 2. Probe 3 dice vs 2: 2.
+    await H.rig(page, [5, 5, 1, 1, 1, 3, 3, 1, 1, 1, 1, 3, 3, 1]);
+    before = await H.messageCount(page);
+    await H.clickInMessage(page, card.id, '.sr-ost-roll-btn');
+    const res = await H.waitForMessage(page, /Result/, { after: before });
+    assert.match(res.text, /Probe \(Probe 3 vs TN 2\): 2 successes/);
+    assert.match(res.text, /Security Tally \+4 \(host 2, probe 2\)/);
+    const trig = await H.waitForMessage(page, /trigger steps reached/, { after: before });
+    assert.match(trig.text, /Probe 5 activates/);
+    assert.match(trig.text, /Passive alert/);
+    assert.doesNotMatch(trig.text, /Black IC/);
+    assert.ok(await page.evaluate(id => game.messages.get(id).whisper.length > 0, trig.id), 'GM only');
+  });
+
+  test('28aa: the host sheet rolls a security sheaf from the Trigger Step Table and a host reset (SR3 p.211–212)', async () => {
+    await fresh();
+    const hs = await H.openSheet(page, host);
+    await hs.locator('[data-action="generateTriggers"]').click();
+    await page.waitForFunction(h => (game.actors.get(h).system.triggerSteps ?? []).length === 8, host);
+    const steps = await H.actorData(page, host, a => a.system.triggerSteps);
+    steps.forEach((t, i) => {
+      const gap = t.tally - (i ? steps[i - 1].tally : 0);
+      assert.ok(gap >= 3 && gap <= 5, `Orange: ${gap}`);
+    });
+    assert.equal(steps[2].event, 'Passive alert');
+    const before = await H.messageCount(page);
+    await hs.locator('[data-action="hostReset"]').click();
+    const reset = await H.waitForMessage(page, /host reset/, { after: before });
+    assert.match(reset.text, /Orange host, no alert: it resets after \d+ minutes/);
+    await page.evaluate(id => game.actors.get(id).sheet.close(), host);
+  });
+
   test('28s: the Orthodox program compendium follows the books, with a page on every entry (SR3 p.220–222, MTX 70–75)', async () => {
     const r = await page.evaluate(async () => {
       const docs = await game.packs.get('The2ndChumming3e.sr3e-odm-programs').getDocuments();

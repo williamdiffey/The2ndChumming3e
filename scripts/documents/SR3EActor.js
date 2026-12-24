@@ -7136,6 +7136,34 @@ _prepareCharacter(sys, attr) {
     return Math.max(0, df - this.orthoSuppressed().length);
   }
 
+  /**
+   * Add to the decker's security tally and tell the GM about every trigger step it reaches
+   * on the current host (SR3 p.210–211: all steps reached at once go off together).
+   */
+  async orthoAddTally(n, reason = '') {
+    const old  = this.system.orthodoxRunState?.securityTally ?? 0;
+    const next = old + Math.max(0, n);
+    if (next === old) return old;
+    await this.update({ 'system.orthodoxRunState.securityTally': next });
+    const host = game.actors.get(this.system.orthodoxRunState?.currentHostId ?? '');
+    const hit  = (host?.system?.triggerSteps ?? [])
+      .filter(t => (t.tally ?? 0) > old && (t.tally ?? 0) <= next)
+      .sort((a, b) => (a.tally ?? 0) - (b.tally ?? 0));
+    if (hit.length) {
+      await ChatMessage.create({
+        speaker: { alias: host.name },
+        whisper: ChatMessage.getWhisperRecipients('GM').map(u => u.id),
+        content: `<div class="sr-roll-card sr-miji-card">
+          <div class="sr-roll-header">🚨 ${this.name}: trigger step${hit.length > 1 ? 's' : ''} reached on ${host.name}</div>
+          <div style="font-size:12px">Security tally ${old} → ${next}${reason ? ` (${reason})` : ''}.</div>
+          <ul style="margin:4px 0 0 16px;font-size:12px">${hit.map(t => `<li><strong>${t.tally}</strong>: ${t.event || '<em>no event set</em>'}</li>`).join('')}</ul>
+          <div style="font-size:11px;color:var(--sr-muted)">Every step reached goes off at once (SR3 p.211).</div>
+        </div>`,
+      });
+    }
+    return next;
+  }
+
   /** IC the decker is suppressing on the current host: [{ id, name, rating }] (SR3 p.212). */
   orthoSuppressed() {
     return this.getFlag('The2ndChumming3e', 'suppressedIC') ?? [];
@@ -7155,8 +7183,7 @@ _prepareCharacter(sys, attr) {
       await decker.setFlag('The2ndChumming3e', 'suppressedIC', list);
       ui.notifications.info(`${decker.name} suppresses ${c.icName}: Detection Factor now ${decker.orthoDetectionFactor()}.`);
     } else {
-      const tally = (decker.system.orthodoxRunState?.securityTally ?? 0) + (c.rating ?? 0);
-      await decker.update({ 'system.orthodoxRunState.securityTally': tally });
+      const tally = await decker.orthoAddTally(c.rating ?? 0, `${c.icName} crashed`);
       ui.notifications.info(`${c.icName} crashes: ${decker.name}'s security tally +${c.rating} → ${tally}.`);
     }
   }
@@ -7301,9 +7328,8 @@ _prepareCharacter(sys, attr) {
     const list = this.orthoSuppressed();
     const ic   = list.find(x => x.id === icId);
     if (!ic) return;
-    const tally = (this.system.orthodoxRunState?.securityTally ?? 0) + (ic.rating ?? 0);
     await this.setFlag('The2ndChumming3e', 'suppressedIC', list.filter(x => x !== ic));
-    await this.update({ 'system.orthodoxRunState.securityTally': tally });
+    const tally = await this.orthoAddTally(ic.rating ?? 0, `${ic.name} released`);
     ui.notifications.info(`${this.name} releases ${ic.name}: security tally +${ic.rating} → ${tally}.`);
   }
 
@@ -7469,11 +7495,18 @@ _prepareCharacter(sys, attr) {
     const dHits = dRes.successes, hHits = hRes.successes;
     const won   = dHits >= hHits;
 
-    // Update Security Tally on decker actor if host scored any successes
-    if (hHits > 0) {
-      const curTally = deckerActor.system.orthodoxRunState?.securityTally ?? 0;
-      await deckerActor.update({ 'system.orthodoxRunState.securityTally': curTally + hHits });
+    // Probe IC: a Probe Test of its rating against the Detection Factor on every System Test;
+    // its successes add to the tally too (SR3 p.228).
+    const probes = SR3EActor.orthoRunningIC(hostActor)
+      .filter(ic => /^probe/i.test(orthoICType(ic.system.orthodoxIcType)?.name ?? ic.system.orthodoxIcType ?? ''));
+    const probeRes = [];
+    for (const p of probes) {
+      const r = await SR3EActor._resolveOrthoRoll(p, p.system.rating ?? 0, hostTN, `${p.name}: Probe Test`);
+      probeRes.push({ name: p.name, rating: p.system.rating ?? 0, r });
     }
+    const probeHits = probeRes.reduce((n, p) => n + p.r.successes, 0);
+    const tallyAdd  = hHits + probeHits;
+    if (tallyAdd > 0) await deckerActor.orthoAddTally(tallyAdd, ctx.opName);
 
     const _dice = r => r.dice.map(d =>
       `<span class="chase-die${d.success ? ' chase-die-best' : ''}">${d.total}</span>`
@@ -7482,9 +7515,10 @@ _prepareCharacter(sys, attr) {
     const result = won
       ? `<div class="sr-staging-result" style="color:var(--sr-green)">✓ Success — ${ctx.deckerName} wins by ${dHits - hHits} (${dHits} vs ${hHits})</div>`
       : `<div class="sr-staging-result" style="color:var(--sr-red)">✗ Failure — host wins by ${hHits - dHits} (${dHits} vs ${hHits})</div>`;
-    const tallyNote = hHits > 0
-      ? `<div style="font-size:11px;color:var(--sr-amber);margin-top:4px">⚠ Security Tally +${hHits} → now ${(deckerActor.system.orthodoxRunState?.securityTally ?? 0)}</div>`
-      : `<div style="font-size:11px;color:var(--sr-muted);margin-top:4px">Security Tally unchanged.</div>`;
+    const probeHtml = probeRes.map(p => `<div style="font-size:11px">${p.name} (Probe ${p.rating} vs TN ${hostTN}): ${p.r.successes} success${p.r.successes !== 1 ? 'es' : ''} ${_dice(p.r)}</div>`).join('');
+    const tallyNote = tallyAdd > 0
+      ? `${probeHtml}<div style="font-size:11px;color:var(--sr-amber);margin-top:4px">⚠ Security Tally +${tallyAdd}${probeHits ? ` (host ${hHits}, probe ${probeHits})` : ''} → now ${(deckerActor.system.orthodoxRunState?.securityTally ?? 0)}</div>`
+      : `${probeHtml}<div style="font-size:11px;color:var(--sr-muted);margin-top:4px">Security Tally unchanged.</div>`;
 
     await ChatMessage.create({
       speaker: { alias: 'System Test' },

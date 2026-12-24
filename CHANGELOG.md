@@ -340,3 +340,7 @@ bump, new world setting, data-model change).
     dialog.
 104. **Medic utility (CR 222):** a 🩹 Medic action rolls the loaded Medic's rating against TN 4, 5 or 6
     by damage level, clears a box per success and lowers the program's rating by 1.
+105. **Security sheaf (CR 210–212, 228):** the Orthodox host sheet can roll 8 trigger steps from the
+    Trigger Step Table (🎲 Generate) and the host's reset time (⟲ Reset). Whenever a decker's tally
+    rises, every trigger step it reaches is whispered to the GM with its events. Probe IC on the host
+    now rolls its rating against the Detection Factor on every System Test, adding to the tally.

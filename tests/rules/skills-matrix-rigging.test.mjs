@@ -55,3 +55,12 @@ test('CR 301: a VCR is recognised by name, including the compendium\'s "Vehicle 
   assert.equal(vcrItemRating(cyber('Vehicle Ctrl Rig [3]', 1)), 1, 'a set rating wins');
   assert.equal(vcrItemRating(cyber('VCR')), 1);
 });
+
+test('CR 211: trigger steps add ⌈1D6 ÷ 2⌉ + Blue 4 / Green 3 / Orange 2 / Red 1 to the previous step', () => {
+  const { orthoTriggerSteps } = config;
+  const always = n => () => n;
+  assert.deepEqual(orthoTriggerSteps('Blue', 3, always(1)), [5, 10, 15], 'Blue: 5–7 per step');
+  assert.deepEqual(orthoTriggerSteps('Blue', 3, always(6)), [7, 14, 21]);
+  assert.deepEqual(orthoTriggerSteps('Red', 3, always(1)), [2, 4, 6], 'Red: 2–4 per step');
+  assert.deepEqual(orthoTriggerSteps('Orange', 2, always(3)), [4, 8], '3 ÷ 2 rounds up to 2');
+});

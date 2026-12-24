@@ -65,6 +65,8 @@ export const PAGE_REFS = [
   { sel: A('removeIC'),           ref: 'CR 212' },
   { sel: A('deployIC'),           ref: 'CR 212' },
   { sel: A('addTriggerStep'),     ref: 'CR 210' },
+  { sel: A('generateTriggers'),   ref: 'CR 211' },
+  { sel: A('hostReset'),          ref: 'CR 212' },
   { sel: A('removeTriggerStep'),  ref: 'CR 210' },
   { sel: A('overwatchBox'),       ref: 'MD 23' },
   { sel: A('alertInc'),           ref: 'MD 25' },

@@ -661,6 +661,19 @@ export const ORTHO_IC_TYPES = [
   { name: 'Psychotropic Black IC',  grade: 'Black', damage: true, src: 'MTX 108' },
 ];
 
+/**
+ * Trigger Step Table (SR3 p.211): each step is the previous one + ⌈1D6 ÷ 2⌉ + a modifier by
+ * Security Code (Blue +4, Green +3, Orange +2, Red +1).
+ */
+export const ORTHO_TRIGGER_MOD = { Blue: 4, Green: 3, Orange: 2, Red: 1 };
+export function orthoTriggerSteps(code, count = 8, d6 = () => 1 + Math.floor(Math.random() * 6)) {
+  const mod = ORTHO_TRIGGER_MOD[code] ?? 3;
+  const out = [];
+  let t = 0;
+  for (let i = 0; i < count; i++) { t += Math.ceil(d6() / 2) + mod; out.push(t); }
+  return out;
+}
+
 /** An Orthodox IC type's entry; older names ('Marker', 'Crippler', 'Ripper') map to the list. */
 export function orthoICType(name) {
   const n = name ?? '';

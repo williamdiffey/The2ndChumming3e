@@ -973,6 +973,9 @@ The character sheet (`SR3EActorSheet`) renders its Matrix tab differently depend
   subtracts one per entry (CR 212). Cripplers/rippers use `cripples` in `ORTHO_IC_TYPES`
   (`handleCripple`, `_postMpcpAttack`). Actions `rollOrthodoxManeuver` (CR 224–225) and
   `rollOrthodoxMedic` (CR 222) are on the actor.
+- Tally changes go through `actor.orthoAddTally(n, reason)`, which whispers the GM every host
+  trigger step reached (CR 211). Probe IC rolls in `handleOrthodoxSystemTestRoll` (CR 228).
+  `orthoTriggerSteps(code, n, d6)` in config.js rolls a sheaf (CR 211).
 - Orthodox program compendium: `scripts/macros/populate-odm-programs.js` is the source (book text
   paraphrased with a page per entry, ids `sr3eodmprog000NN`); rebuild it in the test Foundry and copy
   `packs/sr3e-odm-programs` back with an empty LOCK.

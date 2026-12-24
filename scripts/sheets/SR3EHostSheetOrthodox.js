@@ -3,6 +3,8 @@
 
 // Security Codes (SR3 p.203): Blue, Green, Orange, Red. 'Black' isn't in the books; older
 // hosts set to it show a warning until another code is picked.
+import { orthoTriggerSteps, ORTHO_TRIGGER_MOD } from '../config.js';
+
 const SEC_CODES  = ['Blue', 'Green', 'Orange', 'Red'];
 const SEC_COLORS = {
   Blue:   '#3377cc',
@@ -60,6 +62,8 @@ export class SR3EHostSheetOrthodox extends foundry.applications.sheets.ActorShee
       openLinkedActor:    SR3EHostSheetOrthodox._onOpenLinkedActor,
       addTriggerStep:     SR3EHostSheetOrthodox._onAddTriggerStep,
       removeTriggerStep:  SR3EHostSheetOrthodox._onRemoveTriggerStep,
+      generateTriggers:   SR3EHostSheetOrthodox._onGenerateTriggers,
+      hostReset:          SR3EHostSheetOrthodox._onHostReset,
     },
   };
 
@@ -323,13 +327,25 @@ export class SR3EHostSheetOrthodox extends foundry.applications.sheets.ActorShee
             <h3 style="font-size:12px;color:${secColor};margin:0;
                        text-transform:uppercase;letter-spacing:.06em;">Security Sheaf</h3>
             <p style="font-size:11px;color:var(--sr-dim);margin:2px 0 0;">
-              Tally threshold → triggered event (SR3 p.210–211). GM applies these manually.
+              Tally threshold → triggered event (SR3 p.210–211). When a decker's tally reaches a step, the GM gets a whispered card listing its events.
             </p>
           </div>
+          <div style="display:flex;gap:4px">
+          <button type="button" data-action="generateTriggers"
+            data-tooltip="Roll a sheaf: each step = previous + ⌈1D6 ÷ 2⌉ + ${ORTHO_TRIGGER_MOD[code] ?? 3} for ${code} (SR3 p.211)"
+            style="padding:3px 10px;font-size:12px;background:var(--sr-surface);
+                   color:var(--sr-accent);border:1px solid var(--sr-accent);
+                   border-radius:3px;cursor:pointer;">🎲 Generate</button>
+          <button type="button" data-action="hostReset"
+            data-tooltip="Roll how long this host takes to reset after a decker logs off (SR3 p.212)"
+            style="padding:3px 10px;font-size:12px;background:var(--sr-surface);
+                   color:var(--sr-accent);border:1px solid var(--sr-accent);
+                   border-radius:3px;cursor:pointer;">⟲ Reset</button>
           <button type="button" data-action="addTriggerStep"
             style="padding:3px 10px;font-size:12px;background:var(--sr-surface);
                    color:var(--sr-accent);border:1px solid var(--sr-accent);
                    border-radius:3px;cursor:pointer;">+ Step</button>
+          </div>
         </div>
         <table id="ost-trigger-table"
           style="width:100%;border-collapse:collapse;font-size:13px;">
@@ -465,6 +481,57 @@ export class SR3EHostSheetOrthodox extends foundry.applications.sheets.ActorShee
     const current = foundry.utils.deepClone(this.actor.system.triggerSteps ?? []);
     current.push({ tally: (current.length ? Math.max(...current.map(s => s.tally ?? 0)) + 1 : 1), event: '' });
     await this.actor.update({ 'system.triggerSteps': current });
+  }
+
+  /** Roll a sheaf of 8 trigger steps from the Trigger Step Table (SR3 p.211). */
+  static async _onGenerateTriggers() {
+    const sys  = this.actor.system;
+    const code = sys.orthodoxSecurityCode ?? 'Green';
+    if ((sys.triggerSteps ?? []).length) {
+      const ok = await foundry.applications.api.DialogV2.confirm({
+        window: { title: 'Replace the security sheaf?' },
+        content: `<p>This host already has ${(sys.triggerSteps ?? []).length} trigger steps. Replace them?</p>`,
+      });
+      if (!ok) return;
+    }
+    // A passive alert typically comes at the 3rd or 4th step, an active alert 2–3 steps later
+    // (SR3 p.211); the other events are the GM's to fill in.
+    const steps = orthoTriggerSteps(code, 8).map((tally, i) => ({
+      tally,
+      event: i === 2 ? 'Passive alert' : i === 5 ? 'Active alert' : '',
+    }));
+    await this.actor.update({ 'system.triggerSteps': steps });
+  }
+
+  /**
+   * Host reset (SR3 p.212): Blue hosts reset completely in 2D6 minutes. Green, Orange and Red
+   * hosts start after 3D6 minutes if no alert was triggered; after an alert their tally drops
+   * by 1D6 every 5 / 10 / 15 minutes, and IC keeps running until the tally falls below the
+   * step that started it.
+   */
+  static async _onHostReset() {
+    const sys   = this.actor.system;
+    const code  = sys.orthodoxSecurityCode ?? 'Green';
+    const alert = _alertOf(sys.orthodoxAlertLevel);
+    let text;
+    if (code === 'Blue') {
+      const r = await new Roll('2d6').evaluate();
+      text = `Blue host: it resets completely in <strong>${r.total} minutes</strong>: security measures stop and the tally drops to 0.`;
+    } else if (alert === 'none') {
+      const r = await new Roll('3d6').evaluate();
+      text = `${code} host, no alert: it resets after <strong>${r.total} minutes</strong>.`;
+    } else {
+      const every = { Green: 5, Orange: 10, Red: 15 }[code] ?? 10;
+      text = `${code} host on ${alert} alert: roll 1D6 every <strong>${every} minutes</strong> and lower its tally by the result.
+        IC keeps running until the tally falls below the step that started it. A decker logging on before the reset ends starts at
+        the tally it has dropped to.`;
+    }
+    await ChatMessage.create({
+      speaker: { alias: this.actor.name },
+      whisper: ChatMessage.getWhisperRecipients('GM').map(u => u.id),
+      content: `<div class="sr-roll-card sr-miji-card"><div class="sr-roll-header">⟲ ${this.actor.name}: host reset</div>
+        <div style="font-size:12px">${text} (SR3 p.212)</div></div>`,
+    });
   }
 
   static async _onRemoveTriggerStep(_event, btn) {
