@@ -240,4 +240,118 @@ describe('Matrix — Orthodox (SR3 pp.207–226)', () => {
     assert.match(refs['sr-icia-assign-btn'], /CR 226/);
     assert.match(refs['sr-cc-roll-btn'], /MD 26/);
   });
+
+  test('28k: persona damage raises Matrix TNs: 3 boxes = +2 (SR3 p.125, 226)', async () => {
+    await fresh();
+    await page.evaluate(id => game.actors.get(id).update({ 'system.orthodoxMatrixCM.value': 3 }), decker);
+    let before = await H.messageCount(page);
+    await H.start(page, id => game.actors.get(id).rollOrthodoxSystemTest(), decker);
+    await H.press(await H.dialog(page, 'System Test'), 'Roll');
+    let card = await H.nextMessage(page, before);
+    const tn = await page.evaluate(id => new DOMParser().parseFromString(game.messages.get(id).content, 'text/html')
+      .querySelector('.sr-ost-decker-tn').value, card.id);
+    assert.equal(String(tn), '7');   // Access 5 + 2
+    let seen;
+    await deckerAttack(async d => { seen = await d.locator('#occ-tn').inputValue(); });
+    assert.equal(seen, '7');         // Legitimate Orange 5 + 2
+  });
+
+  test('28l: stored programs leave active memory and the utility list; storage memory counts them all (SR3 p.207)', async () => {
+    await fresh();
+    await page.evaluate(id => game.actors.get(id).update({ 'system.orthodoxDeck.activeMemory': 200, 'system.orthodoxDeck.storageMemory': 500 }), decker);
+    const atk = await page.evaluate(id => game.actors.get(id).items.find(i => i.name === 'Attack-S').id, decker);
+    await page.evaluate(([a, i]) => game.actors.get(a).items.get(i).setFlag('The2ndChumming3e', 'stored', true), [decker, atk]);
+    const sheet = await H.openSheet(page, decker);
+    await sheet.locator('nav.sheet-tabs [data-tab="matrix"]').click();
+    const text = (await sheet.locator('.tab[data-tab="matrix"]').textContent()).replace(/\s+/g, ' ');
+    assert.match(text, /Active memory: 12 \/ 200 Mp/);    // Armor 2: 2² × 3
+    assert.match(text, /Storage memory: 76 \/ 500 Mp/);   // + Attack-S 4: 4² × 4
+    assert.match(text, /Attack-S \(storage only\)/);
+    await page.evaluate(id => game.actors.get(id).sheet.close(), decker);
+    let opts;
+    await deckerAttack(async d => { opts = await d.locator('#occ-utilsel option').allTextContents(); });
+    assert.deepEqual(opts, ['Other (enter below)']);
+  });
+
+  test('28m: a loaded Sleaze program feeds the Detection Factor (SR3 p.207)', async () => {
+    await fresh();
+    await page.evaluate(id => game.actors.get(id).createEmbeddedDocuments('Item',
+      [{ name: 'Sleaze', type: 'program', system: { rating: 6, multiplier: 3, category: 'utility' } }]), decker);
+    const before = await H.messageCount(page);
+    await H.start(page, id => game.actors.get(id).rollOrthodoxSystemTest(), decker);
+    await H.press(await H.dialog(page, 'System Test'), 'Roll');
+    const card = await H.nextMessage(page, before);
+    const tn = await page.evaluate(id => new DOMParser().parseFromString(game.messages.get(id).content, 'text/html')
+      .querySelector('.sr-ost-host-tn').value, card.id);
+    assert.equal(String(tn), '5');   // ⌈(Masking 4 + Sleaze 6) ÷ 2⌉
+  });
+
+  test('28n: Matrix Initiative on the sheet uses base Reaction (SR3 p.223)', async () => {
+    await fresh();
+    await page.evaluate(id => game.actors.get(id).update({ 'system.orthodoxDeck.responseIncrease': 1 }), decker);
+    const base = await H.actorData(page, decker, a => a.system.attributes.reaction.base);
+    const sheet = await H.openSheet(page, decker);
+    await sheet.locator('nav.sheet-tabs [data-tab="matrix"]').click();
+    const init = (await sheet.locator('.derived-block', { hasText: 'Matrix Init' }).textContent()).replace(/\s+/g, ' ');
+    assert.match(init, new RegExp(`${base + 2} \\+ 2d6`));
+    await page.evaluate(id => game.actors.get(id).sheet.close(), decker);
+  });
+
+  test('28o: IC types follow the books; an older "Marker" IC reads as a crippler (SR3 p.227–230)', async () => {
+    await fresh();
+    await page.evaluate(i => game.actors.get(i).update({ 'system.orthodoxIcType': 'Marker' }), ic);
+    const sheet = await H.openSheet(page, ic);
+    const groups = await sheet.locator('select[name="system.orthodoxIcType"] optgroup').evaluateAll(gs => gs.map(g => g.label));
+    assert.deepEqual(groups, ['White IC', 'Gray IC', 'Black IC']);
+    assert.equal(await sheet.locator('select[name="system.orthodoxIcType"]').inputValue(), 'Crippler (Marker)');
+    const opts = await sheet.locator('select[name="system.orthodoxIcType"] option').allTextContents();
+    for (const t of ['Tar Pit', 'Lethal Black IC', 'Non-Lethal Black IC', 'Ripper (Jam-Rip)']) assert.ok(opts.includes(t), t);
+    await page.evaluate(id => game.actors.get(id).sheet.close(), ic);
+    // Its attack dialog says a crippler doesn't do standard icon damage.
+    await H.start(page, id => game.actors.get(id).rollOrthodoxICAttack(), ic);
+    const d = await H.dialog(page, 'Attack Decker');
+    assert.match(await d.textContent(), /Crippler \(Marker\) IC doesn't do standard icon damage/);
+    await H.press(d, 'Cancel');
+  });
+
+  test('28p: white or gray IC damage brings a simsense overload Willpower Test; black IC doesn\'t (SR3 p.226–227)', async () => {
+    await fresh();
+    let before = await H.messageCount(page);
+    await H.start(page, id => game.actors.get(id).rollOrthodoxICAttack(), ic);
+    await H.press(await H.dialog(page, 'Attack Decker'), 'Post Card');
+    const card = await H.nextMessage(page, before);
+    const res = await rollCard(card, '.sr-icia-roll-btn', [5, 5, 5, 2, 2, 2, 5, 5, 5, 5]);   // 3 vs 4 → 6S
+    before = await H.messageCount(page);
+    await H.clickInMessage(page, res.id, '.sr-icia-assign-btn');
+    const ov = await H.waitForMessage(page, /Simsense overload/, { after: before });
+    assert.match(ov.text, /Willpower Test against TN 5/);
+    await H.rig(page, [2, 2, 2, 2]);                                                     // WIL 4, no successes
+    before = await H.messageCount(page);
+    await H.clickInMessage(page, ov.id, '.sr-overload-btn');
+    const fail = await H.waitForMessage(page, /Failed: a Light Stun wound/, { after: before });
+    await H.clickInMessage(page, fail.id, '.sr-assign-damage-btn');
+    await page.waitForFunction(id => game.actors.get(id).system.wounds.stun.value === 1, decker);
+    // Lethal black IC: no overload card.
+    await page.evaluate(i => game.actors.get(i).update({ 'system.orthodoxIcType': 'Lethal Black IC' }), ic);
+    before = await H.messageCount(page);
+    await H.start(page, id => game.actors.get(id).rollOrthodoxICAttack(), ic);
+    await H.press(await H.dialog(page, 'Attack Decker'), 'Post Card');
+    const card2 = await H.nextMessage(page, before);
+    const res2 = await rollCard(card2, '.sr-icia-roll-btn', [5, 5, 5, 2, 2, 2, 5, 5, 5, 5]);
+    before = await H.messageCount(page);
+    await H.clickInMessage(page, res2.id, '.sr-icia-assign-btn');
+    await page.waitForFunction(id => game.actors.get(id).system.orthodoxMatrixCM.value >= 10, decker);
+    await new Promise(r => setTimeout(r, 500));
+    assert.ok(!(await H.messagesSince(page, before)).some(m => /Simsense overload/.test(m.html)));
+  });
+
+  test('28q: the host sheet offers only the four book security codes (SR3 p.203)', async () => {
+    await fresh();
+    await page.evaluate(h => game.actors.get(h).update({ 'system.orthodoxSecurityCode': 'Black' }), host);
+    const hs = await H.openSheet(page, host);
+    const codes = await hs.locator('[data-action="setSecCode"]').allTextContents();
+    assert.deepEqual(codes.map(c => c.trim()), ['Blue', 'Green', 'Orange', 'Red']);
+    assert.match(await hs.textContent(), /"Black" isn't a security code/);
+    await page.evaluate(id => game.actors.get(id).sheet.close(), host);
+  });
 });

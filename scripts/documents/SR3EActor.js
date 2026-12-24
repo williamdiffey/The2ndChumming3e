@@ -1,5 +1,5 @@
 import { SR3EItem } from './SR3EItem.js';
-import { isActiveSkillItem, isMartialArtSkill, isVCRItem, vcrItemRating } from '../config.js';
+import { isActiveSkillItem, isMartialArtSkill, isVCRItem, vcrItemRating, orthoICType } from '../config.js';
 
 export class SR3EActor extends Actor {
 
@@ -7095,6 +7095,37 @@ _prepareCharacter(sys, attr) {
     return [...ids].map(id => game.actors.get(id)).filter(a => a?.type === 'ic');
   }
 
+  /**
+   * Target-number modifier from an icon's Condition Monitor boxes: icons use the standard monitor
+   * (SR3 p.226), whose Light/Moderate/Serious levels at 1/3/6 boxes give +1/+2/+3 (p.125).
+   * Not applied to Damage Resistance Tests (p.126).
+   */
+  static orthoCMMod(boxes) {
+    const b = boxes ?? 0;
+    return b >= 6 ? 3 : b >= 3 ? 2 : b >= 1 ? 1 : 0;
+  }
+
+  /** Program items in active memory (not marked stored): only these run (SR3 p.207, 214). */
+  orthoLoadedPrograms() {
+    return this.items.filter(i => i.type === 'program' && !i.getFlag('The2ndChumming3e', 'stored'));
+  }
+
+  /**
+   * Sleaze rating for the Detection Factor: the Sleaze box on the Matrix tab, or a loaded Sleaze
+   * program's rating, whichever is higher (SR3 p.207, 221).
+   */
+  orthoSleaze() {
+    const prog = this.orthoLoadedPrograms().filter(p => /^sleaze/i.test(p.name))
+      .reduce((m, p) => Math.max(m, p.system.rating ?? 0), 0);
+    return Math.max(this.system.orthodoxDeck?.sleazeRating ?? 0, prog);
+  }
+
+  /** Detection Factor = ⌈(Masking + Sleaze) ÷ 2⌉, or ½ Masking with no Sleaze (SR3 p.207). */
+  orthoDetectionFactor() {
+    const m = this.system.orthodoxDeck?.masking ?? 0, s = this.orthoSleaze();
+    return s > 0 ? Math.ceil((m + s) / 2) : Math.ceil(m / 2);
+  }
+
   /** A full Rule-of-Six roll; the player explodes any 6s by hand (SR3EActor.rollInteractive). */
   static async _resolveOrthoRoll(actor, pool, tn, label = '') {
     const r = await SR3EActor.rollInteractive(actor, pool, tn, label);
@@ -7126,10 +7157,9 @@ _prepareCharacter(sys, attr) {
     const compLabel     = compSkill?.name ?? 'Computer (none)';
     // Hacking Pool = ⌊(INT + MPCP) ÷ 3⌋ (SR3 p.207), usable on System Tests (p.209).
     const hackPool      = d.availableOrthodoxHackingPool ?? 0;
-    const detectFactor  = (() => {
-      const m = deck.masking ?? 0, s = deck.sleazeRating ?? 0;
-      return s > 0 ? Math.ceil((m + s) / 2) : Math.ceil(m / 2);
-    })();
+    const detectFactor  = this.orthoDetectionFactor();
+    // Persona damage raises every Matrix test's TN (SR3 p.125, 226).
+    const cmMod         = SR3EActor.orthoCMMod(sys.orthodoxMatrixCM?.value);
 
     // The host's alert status: passive or active raises every Subsystem Rating by 2 (SR3 p.211).
     const alertMod   = SR3EActor.orthoAlertMod(host);
@@ -7140,7 +7170,7 @@ _prepareCharacter(sys, attr) {
       ['index',   'Index',   subs.index   ?? 0],
       ['files',   'Files',   subs.files   ?? 0],
       ['slave',   'Slave',   subs.slave   ?? 0],
-    ].map(([v, l, r]) => `<option value="${v}" data-rating="${r}">${l} (Rating ${r}${alertMod ? ` +${alertMod} alert` : ''})</option>`).join('');
+    ].map(([v, l, r]) => `<option value="${v}" data-rating="${r}">${l} (Rating ${r}${alertMod ? ` +${alertMod} alert` : ''}${cmMod ? ` +${cmMod} damage` : ''})</option>`).join('');
 
     let confirmed = false, subsystem = 'access', opName = 'System Test', deckerDice = compRating, deckerTN = 0, utilMod = 0, hpAlloc = 0;
 
@@ -7180,7 +7210,7 @@ _prepareCharacter(sys, attr) {
             utilMod    = Math.max(0, parseInt(dlg.element.querySelector('#ost-util')?.value) || 0);
             hpAlloc    = Math.min(hackPool, Math.max(0, parseInt(dlg.element.querySelector('#ost-hp')?.value) || 0));
             deckerDice = compRating + hpAlloc;
-            deckerTN   = Math.max(2, subR + alertMod - utilMod);
+            deckerTN   = Math.max(2, subR + alertMod + cmMod - utilMod);
           },
         },
         { label: 'Cancel', action: 'cancel' },
@@ -7367,8 +7397,8 @@ _prepareCharacter(sys, attr) {
     }).join('');
 
     // Offensive utilities the decker carries: attack programs first (SR3 p.221).
-    const utils = this.items.filter(i => i.type === 'program'
-      && ((i.system.category ?? '') === 'attack' || /^attack/i.test(i.name)));
+    const utils = this.orthoLoadedPrograms().filter(i =>
+      (i.system.category ?? '') === 'attack' || /^attack/i.test(i.name));
     const utilOpts = utils.map(u => {
       const r = u.system.rating ?? 0;
       const lvl = SR3EActor._orthoUtilityLevel(u.name);
@@ -7380,7 +7410,9 @@ _prepareCharacter(sys, attr) {
 
     // Any icon logged on with a valid passcode is Legitimate, so a host's own IC is
     // Legitimate; deckers without one are Intruding (SR3 p.224).
-    const tnFor  = status => SR3EActor._orthoCCTN[status]?.[secCode] ?? 4;
+    // Persona damage raises the attack TN (SR3 p.125, 226).
+    const cmMod  = SR3EActor.orthoCMMod(sys.orthodoxMatrixCM?.value);
+    const tnFor  = status => (SR3EActor._orthoCCTN[status]?.[secCode] ?? 4) + cmMod;
     const lvlSel = l => ['L', 'M', 'S', 'D'].map(x =>
       `<option value="${x}" ${x === l ? 'selected' : ''}>${{ L: 'Light', M: 'Moderate', S: 'Serious', D: 'Deadly' }[x]}</option>`).join('');
 
@@ -7448,7 +7480,7 @@ _prepareCharacter(sys, attr) {
         </div>
         <p style="margin:0;font-size:11px;color:var(--sr-muted)">
           Roll the utility's rating; Power = its rating, Damage Level = the utility's (SR3 p.221, 226).
-          The TN comes from the Cybercombat Target Numbers Table (p.224). The IC resists with
+          The TN comes from the Cybercombat Target Numbers Table (p.224)${cmMod ? `, +${cmMod} for persona damage (p.125)` : ''}. The IC resists with
           the host's Security Value (${secVal}) against the Power.
         </p>
       </div>`,
@@ -7538,9 +7570,20 @@ _prepareCharacter(sys, attr) {
     const rating = sys.rating ?? 1;
     // IC Power = its rating; Damage Level from the IC Damage Table by Security Code (SR3 p.224, 226).
     const lvlCode = (SR3EActor._orthoICDmgLevel[code] ?? 'Moderate')[0];
-    const tnFor   = status => SR3EActor._orthoCCTN[status]?.[code] ?? 5;
+    // A damaged IC's attacks are harder too (standard Condition Monitor, SR3 p.125, 226).
+    const icCMMod = SR3EActor.orthoCMMod(sys.woundValue);
+    const tnFor   = status => (SR3EActor._orthoCCTN[status]?.[code] ?? 5) + icCMMod;
 
     if (!secVal) return void ui.notifications.warn('Host Security Value is 0 — set it on the host sheet first.');
+
+    const icDef   = orthoICType(sys.orthodoxIcType);
+    const icType  = icDef?.name ?? sys.orthodoxIcType ?? 'IC';
+    const grade   = icDef?.grade ?? 'White';
+    const typeNote = !icDef?.damage
+      ? `<p style="margin:0;font-size:11px;color:var(--sr-amber)">⚠ ${icType} IC doesn't do standard icon damage: its own effect is in its description (SR3 p.227–230${icDef?.src ? `, ${icDef.src}` : ''}). This card resolves a killer-style attack only.</p>`
+      : grade === 'Black'
+        ? `<p style="margin:0;font-size:11px;color:var(--sr-amber)">⚠ Black IC also damages the decker (SR3 p.229–230): that part isn't automated, so apply it by hand.</p>`
+        : '';
 
     // Deckers logged on to this host come first; any live character can be picked.
     const live = game.actors.filter(a =>
@@ -7552,7 +7595,7 @@ _prepareCharacter(sys, attr) {
     const deckerOpts = deckers.map(a => {
       const bod   = a.system.orthodoxDeck?.bod ?? 0;
       const hp    = a.system.derived?.availableOrthodoxHackingPool ?? 0;
-      const armor = a.items.find(i => i.type === 'program' && /^armor/i.test(i.name))?.system?.rating ?? 0;
+      const armor = (a.orthoLoadedPrograms?.() ?? []).find(i => /^armor/i.test(i.name))?.system?.rating ?? 0;
       return `<option value="${a.id}" data-bod="${bod}" data-hp="${hp}" data-armor="${armor}">${a.name}${onHost(a) ? ` (on ${host.name})` : ''}</option>`;
     }).join('');
 
@@ -7623,9 +7666,9 @@ _prepareCharacter(sys, attr) {
         <p style="margin:0;font-size:11px;color:var(--sr-muted)">
           The IC attacks with the host's Security Value against the Cybercombat Target Numbers Table
           (SR3 p.212, 224). The decker resists with the persona's Bod against TN = Power − Armor
-          (p.226); Hacking Pool may be added (p.207). This covers IC that does standard icon damage,
-          such as killer IC: other IC types have their own effects (p.227).
+          (p.226); Hacking Pool may be added (p.207).
         </p>
+        ${typeNote}
       </div>`,
       buttons: [
         {
@@ -7671,6 +7714,8 @@ _prepareCharacter(sys, attr) {
       deckerActorId: targetId,
       hostActorId:   host.id,
       icName:        this.name,
+      icType,
+      grade,
       deckerName:    deckerActor.name,
       secCode:       code,
       power,
@@ -7686,7 +7731,7 @@ _prepareCharacter(sys, attr) {
     await ChatMessage.create({
       speaker: { alias: 'Cybercombat' },
       content: `<div class="sr-roll-card sr-miji-card">
-        <div class="sr-roll-header">⚔ ${this.name} attacks ${deckerActor.name}</div>
+        <div class="sr-roll-header">⚔ ${this.name} [${icType}] attacks ${deckerActor.name}</div>
         <div style="font-size:11px;color:var(--sr-muted);text-align:center;margin-bottom:4px">
           ${host.name} (${code}) &nbsp;|&nbsp; Damage: <strong>${power}${level}</strong> (${lvlName})
           ${armor > 0 ? ` &nbsp;|&nbsp; Armor ${armor}` : ''}
@@ -7747,6 +7792,8 @@ _prepareCharacter(sys, attr) {
         hostActorId:   ctx.hostActorId,
         dmgCode:       finalCode,
         boxes,
+        icName:        ctx.icName,
+        grade:         ctx.grade ?? 'White',
       }).replace(/'/g, '&#39;');
       outcome = `<div class="sr-staging-result" style="color:var(--sr-red)">
         ✗ Hit: ${aHits} vs ${rHits}, ${stageNote} → <strong>${finalCode}</strong>
@@ -7798,6 +7845,62 @@ _prepareCharacter(sys, attr) {
     } else if (newVal > cur) {
       ui.notifications.info(`${ctx.deckerName}: Matrix CM ${cur} → ${newVal}/10 (${ctx.dmgCode})`);
     }
+    await SR3EActor._postSimsenseOverload(deckerActor, ctx);
+  }
+
+  /** Simsense Overload target numbers by the icon's Damage Level (SR3 p.226). */
+  static _orthoOverloadTN = { L: 2, M: 3, S: 5 };
+
+  /**
+   * Simsense overload (SR3 p.226–227): when white or gray IC damages a decker's icon, the decker
+   * makes a Willpower Test against a TN set by the damage taken; a failure is a Light Stun wound
+   * (1 box). Deadly damage crashes the icon instead; black IC damage is no side effect. Hacking
+   * Pool can't be used (p.207).
+   */
+  static async _postSimsenseOverload(deckerActor, ctx) {
+    const level = String(ctx.dmgCode ?? '').slice(-1).toUpperCase();
+    const tn    = SR3EActor._orthoOverloadTN[level];
+    if (!tn || (ctx.grade ?? 'White') === 'Black') return;
+    const payload = JSON.stringify({ deckerActorId: deckerActor.id, deckerName: deckerActor.name, tn, level })
+      .replace(/'/g, '&#39;');
+    await ChatMessage.create({
+      speaker: { alias: 'Cybercombat' },
+      content: `<div class="sr-roll-card sr-miji-card">
+        <div class="sr-roll-header">🧠 Simsense overload — ${deckerActor.name}</div>
+        <div style="font-size:12px;padding:2px 0 6px">
+          ${ctx.icName ?? 'The IC'} did ${{ L: 'Light', M: 'Moderate', S: 'Serious' }[level]} damage to the icon:
+          Willpower Test against TN ${tn}. No successes = a Light Stun wound (SR3 p.226–227).
+        </div>
+        <div class="sr-soak-action">
+          <button class="sr-overload-btn" data-payload='${payload}'>🧠 Roll Willpower (TN ${tn})</button>
+        </div>
+      </div>`,
+      style: CONST.CHAT_MESSAGE_STYLES.ROLL,
+    });
+  }
+
+  static async handleSimsenseOverload(btn) {
+    const ctx    = JSON.parse(btn.dataset.payload);
+    btn.disabled = true;
+    const decker = game.actors.get(ctx.deckerActorId);
+    if (!decker) { ui.notifications.warn('Decker not found.'); return; }
+    const wil = decker.system.attributes?.willpower?.value ?? 0;
+    const r   = await SR3EActor.rollInteractive(decker, wil, ctx.tn, `${decker.name}: Willpower (simsense overload)`);
+    const failed = r.successes <= 0;
+    const assign = JSON.stringify({ actorId: decker.id, boxes: 1, track: 'stun', label: 'Light Stun (simsense overload)' })
+      .replace(/'/g, '&#39;');
+    await ChatMessage.create({
+      speaker: { alias: 'Cybercombat' },
+      content: `<div class="sr-roll-card sr-miji-card">
+        <div class="sr-roll-header">🧠 Simsense overload — ${decker.name}</div>
+        <div class="sr-miji-result-grid"><div>Willpower ${wil} vs TN ${ctx.tn}: ${r.successes} success${r.successes !== 1 ? 'es' : ''}<br>${SR3EActor._orthoDiceHtml(r)}</div></div>
+        ${failed
+          ? `<div class="sr-staging-result" style="color:var(--sr-red)">✗ Failed: a Light Stun wound, 1 box (SR3 p.227)</div>
+             <div class="sr-soak-action"><button class="sr-assign-damage-btn" data-payload='${assign}'>Assign 1 Stun box to ${decker.name}</button></div>`
+          : `<div class="sr-staging-result" style="color:var(--sr-green)">✓ No overload</div>`}
+      </div>`,
+      style: CONST.CHAT_MESSAGE_STYLES.ROLL,
+    });
   }
 
   static async handleOrthodoxCybercombatRoll(btn) {

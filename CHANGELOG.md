@@ -290,4 +290,23 @@ bump, new world setting, data-model change).
     Condition Monitor, now shown on the Orthodox IC sheet; 10 boxes posts "crashes" (CR 226). The IC
     sheet's resistance text now says TN = the attack's Power.
 90. **Tooltips:** the IC attack and assign buttons show CR 222/226 instead of Matrix Defragged pages;
-    the Defragged cybercombat button keeps MD 26.
+    the Defragged cybercombat button keeps MD 26. IC initiative now shows CR 223, Log Off CR 217.
+91. **Condition Monitor penalties (CR 125, 226):** icons use the standard monitor, so 1 / 3 / 6 boxes
+    give +1 / +2 / +3 TN (was 3 / 6 / 8). Persona damage now raises the decker's System Test and
+    attack TNs, and an IC's damage raises its attack TN.
+92. **Memory (CR 207):** active memory counts only loaded programs; the house icon puts a program in
+    storage only. Storage memory (every program) is now tracked against the deck's Storage Memory.
+    Only loaded utilities are offered for attacks or count as Armor.
+93. **Detection Factor:** a loaded Sleaze program counts (the higher of it and the Sleaze box). The
+    Sleaze tooltip no longer calls it a Deception program.
+94. **Matrix Initiative display** uses base Reaction, as the roll already did (CR 223). Response
+    Increase over 3 is flagged (CR 207).
+95. **IC types (CR 227–230, MTX 103–108):** grouped by grade, with the four crippler and four ripper
+    kinds, tar pit and lethal/non-lethal black IC, plus the Matrix sourcebook's data bomb, pavlov,
+    scout, trace, cerebropathic and psychotropic IC. Old "Marker", "Crippler" and "Ripper" IC map to a
+    book type. The IC attack card names the type and warns when it isn't a killer-style attack.
+96. **Simsense overload (CR 226–227):** after white or gray IC damages a decker's icon (not Deadly),
+    a card asks for a Willpower Test (TN 2 / 3 / 5 for Light / Moderate / Serious); a failure offers a
+    Light Stun box.
+97. **Security codes (CR 203):** the host sheet offers Blue, Green, Orange and Red only; a host set
+    to the old "Black" shows a warning. Host sheet page labels corrected (CR 210–212).

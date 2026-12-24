@@ -1785,18 +1785,20 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
     const deck     = sys.orthodoxDeck    ?? {};
     const run      = sys.orthodoxRunState ?? {};
     const intl     = sys.attributes?.intelligence?.value ?? 0;
-    const reaction = sys.attributes?.reaction?.value ?? 0;
+    // Matrix Initiative uses the persona's Reaction: wired reflexes and other physical
+    // enhancements don't apply (SR3 p.223), so start from base Reaction.
+    const reaction = sys.attributes?.reaction?.base ?? 0;
 
     const mccp     = deck.mccp     ?? 0;
     const masking  = deck.masking  ?? 0;
     const sleaze   = deck.sleazeRating ?? 0;
+    const sleazeUsed = actor.orthoSleaze?.() ?? sleaze;
     const resp     = deck.responseIncrease ?? 0;
 
     // Derived
     const hackingPool    = mccp > 0 ? Math.floor((intl + mccp) / 3) : 0;
-    const detectFactor   = sleaze > 0
-      ? Math.ceil((masking + sleaze) / 2)
-      : Math.ceil(masking / 2);
+    const detectFactor   = actor.orthoDetectionFactor?.()
+      ?? (sleaze > 0 ? Math.ceil((masking + sleaze) / 2) : Math.ceil(masking / 2));
     const matrixReaction = reaction + resp * 2;
     const initDice       = 1 + resp;
 
@@ -1806,8 +1808,10 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
     const respMax       = mccp > 0 ? Math.floor(mccp / 4) : 0;
     const personaWarn   = mccp > 0 && personaTotal > personaMax
       ? `<span style="color:var(--sr-red);font-size:10px"> Total exceeds MPCP×3 (${personaMax})</span>` : '';
-    const respWarn      = mccp > 0 && resp > respMax
-      ? `<span style="color:var(--sr-red);font-size:10px"> Exceeds MPCP÷4 (${respMax})</span>` : '';
+    // Response Increase: at most MPCP ÷ 4, and never above 3 (SR3 p.207).
+    const respCap       = Math.min(3, respMax);
+    const respWarn      = mccp > 0 && resp > respCap
+      ? `<span style="color:var(--sr-red);font-size:10px"> Exceeds ${respCap === 3 && respMax > 3 ? 'the maximum of 3' : `MPCP÷4 (${respMax})`}</span>` : '';
 
     // Run state. The alert status belongs to the host (SR3 p.211): shown here, set on the host.
     const tally       = run.securityTally ?? 0;
@@ -1877,7 +1881,7 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
 
       <h3 class="section-hdr">Utilities (Active)</h3>
       <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:6px">
-        ${_stat('Sleaze', 'sleazeRating', sleaze, 'Sleaze utility rating — raises your Detection Factor: ⌈(Masking + Sleaze) ÷ 2⌉. A Deception program by any other name.')}
+        ${_stat('Sleaze', 'sleazeRating', sleaze, 'Sleaze utility rating: Detection Factor = ⌈(Masking + Sleaze) ÷ 2⌉ (SR3 p.207, 221). A loaded Sleaze program counts too: the higher rating is used.')}
       </div>
       ${this._orthodoxProgramList(actor, sys)}
 
@@ -1889,11 +1893,11 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
             <button type="button" class="btn-xs" data-action="refreshHackingPool"
               data-tooltip="Refresh the Hacking Pool (it also refreshes when combat ends)">↺</button></span>
         </div>
-        <div class="derived-block" title="Detection Factor = ⌈(Masking + Sleaze) ÷ 2⌉ (or ½ Masking if no Sleaze). The host rolls its Security Value dice vs this TN.">
+        <div class="derived-block" title="Detection Factor = ⌈(Masking + Sleaze ${sleazeUsed}) ÷ 2⌉, or ½ Masking with no Sleaze (SR3 p.207). The host rolls its Security Value dice against it.">
           <span class="derived-label">Detect. Factor</span>
           <span class="derived-value">${detectFactor}</span>
         </div>
-        <div class="derived-block" title="Matrix Initiative = (Reaction + Response×2) + (1 + Response)d6. Wired reflexes and other physical enhancements do not apply.">
+        <div class="derived-block" title="Matrix Initiative = (Reaction + Response×2) + (1 + Response)d6 (SR3 p.223). Wired reflexes and other physical enhancements do not apply, so this uses base Reaction.">
           <span class="derived-label">Matrix Init.</span>
           <span class="derived-value">${matrixReaction} + ${initDice}d6</span>
         </div>
@@ -1942,6 +1946,12 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
   _orthodoxProgramList(actor, sys) {
     const programs = actor.items.filter(i => i.type === 'program');
     const memAvail = sys.orthodoxDeck?.activeMemory ?? 0;
+    const storeAvail = sys.orthodoxDeck?.storageMemory ?? 0;
+    const isStored = p => !!p.getFlag('The2ndChumming3e', 'stored');
+    const progSize = p => { const r = p.system.rating ?? 0; return r * r * (p.system.multiplier ?? 0); };
+    // Every utility sits in storage memory; only the loaded ones use active memory (SR3 p.207).
+    const storeUsed = programs.reduce((sum, p) => sum + progSize(p), 0);
+    const storeOver = storeAvail > 0 && storeUsed > storeAvail;
 
     const CAT_LABELS = { utility: 'Utility', comms: 'Comms', attack: 'Attack', defense: 'Defense' };
     const CAT_COLORS = {
@@ -1951,10 +1961,7 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
       defense:  'var(--sr-green)',
     };
 
-    const memUsed = programs.reduce((sum, p) => {
-      const r = p.system.rating ?? 0, m = p.system.multiplier ?? 0;
-      return sum + (r * r * m);
-    }, 0);
+    const memUsed = programs.filter(p => !isStored(p)).reduce((sum, p) => sum + progSize(p), 0);
     const memOver = memAvail > 0 && memUsed > memAvail;
 
     const rows = programs.length
@@ -1964,8 +1971,8 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
           const r    = p.system.rating ?? 0;
           const size = r > 0 ? r * r * mult : 0;
           return `
-            <div class="item-row" data-item-id="${p.id}">
-              <span class="item-name" style="cursor:pointer" data-action="itemEdit" data-item-id="${p.id}">${p.name}</span>
+            <div class="item-row" data-item-id="${p.id}" style="${isStored(p) ? 'opacity:.55' : ''}">
+              <span class="item-name" style="cursor:pointer" data-action="itemEdit" data-item-id="${p.id}">${p.name}${isStored(p) ? ' <span style="font-size:10px;color:var(--sr-muted)">(storage only)</span>' : ''}</span>
               <span class="item-cell" style="font-size:10px;color:${CAT_COLORS[cat] ?? 'var(--sr-muted)'}">
                 ${CAT_LABELS[cat] ?? cat}
               </span>
@@ -1977,7 +1984,7 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
               <span class="item-cell" style="font-size:11px;color:var(--sr-muted);" title="Active memory used = Rating² × ${mult} Mp">
                 ${size > 0 ? `${size} Mp` : `×${mult}`}
               </span>
-              ${this._itemControls(p.id, false, null, false)}
+              ${this._itemControls(p.id, false, null, isStored(p))}
             </div>`;
         }).join('')
       : `<p class="empty-list">No programs loaded.</p>`;
@@ -1987,6 +1994,12 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
            Active memory: <strong>${memUsed}</strong> / ${memAvail} Mp${memOver ? ' — OVER CAPACITY' : ' used'}
          </div>`
       : `<div style="font-size:11px;color:var(--sr-dim);margin-bottom:6px">Set Active Memory above to track capacity.</div>`;
+    const storeBar = storeAvail > 0
+      ? `<div style="font-size:11px;margin-bottom:6px;${storeOver ? 'color:var(--sr-red);font-weight:bold' : 'color:var(--sr-muted)'}">
+           Storage memory: <strong>${storeUsed}</strong> / ${storeAvail} Mp${storeOver ? ' — OVER CAPACITY' : ' used'}
+           <span data-tooltip="Every program is kept in storage memory; the house icon takes one out of active memory (SR3 p.207)">ⓘ</span>
+         </div>`
+      : '';
 
     return `
       <div style="margin-bottom:10px">
@@ -2006,6 +2019,7 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
         </div>
         ${rows}
         ${memBar}
+        ${storeBar}
       </div>`;
   }
 
@@ -2023,9 +2037,7 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
 
     const crashBadge = cm >= max
       ? `<span style="color:var(--sr-red);font-size:11px;font-weight:bold;margin-left:8px">⚡ CRASHED — Dumpshock!</span>`
-      : (cm >= 8 ? `<span style="color:var(--sr-amber);font-size:11px;margin-left:8px">+3 TN to all tests</span>`
-        : cm >= 6 ? `<span style="color:var(--sr-amber);font-size:11px;margin-left:8px">+2 TN to all tests</span>`
-        : cm >= 3 ? `<span style="color:var(--sr-amber);font-size:11px;margin-left:8px">+1 TN to all tests</span>` : '');
+      : (cm >= 1 ? `<span style="color:var(--sr-amber);font-size:11px;margin-left:8px">+${game.sr3e.SR3EActor.orthoCMMod(cm)} TN to Matrix tests</span>` : '');
 
     return `
       <h3 class="section-hdr">Matrix Condition Monitor</h3>
@@ -2044,7 +2056,7 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
         </div>
       </div>
       <div style="font-size:11px;color:var(--sr-muted);margin-bottom:10px">
-        Damage: 3/6/8/10 boxes = +1/+2/+3 TN or crash. Click boxes or use L/M/S/D buttons to apply damage.
+        Standard Condition Monitor (SR3 p.125, 226): 1 / 3 / 6 boxes = +1 / +2 / +3 TN on Matrix tests, 10 = crashed. Click boxes or use L/M/S/D.
       </div>`;
   }
 

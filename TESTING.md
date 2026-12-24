@@ -418,4 +418,11 @@ persona Bod 4, Computer 5, and Attack-S 4 and Armor 2 programs, logged on to the
 - [ ] 🌐 **28h.** 1 vs 4: staged down to 4M; 1 vs 6: 4L; a Light attack 1 vs 3: no damage; 0 attack hits: a miss with no resistance roll.
 - [ ] 🌐 **28i.** IC sheet **Attack**: TN 4 (Orange, Intruding), Serious, the decker's Bod 4 and Armor 2 filled in. The card's resistance TN is 4 (Power 6 − Armor 2). 3 IC hits vs 4: **not staged → 6S**; Assign fills 6 boxes on the decker's Matrix Condition Monitor.
 - [ ] 🌐 **28j.** Hover the IC attack, IC assign and decker assign buttons: CR 222/226. In a Defragged game the cybercombat button still shows MD 26.
-- [ ] **28k.** Look over the new dialogs, cards and the IC sheet's Condition Monitor for layout and readability.
+- [ ] 🌐 **28k.** Put 3 boxes on the decker's Matrix Condition Monitor: the System Test and attack TNs go up by 2.
+- [ ] 🌐 **28l.** Set Active Memory 200 and Storage Memory 500, and click the house icon on Attack-S: active memory shows 12 Mp, storage 76 Mp, the row says "storage only", and Cybercombat no longer offers Attack-S.
+- [ ] 🌐 **28m.** Add a Sleaze-6 program: the System Test card's host TN (Detection Factor) is 5.
+- [ ] 🌐 **28n.** Response Increase 1: Matrix Init on the sheet shows base Reaction + 2, + 2d6 (wired reflexes don't count).
+- [ ] 🌐 **28o.** IC sheet: the type list is grouped White / Gray / Black with the crippler and ripper kinds, tar pit and black IC. An old "Marker" IC shows as Crippler (Marker), and its attack dialog warns it doesn't do standard icon damage.
+- [ ] 🌐 **28p.** After assigning killer IC damage, a **Simsense overload** card asks for Willpower (TN 5 for Serious); a failure offers 1 Stun box. Black IC damage brings no such card.
+- [ ] 🌐 **28q.** Host sheet security codes are Blue, Green, Orange, Red; an old "Black" host shows a warning.
+- [ ] **28r.** Look over the new dialogs, cards, the IC sheet's Condition Monitor and the memory lines for layout and readability.

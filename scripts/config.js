@@ -628,6 +628,46 @@ export function getSpecializationsForSkill(category, skillName) {
 // Main SR3E config export
 // ---------------------------------------------------------------------------
 
+/**
+ * Orthodox IC types and their grade. Core rulebook (SR3 pp.227–230): cripplers (acid, binder,
+ * jammer, marker), killer, probe, scramble, tar baby (white); blaster, rippers (acid-rip,
+ * bind-rip, jam-rip, mark-rip), sparky, tar pit (gray); lethal and non-lethal black IC.
+ * Shadowrun Matrix (MTX 103–108): data bomb, pavlov, scout (white), trace (white/gray hybrid),
+ * cerebropathic and psychotropic black IC. `damage`: fights like killer IC (standard icon damage).
+ */
+export const ORTHO_IC_TYPES = [
+  { name: 'Crippler (Acid)',    grade: 'White' },
+  { name: 'Crippler (Binder)',  grade: 'White' },
+  { name: 'Crippler (Jammer)',  grade: 'White' },
+  { name: 'Crippler (Marker)',  grade: 'White' },
+  { name: 'Killer',             grade: 'White', damage: true },
+  { name: 'Probe',              grade: 'White' },
+  { name: 'Scramble',           grade: 'White' },
+  { name: 'Tar Baby',           grade: 'White' },
+  { name: 'Data Bomb',          grade: 'White', src: 'MTX 103' },
+  { name: 'Pavlov',             grade: 'White', src: 'MTX 104' },
+  { name: 'Scout',              grade: 'White', src: 'MTX 104' },
+  { name: 'Trace',              grade: 'Gray',  src: 'MTX 105' },
+  { name: 'Blaster',            grade: 'Gray',  damage: true },
+  { name: 'Ripper (Acid-Rip)',  grade: 'Gray' },
+  { name: 'Ripper (Bind-Rip)',  grade: 'Gray' },
+  { name: 'Ripper (Jam-Rip)',   grade: 'Gray' },
+  { name: 'Ripper (Mark-Rip)',  grade: 'Gray' },
+  { name: 'Sparky',             grade: 'Gray',  damage: true },
+  { name: 'Tar Pit',            grade: 'Gray' },
+  { name: 'Lethal Black IC',    grade: 'Black', damage: true },
+  { name: 'Non-Lethal Black IC', grade: 'Black', damage: true },
+  { name: 'Cerebropathic Black IC', grade: 'Black', damage: true, src: 'MTX 107' },
+  { name: 'Psychotropic Black IC',  grade: 'Black', src: 'MTX 108' },
+];
+
+/** An Orthodox IC type's entry; older names ('Marker', 'Crippler', 'Ripper') map to the list. */
+export function orthoICType(name) {
+  const n = name ?? '';
+  const legacy = { Marker: 'Crippler (Marker)', Crippler: 'Crippler (Acid)', Ripper: 'Ripper (Acid-Rip)' };
+  return ORTHO_IC_TYPES.find(t => t.name === (legacy[n] ?? n)) ?? null;
+}
+
 export const SR3E = {
   metatypes: [
     { value: 'human', label: 'Human' },

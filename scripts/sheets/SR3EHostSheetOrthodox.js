@@ -1,7 +1,9 @@
 // SR3E Host Sheet — Orthodox SR3 matrix rules
 // Registered in place of SR3EHostSheet when game setting matrixRuleset === 'orthodox'.
 
-const SEC_CODES  = ['Blue', 'Green', 'Orange', 'Red', 'Black'];
+// Security Codes (SR3 p.203): Blue, Green, Orange, Red. 'Black' isn't in the books; older
+// hosts set to it show a warning until another code is picked.
+const SEC_CODES  = ['Blue', 'Green', 'Orange', 'Red'];
 const SEC_COLORS = {
   Blue:   '#3377cc',
   Green:  '#00aa44',
@@ -107,6 +109,8 @@ export class SR3EHostSheetOrthodox extends foundry.applications.sheets.ActorShee
   _buildHeader(actor, sys) {
     const code  = sys.orthodoxSecurityCode ?? 'Green';
     const alert = _alertOf(sys);
+    const badCode = SEC_CODES.includes(code) ? '' : `<span style="color:var(--sr-red);font-size:11px;margin-left:4px"
+      data-tooltip="Security Codes are Blue, Green, Orange and Red (SR3 p.203)">⚠ "${code}" isn't a security code: pick one</span>`;
 
     const codeBtns = SEC_CODES.map(c => {
       const active = c === code;
@@ -138,7 +142,7 @@ export class SR3EHostSheetOrthodox extends foundry.applications.sheets.ActorShee
             style="font-size:16px;font-weight:bold;background:none;border:none;color:var(--sr-text);width:100%;padding:0;">
           <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:5px;align-items:center;">
             <span style="font-size:11px;color:var(--sr-muted);margin-right:2px;">Security:</span>
-            ${codeBtns}
+            ${codeBtns}${badCode}
             <span style="font-size:11px;color:var(--sr-muted);margin-left:8px;margin-right:2px;">Alert:</span>
             ${alertBtns}
           </div>
@@ -200,7 +204,7 @@ export class SR3EHostSheetOrthodox extends foundry.applications.sheets.ActorShee
           <h3 style="font-size:12px;color:var(--sr-accent);margin:0 0 8px;
                      text-transform:uppercase;letter-spacing:.06em;">Security Value</h3>
           <p style="font-size:11px;color:var(--sr-dim);margin:0 0 8px;">
-            Dice pool for IC attack tests and IC damage resistance tests (SR3 p.223).
+            Dice pool for IC attack tests and IC damage resistance tests (SR3 p.212).
           </p>
           <div style="display:flex;align-items:center;gap:10px;">
             <input type="number" name="system.orthodoxSecurityValue"
@@ -319,7 +323,7 @@ export class SR3EHostSheetOrthodox extends foundry.applications.sheets.ActorShee
             <h3 style="font-size:12px;color:${secColor};margin:0;
                        text-transform:uppercase;letter-spacing:.06em;">Security Sheaf</h3>
             <p style="font-size:11px;color:var(--sr-dim);margin:2px 0 0;">
-              Tally threshold → triggered event (SR3 p.222). GM applies these manually.
+              Tally threshold → triggered event (SR3 p.210–211). GM applies these manually.
             </p>
           </div>
           <button type="button" data-action="addTriggerStep"

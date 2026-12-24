@@ -1,3 +1,4 @@
+import { ORTHO_IC_TYPES, orthoICType } from '../config.js';
 // SR3E IC Sheet — Orthodox SR3 matrix rules (SR3 Core p.212–223)
 // Registered in place of SR3EICSheet when game setting matrixRuleset === 'orthodox'.
 //
@@ -22,10 +23,8 @@ const DAMAGE_LEVEL = { Blue: 'Moderate', Green: 'Moderate', Orange: 'Serious', R
 // SR3 Core p.223 — Cybercombat Target Numbers (TN for IC to hit an intruder)
 const TN_VS_INTRUDER = { Blue: 6, Green: 5, Orange: 4, Red: 3 };
 
-const ORTH_IC_TYPES = [
-  'Probe', 'Trace', 'Blaster', 'Crippler', 'Tar Baby',
-  'Scramble', 'Killer', 'Ripper', 'Marker', 'Sparky',
-];
+// IC types by grade, from the core rulebook and Shadowrun Matrix (config.js ORTHO_IC_TYPES).
+const ORTH_IC_TYPES = ORTHO_IC_TYPES.map(t => t.name);
 
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -92,9 +91,13 @@ export class SR3EICSheetOrthodox extends foundry.applications.sheets.ActorSheetV
   }
 
   _buildHeader(actor, sys) {
-    const icType   = sys.orthodoxIcType ?? 'Probe';
-    const typeOpts = ORTH_IC_TYPES.map(t =>
-      `<option value="${t}" ${t === icType ? 'selected' : ''}>${t}</option>`).join('');
+    const raw      = sys.orthodoxIcType ?? 'Probe';
+    const icType   = orthoICType(raw)?.name ?? raw;
+    // Grouped by grade; a type not in the books (older IC) stays selectable so nothing is lost.
+    const group = g => `<optgroup label="${g} IC">${ORTHO_IC_TYPES.filter(t => t.grade === g).map(t =>
+      `<option value="${t.name}" ${t.name === icType ? 'selected' : ''}>${t.name}${t.src ? ` (${t.src})` : ''}</option>`).join('')}</optgroup>`;
+    const typeOpts = (ORTH_IC_TYPES.includes(icType) ? '' : `<option value="${icType}" selected>${icType} (not a book type)</option>`)
+      + group('White') + group('Gray') + group('Black');
 
     const proactive = sys.orthodoxProactive ?? true;
 

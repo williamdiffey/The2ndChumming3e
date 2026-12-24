@@ -958,6 +958,11 @@ The character sheet (`SR3EActorSheet`) renders its Matrix tab differently depend
 - `_orthoResolveHit`: 0 attack hits = miss; otherwise `SR3EItem.netStage` on attack − resistance
   hits (tie = base damage). Boxes L1 M3 S6 D10 (`_orthoBoxes`); IC use `woundValue` (10-box
   monitor in Orthodox), deckers `orthodoxMatrixCM`.
+- Condition Monitor modifier `orthoCMMod(boxes)`: 1/3/6 boxes = +1/+2/+3 TN (CR 125), on Matrix
+  tests but not Damage Resistance. `orthoLoadedPrograms()` = programs without the `stored` flag;
+  `orthoSleaze()` / `orthoDetectionFactor()` use loaded Sleaze programs too.
+- IC types and grades: `ORTHO_IC_TYPES` / `orthoICType()` in config.js (core + MTX). Simsense
+  overload (`_postSimsenseOverload`) follows persona damage from white or gray IC.
 - Browser tests: `tests/e2e/specs/orthodox.mjs` (runs last; switches the world to Orthodox with
   `H.setMatrixRuleset` and back).
 

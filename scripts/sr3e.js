@@ -2237,6 +2237,16 @@ Hooks.on('renderChatMessageHTML', (message, html, _data) => {
     });
   });
 
+  html.querySelectorAll('.sr-overload-btn').forEach((btn, i) => {
+    if (!_checkBtn(btn, mid, 'overload', i)) return;
+    btn.addEventListener('click', async event => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!_claimBtn(btn, mid, 'overload', i)) return;
+      await SR3EActor.handleSimsenseOverload(btn);
+    });
+  });
+
   html.querySelectorAll('.sr-occ-assign-btn').forEach((btn, i) => {
     if (!_checkBtn(btn, mid, 'occassign', i)) return;
     btn.addEventListener('click', async event => {
