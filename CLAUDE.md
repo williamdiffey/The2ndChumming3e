@@ -993,6 +993,9 @@ The character sheet (`SR3EActorSheet`) renders its Matrix tab differently depend
   −1 TN). Blaster/sparky dumps are in `handleOrthodoxICAssign` (`_postMpcpAttack`, `_postSparky` →
   `handleSparky`). `rollOrthodoxICEffect()` (IC sheet ✴) runs tar baby/pit (`handleTarCrash`
   marks the utility `stored`), scramble, data bomb and Pavlov. Trace finish: `handleTraceDone`.
+- UV hosts (MTX 48–49): the host's flag `orthoUV`; `SR3EHostSheetOrthodox.uvPanel(sys)` lists the
+  rules, `actor.rollOrthodoxUVJackOut()` is the jack-out test. Paydata (MTX 50):
+  `orthoPaydata({code, sv, d6})` in config.js; the book prints no Blue 4 (read as no defense).
 - Orthodox program compendium: `scripts/macros/populate-odm-programs.js` is the source (book text
   paraphrased with a page per entry, ids `sr3eodmprog000NN`); rebuild it in the test Foundry and copy
   `packs/sr3e-odm-programs` back with an empty LOCK.

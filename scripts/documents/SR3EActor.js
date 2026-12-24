@@ -7391,6 +7391,38 @@ _prepareCharacter(sys, attr) {
     });
   }
 
+  /**
+   * Jacking out of an Ultraviolet host (MTX 49): Willpower (Security Value + 4) Test, −2 TN with
+   * ICCM. Success jacks the decker out with a (Security Value + 4)D Stun dumpshock (ICCM: Power −2,
+   * level S); failure leaves him in.
+   */
+  async rollOrthodoxUVJackOut() {
+    const host = game.actors.get(this.system.orthodoxRunState?.currentHostId ?? '');
+    if (!host?.getFlag('The2ndChumming3e', 'orthoUV')) return void ui.notifications.warn('Only an Ultraviolet host needs a jack-out test (MTX 49).');
+    const sv    = host.system.orthodoxSecurityValue ?? 0;
+    const iccm  = !!this.orthoInterface?.().iccm;
+    const wil   = this.system.attributes?.willpower?.value ?? 0;
+    const tn    = Math.max(2, sv + 4 - (iccm ? 2 : 0));
+    const r     = await SR3EActor._resolveOrthoRoll(this, wil, tn, `${this.name}: jack out of ${host.name}`);
+    const out   = r.successes > 0;
+    const power = sv + 4 - (iccm ? 2 : 0);
+    const level = iccm ? 'S' : 'D';
+    await ChatMessage.create({
+      speaker: ChatMessage.getSpeaker({ actor: this }),
+      content: `<div class="sr-roll-card sr-miji-card">
+        <div class="sr-roll-header">⏏ ${this.name}: jacking out of ${host.name} (UV)</div>
+        <div class="sr-miji-result-grid"><div>Willpower ${wil} vs TN ${tn}${iccm ? ' (ICCM −2)' : ''}: ${r.successes} success${r.successes !== 1 ? 'es' : ''}<br>${SR3EActor._orthoDiceHtml(r)}</div></div>
+        <div class="sr-staging-result">${out ? `Out — and a ${power}${level} Stun dumpshock follows (MTX 49).` : 'Still trapped in the host: try again next action (MTX 49).'}</div>
+      </div>`,
+      style: CONST.CHAT_MESSAGE_STYLES.ROLL,
+    });
+    if (!out) return;
+    await this.update({ 'system.orthodoxRunState.currentHostId': '', 'system.orthodoxRunState.securityTally': 0 });
+    await this.unsetFlag('The2ndChumming3e', 'suppressedIC');
+    await SR3EActor._postDumpshockCard(this, { power, level, orthodox: true, header: '⚡ UV dumpshock', sourceActorId: host.id,
+      lead: `<div style="font-size:11px;color:var(--sr-muted)">Jacking out of an Ultraviolet host: (Security Value + 4)D Stun${iccm ? ', ICCM: Power −2 and Serious' : ''} (MTX 49).</div>` });
+  }
+
   /** Release one suppressed IC: Detection Factor +1, security tally + its rating (SR3 p.212). */
   async orthoReleaseSuppressed(icId) {
     const list = this.orthoSuppressed();

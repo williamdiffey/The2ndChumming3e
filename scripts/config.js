@@ -811,6 +811,40 @@ export function orthoGenerateSheaf({ code = 'Green', sv = 4, count = 8, d6 = () 
   return steps;
 }
 
+/**
+ * Random paydata (MTX 50). Paydata Points Table: Blue 1D6 − 1 points of 2D6 × 20 Mp, Green
+ * 2D6 − 2 of 2D6 × 15, Orange 2D6 of 2D6 × 10, Red 2D6 + 2 of 2D6 × 5. Each file's defense comes
+ * from the Paydata File Defenses Table (1D6; a data bomb is Pavlov on 5–6 of a further 1D6, a worm
+ * is rolled on the Worm Table, MTX 116). The book prints no Blue result for a 4: it's read as no
+ * defense. The book gives no rating for these defenses: IC take the IC Rating Table (MTX 116) and
+ * worms 1D6 + 3, as on the Nasty Surprises Table.
+ */
+export const ORTHO_PAYDATA = {
+  Blue:   { points: d6 => d6() - 1,         mult: 20, def: [0, 0, 0, 0, 'S', 'S'] },
+  Green:  { points: d6 => d6() + d6() - 2,  mult: 15, def: [0, 0, 'S', 'S', 'B', 'B'] },
+  Orange: { points: d6 => d6() + d6(),      mult: 10, def: [0, 'S', 'S', 'B', 'B', 'W'] },
+  Red:    { points: d6 => d6() + d6() + 2,  mult: 5,  def: ['S', 'S', 'B', 'B', 'W', 'W'] },
+};
+export function orthoPaydata({ code = 'Green', sv = 4, d6 = () => 1 + Math.floor(Math.random() * 6) } = {}) {
+  const t = ORTHO_PAYDATA[code] ?? ORTHO_PAYDATA.Green;
+  const points = Math.max(0, t.points(d6));
+  const icRating = () => orthoICRating(sv, d6() + d6());
+  const files = [];
+  for (let i = 0; i < points; i++) {
+    const size = (d6() + d6()) * t.mult;
+    const k = t.def[d6() - 1];
+    let defense = 'No defense';
+    if (k === 'S') defense = `Scramble IC-${icRating()}`;
+    else if (k === 'B') defense = `${d6() <= 4 ? 'Data Bomb' : 'Pavlov'}-${icRating()}`;
+    else if (k === 'W') {
+      const w = d6() + d6();
+      defense = `${w <= 3 ? 'Crashworm' : w <= 5 ? 'Deathworm' : w <= 8 ? 'Dataworm' : w <= 10 ? 'Tapeworm' : 'Ringworm'}-${d6() + 3}`;
+    }
+    files.push({ size, defense });
+  }
+  return { points, files };
+}
+
 /** Nasty Surprises Table (MTX 116): roll 2D6 for an esoteric security feature. */
 export function orthoNastySurprise(d6 = () => 1 + Math.floor(Math.random() * 6)) {
   const r = d6() + d6();

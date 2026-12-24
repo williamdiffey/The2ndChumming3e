@@ -102,6 +102,7 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
         releaseSuppressed:       SR3EActorSheet._onReleaseSuppressed,
         rollOrthodoxManeuver:    SR3EActorSheet._onRollOrthodoxManeuver,
         rollOrthodoxMedic:       SR3EActorSheet._onRollOrthodoxMedic,
+        rollOrthodoxUVJackOut:   SR3EActorSheet._onRollOrthodoxUVJackOut,
         awardKarma:              SR3EActorSheet._onAwardKarma,
         spendKarmaCalculator:    SR3EActorSheet._onSpendKarmaCalculator,
         useNodePrompt:           SR3EActorSheet._onUseNodePrompt,
@@ -1981,6 +1982,17 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
                 ${(actor.system.orthodoxMatrixCM?.value ?? 0) > 0 ? '' : 'disabled'}>🩹 Medic</button>
       </div>
       ${!currentHost ? `<div style="font-size:11px;color:var(--sr-muted);margin-bottom:8px">Log on to a host to enable matrix actions.</div>` : ''}
+      ${currentHost?.getFlag('The2ndChumming3e', 'orthoUV') ? (() => {
+        const d = sys.orthodoxDeck ?? {};
+        return `<div style="margin-bottom:8px;padding:6px 8px;border:1px solid #7a3fc2;border-radius:4px;font-size:11px">
+          <strong style="color:#a070e0">🟪 Ultraviolet host (MTX 48–49)</strong> — physical rules apply. UV attributes:
+          Body ${d.bod ?? 0} · Quickness ${d.evasion ?? 0} · Strength ${d.bod ?? 0} (from Bod / Evasion / Bod); Charisma,
+          Intelligence and Willpower unchanged. Only Hacking Pool (and Task Pool for technical tasks); all damage goes to the
+          meat body. The host's sheet lists the rest.
+          <button type="button" class="btn-xs" data-action="rollOrthodoxUVJackOut"
+            data-tooltip="Willpower (Security Value + 4) Test, −2 with ICCM; success jacks out with a (Security Value + 4)D Stun dumpshock (MTX 49)">⏏ Jack out</button>
+        </div>`;
+      })() : ''}
 
       ${mccp > 0 ? this._orthodoxMatrixCMTrack(sys) : ''}
 
@@ -3201,6 +3213,11 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
       ],
     });
     if (!chosen) return;
+    // UV hosts take a cyberterminal with a hot ASIST only (MTX 48): warn, don't block.
+    if (game.actors.get(chosen)?.getFlag('The2ndChumming3e', 'orthoUV')
+        && (actor.orthoInterface?.().asist === 'cold' || actor.system.matrixUserMode === 'TRM')) {
+      ui.notifications.warn(`${game.actors.get(chosen).name} is an Ultraviolet host: a cold ASIST or tortoise-mode connection simply fails (MTX 48).`);
+    }
     await actor.update({ 'system.orthodoxRunState.currentHostId': chosen, 'system.orthodoxRunState.securityTally': 0, 'system.orthodoxRunState.alertLevel': 'none' });
     // Suppressed IC can't be held in a system the decker has left (SR3 p.212).
     await actor.unsetFlag('The2ndChumming3e', 'suppressedIC');
@@ -3622,6 +3639,10 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
 
   static async _onRollOrthodoxMedic(_ev, _target) {
     await this.actor.rollOrthodoxMedic();
+  }
+
+  static async _onRollOrthodoxUVJackOut(_ev, _target) {
+    await this.actor.rollOrthodoxUVJackOut();
   }
 
   static async _onUseNodePrompt(_ev, target) {

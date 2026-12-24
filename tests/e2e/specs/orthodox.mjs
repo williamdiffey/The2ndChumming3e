@@ -767,6 +767,62 @@ describe('Matrix — Orthodox (SR3 pp.207–226)', () => {
     assert.equal(await H.actorData(page, ic, a => a.system.woundValue), 10);
   });
 
+  test('28af: Ultraviolet hosts — hot ASIST only, UV attributes, jack-out test and dumpshock; random paydata (MTX 48–50)', async () => {
+    await fresh();
+    await page.evaluate(([h]) => game.actors.get(h).update({ 'system.orthodoxSecurityValue': 2 }), [host]);
+    // Mark the host Ultraviolet from its sheet; roll paydata from there too.
+    const hs = await H.openSheet(page, host);
+    await hs.locator('[data-action="toggleUV"]').click();
+    await page.waitForFunction(h => game.actors.get(h).getFlag('The2ndChumming3e', 'orthoUV') === true, host);
+    await hs.locator('[data-action="rollPaydata"]').waitFor();
+    let before = await H.messageCount(page);
+    await hs.locator('[data-action="rollPaydata"]').click();
+    const pay = await H.nextMessage(page, before);
+    assert.match(pay.text, /Orange host: \d+ Paydata Points?/);
+    assert.match(pay.text, /5,000¥/);
+    await page.evaluate(id => game.actors.get(id).sheet.close(), host);
+    // A cold-ASIST decker logging on gets a warning (not a block).
+    await page.evaluate(d => game.actors.get(d).setFlag('The2ndChumming3e', 'orthoInterface', { asist: 'cold' }), decker);
+    await page.evaluate(d => game.actors.get(d).update({ 'system.orthodoxRunState.currentHostId': '' }), decker);
+    const sheet = await H.openSheet(page, decker);
+    await sheet.locator('nav.sheet-tabs [data-tab="matrix"]').click();
+    await H.clearNotes(page);
+    await sheet.locator('[data-action="setOrthoHost"]').click();
+    const logon = await H.dialog(page, 'Log On To Host');
+    await logon.locator('#ortho-host-sel').selectOption(host);
+    await H.press(logon, 'Log On');
+    await page.waitForFunction(([d, h]) => game.actors.get(d).system.orthodoxRunState.currentHostId === h, [decker, host]);
+    assert.ok((await H.notes(page)).some(n => /Ultraviolet host: a cold ASIST or tortoise-mode connection simply fails/.test(n.msg)));
+    // The Matrix tab shows UV attributes from the persona (Body = Bod 4, Quickness = Evasion 4).
+    const uv = sheet.locator('[data-action="rollOrthodoxUVJackOut"]');
+    await uv.waitFor();
+    assert.match(await sheet.locator('.tab[data-tab="matrix"]').innerText(), /Body 4 · Quickness 4 · Strength 4/);
+    await page.evaluate(id => game.actors.get(id).sheet.close(), decker);
+    // Jacking out: Willpower 4 vs SV 2 + 4 = 6. All fail → still in.
+    await page.evaluate(d => game.actors.get(d).unsetFlag('The2ndChumming3e', 'orthoInterface'), decker);
+    await H.rig(page, [1, 2, 3, 4]);
+    before = await H.messageCount(page);
+    await page.evaluate(id => game.actors.get(id).rollOrthodoxUVJackOut(), decker);
+    let out = await H.nextMessage(page, before);
+    assert.match(out.text, /Willpower 4 vs TN 6: 0 successes/);
+    assert.match(out.text, /Still trapped/);
+    // One success → out, logged off, and a 6D Stun dumpshock.
+    await H.rig(page, [6, 2, 2, 2]);
+    before = await H.messageCount(page);
+    await page.evaluate(id => game.actors.get(id).rollOrthodoxUVJackOut(), decker);
+    await H.waitForMessage(page, /a 6D Stun dumpshock follows/, { after: before });
+    await H.waitForMessage(page, /UV dumpshock[\s\S]*6D Stun/, { after: before });
+    assert.equal(await H.actorData(page, decker, a => a.system.orthodoxRunState.currentHostId), '');
+    // With ICCM: TN 4, and the dumpshock is (SV + 2)S.
+    await page.evaluate(([d, h]) => game.actors.get(d).update({ 'system.orthodoxRunState.currentHostId': h }), [decker, host]);
+    await page.evaluate(d => game.actors.get(d).setFlag('The2ndChumming3e', 'orthoInterface', { asist: 'hot', iccm: true }), decker);
+    await H.rig(page, [4, 2, 2, 2]);
+    before = await H.messageCount(page);
+    await page.evaluate(id => game.actors.get(id).rollOrthodoxUVJackOut(), decker);
+    await H.waitForMessage(page, /Willpower 4 vs TN 4 \(ICCM −2\): 1 success[\s\S]*a 4S Stun dumpshock/, { after: before });
+    await H.waitForMessage(page, /UV dumpshock[\s\S]*4S Stun/, { after: before });
+  });
+
   test('28s: the Orthodox program compendium follows the books, with a page on every entry (SR3 p.220–222, MTX 70–75)', async () => {
     const r = await page.evaluate(async () => {
       const docs = await game.packs.get('The2ndChumming3e.sr3e-odm-programs').getDocuments();

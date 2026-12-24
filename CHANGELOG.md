@@ -369,3 +369,9 @@ bump, new world setting, data-model change).
     IC that crashes a deck makes a Sparky Test against the MPCP and does (rating)M damage to the
     decker. A ✴ button on the IC sheet runs tar baby and tar pit against a loaded utility, scramble
     against the decker's Computer skill, and detonates data bombs and Pavlov.
+110. **Ultraviolet hosts and paydata (MTX 48–50):** a UV button on the Orthodox host sheet marks a
+    host Ultraviolet and lists its rules. Logging on with a cold ASIST or in tortoise mode warns that
+    the connection fails. A decker on a UV host sees his UV attributes (Body and Strength = Bod,
+    Quickness = Evasion) and a ⏏ Jack out button: Willpower (Security Value + 4), −2 with ICCM, then
+    a (Security Value + 4)D Stun dumpshock, or (Security Value + 2)S with ICCM. A 💾 Paydata button
+    rolls the host's Paydata Points, each file's size and its defense, and whispers them to the GM.

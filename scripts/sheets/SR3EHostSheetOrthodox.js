@@ -3,7 +3,7 @@
 
 // Security Codes (SR3 p.203): Blue, Green, Orange, Red. 'Black' isn't in the books; older
 // hosts set to it show a warning until another code is picked.
-import { orthoGenerateSheaf, orthoNastySurprise, ORTHO_TRIGGER_MOD } from '../config.js';
+import { orthoGenerateSheaf, orthoNastySurprise, orthoPaydata, ORTHO_TRIGGER_MOD } from '../config.js';
 
 const SEC_CODES  = ['Blue', 'Green', 'Orange', 'Red'];
 const SEC_COLORS = {
@@ -65,6 +65,8 @@ export class SR3EHostSheetOrthodox extends foundry.applications.sheets.ActorShee
       generateTriggers:   SR3EHostSheetOrthodox._onGenerateTriggers,
       nastySurprise:      SR3EHostSheetOrthodox._onNastySurprise,
       hostReset:          SR3EHostSheetOrthodox._onHostReset,
+      toggleUV:           SR3EHostSheetOrthodox._onToggleUV,
+      rollPaydata:        SR3EHostSheetOrthodox._onRollPaydata,
     },
   };
 
@@ -104,6 +106,7 @@ export class SR3EHostSheetOrthodox extends foundry.applications.sheets.ActorShee
         ${this._buildHeader(actor, sys)}
         ${this._buildTabBar()}
         <div class="host-body" style="flex:1;overflow-y:auto;padding:12px;">
+          ${this._activeTab === 'overview' && actor.getFlag('The2ndChumming3e', 'orthoUV') ? SR3EHostSheetOrthodox.uvPanel(sys) : ''}
           ${this._activeTab === 'overview' ? this._buildOverviewTab(actor, sys) : ''}
           ${this._activeTab === 'ic'       ? this._buildICTab(actor, sys)       : ''}
           ${this._activeTab === 'notes'    ? this._buildNotesTab(actor, sys)    : ''}
@@ -113,6 +116,7 @@ export class SR3EHostSheetOrthodox extends foundry.applications.sheets.ActorShee
 
   _buildHeader(actor, sys) {
     const code  = sys.orthodoxSecurityCode ?? 'Green';
+    const uv    = !!actor.getFlag('The2ndChumming3e', 'orthoUV');
     const alert = _alertOf(sys);
     const badCode = SEC_CODES.includes(code) ? '' : `<span style="color:var(--sr-red);font-size:11px;margin-left:4px"
       data-tooltip="Security Codes are Blue, Green, Orange and Red (SR3 p.203)">⚠ "${code}" isn't a security code: pick one</span>`;
@@ -148,6 +152,11 @@ export class SR3EHostSheetOrthodox extends foundry.applications.sheets.ActorShee
           <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:5px;align-items:center;">
             <span style="font-size:11px;color:var(--sr-muted);margin-right:2px;">Security:</span>
             ${codeBtns}${badCode}
+            <button type="button" data-action="toggleUV"
+              data-tooltip="Ultraviolet host: physical rules, hot ASIST only, damage goes to the meat body (MTX 48–49)"
+              style="padding:2px 8px;border-radius:3px;font-size:11px;cursor:pointer;
+                background:${uv ? '#7a3fc2' : 'var(--sr-surface)'};color:${uv ? '#fff' : 'var(--sr-muted)'};
+                border:1px solid ${uv ? '#7a3fc2' : 'var(--sr-border)'};">UV</button>
             <span style="font-size:11px;color:var(--sr-muted);margin-left:8px;margin-right:2px;">Alert:</span>
             ${alertBtns}
           </div>
@@ -342,6 +351,11 @@ export class SR3EHostSheetOrthodox extends foundry.applications.sheets.ActorShee
             style="padding:3px 10px;font-size:12px;background:var(--sr-surface);
                    color:var(--sr-accent);border:1px solid var(--sr-accent);
                    border-radius:3px;cursor:pointer;">⟲ Reset</button>
+          <button type="button" data-action="rollPaydata"
+            data-tooltip="Roll this host's paydata: Paydata Points, each file's size and its defense (MTX 50)"
+            style="padding:3px 10px;font-size:12px;background:var(--sr-surface);
+                   color:var(--sr-accent);border:1px solid var(--sr-accent);
+                   border-radius:3px;cursor:pointer;">💾 Paydata</button>
           <button type="button" data-action="nastySurprise"
             data-tooltip="Roll a nasty surprise for a tough system and whisper it to the GM (MTX 116)"
             style="padding:3px 10px;font-size:12px;background:var(--sr-surface);
@@ -502,6 +516,45 @@ export class SR3EHostSheetOrthodox extends foundry.applications.sheets.ActorShee
     }
     const steps = orthoGenerateSheaf({ code, sv: sys.orthodoxSecurityValue ?? 4, count: 8 });
     await this.actor.update({ 'system.triggerSteps': steps });
+  }
+
+  /** The UV host rules (MTX 48–49), shown on a host marked Ultraviolet. */
+  static uvPanel(sys) {
+    const sv = sys.orthodoxSecurityValue ?? 0;
+    return `<div style="margin-bottom:10px;padding:8px;border:1px solid #7a3fc2;border-radius:4px;font-size:11px;line-height:1.45">
+      <strong style="color:#a070e0">Ultraviolet host (MTX 48–49)</strong><br>
+      Only a cyberterminal with a <strong>hot ASIST</strong> can connect; cold ASIST or tortoise mode simply fails.
+      Treat everyone (IC and programs too) as physical bodies in a physical world: persona ratings aren't used; Body and
+      Strength = Bod, Quickness = Evasion, Charisma, Intelligence and Willpower unchanged; Reaction as normal with the
+      Response Increase and pure DNI bonuses but no reality filter. Only Hacking Pool (and Task Pool for technical tasks)
+      can be used. Normal skills work (magical skills don't); half Computer (Programming), rounded down, stands in for a
+      missing skill. Utilities appear as physical tools. <strong>All damage goes to the meat body.</strong> The decker can't
+      switch modes or swap utilities (GM may allow a Willpower (${sv}) Test). Jacking out: Willpower (${sv + 4}) Test,
+      −2 with ICCM, then (${sv + 4})D Stun dumpshock (ICCM: ${sv + 2}S).
+    </div>`;
+  }
+
+  static async _onToggleUV() {
+    const on = !!this.actor.getFlag('The2ndChumming3e', 'orthoUV');
+    if (on) await this.actor.unsetFlag('The2ndChumming3e', 'orthoUV');
+    else    await this.actor.setFlag('The2ndChumming3e', 'orthoUV', true);
+  }
+
+  /** Random paydata (MTX 50), whispered to the GM. */
+  static async _onRollPaydata() {
+    const sys  = this.actor.system;
+    const code = sys.orthodoxSecurityCode ?? 'Green';
+    const { points, files } = orthoPaydata({ code, sv: sys.orthodoxSecurityValue ?? 4 });
+    const rows = files.map((f, i) => `<li>Point ${i + 1}: <strong>${f.size} Mp</strong>, ${f.defense}</li>`).join('');
+    await ChatMessage.create({
+      speaker: { alias: this.actor.name },
+      whisper: ChatMessage.getWhisperRecipients('GM').map(u => u.id),
+      content: `<div class="sr-roll-card sr-miji-card"><div class="sr-roll-header">💾 ${this.actor.name}: paydata</div>
+        <div style="font-size:12px">${code} host: <strong>${points} Paydata Point${points !== 1 ? 's' : ''}</strong>
+          (Paydata Points and Paydata File Defenses Tables, MTX 50).${rows ? `<ul style="margin:4px 0 0 16px;padding:0">${rows}</ul>` : ''}
+          <div style="color:var(--sr-muted);margin-top:4px">Each Locate Paydata success finds one point (MTX 100). A point sells for
+          5,000¥ base, and the decker loses 1 point per day unsold, least valuable first.</div></div></div>`,
+    });
   }
 
   /** Nasty Surprises Table (MTX 116): an esoteric security feature, whispered to the GM. */

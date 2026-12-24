@@ -91,6 +91,22 @@ test('MTX 113–116: random sheaf — the Alert Table roll adds the steps passed
   assert.match(orange[7], /^Passive alert; Crippler \(Acid\)-5/, 'Orange rolls IC on the new column at the alert step');
 });
 
+test('MTX 50: random paydata — points and file sizes by security code, defenses per file', () => {
+  const { orthoPaydata } = config;
+  const always = n => () => n;
+  const red = orthoPaydata({ code: 'Red', sv: 7, d6: always(1) });
+  assert.equal(red.points, 4, 'Red: 2D6 + 2');
+  assert.deepEqual(red.files[0], { size: 10, defense: 'Scramble IC-5' }, '2D6 × 5 Mp; a 1 is scramble, rated on the IC Rating Table');
+  const blue = orthoPaydata({ code: 'Blue', sv: 3, d6: always(4) });
+  assert.equal(blue.points, 3, 'Blue: 1D6 − 1');
+  assert.deepEqual(blue.files[0], { size: 160, defense: 'No defense' }, '2D6 × 20 Mp; the book prints no Blue 4, read as no defense');
+  const orange = orthoPaydata({ code: 'Orange', sv: 6, d6: always(6) });
+  assert.equal(orange.points, 12);
+  assert.deepEqual(orange.files[0], { size: 120, defense: 'Ringworm-9' }, 'a 6 is a worm: Worm Table type, 1D6 + 3 rating');
+  const green = orthoPaydata({ code: 'Green', sv: 4, d6: always(1) });
+  assert.deepEqual(green, { points: 0, files: [] }, 'Green: 2D6 − 2 can be 0');
+});
+
 test('MTX 116: Nasty Surprises — worms roll type on the Worm Table and 1D6 + 3 rating', () => {
   const { orthoNastySurprise } = config;
   const seq = arr => { let i = 0; return () => arr[i++]; };
