@@ -33,7 +33,7 @@ export class SR3EICSheetOrthodox extends foundry.applications.sheets.ActorSheetV
   static DEFAULT_OPTIONS = {
     classes: ['sr3e', 'sheet', 'actor', 'ic', 'ic-orthodox'],
     tag: 'form',
-    position: { width: 420, height: 540 },
+    position: { width: 420, height: 640 },
     resizable: false,
     form: {
       submitOnChange: true,
@@ -50,6 +50,7 @@ export class SR3EICSheetOrthodox extends foundry.applications.sheets.ActorSheetV
       deployTemplate:  SR3EICSheetOrthodox._onDeployTemplate,
       markAsLive:      SR3EICSheetOrthodox._onMarkAsLive,
       icDamageBox:     SR3EICSheetOrthodox._onDamageBox,
+      resetCascade:    SR3EICSheetOrthodox._onResetCascade,
     },
   };
 
@@ -67,7 +68,56 @@ export class SR3EICSheetOrthodox extends foundry.applications.sheets.ActorSheetV
   }
 
   _onRender(_context, _options) {
-    // TODO: wire drag-drop from actor directory to set host link
+    // IC options live in a flag, not the data model (MTX 85–86).
+    this.element.querySelectorAll('.ic-opt').forEach(el => {
+      el.addEventListener('change', async ev => {
+        ev.stopPropagation();
+        const cur = foundry.utils.deepClone(this.actor.getFlag('The2ndChumming3e', 'orthoICOptions') ?? {});
+        const key = el.dataset.key;
+        cur[key] = el.type === 'checkbox' ? el.checked : el.type === 'number' ? (parseInt(el.value) || 0) : el.value;
+        // Shield and shift can't go together; nor can expert offense and expert defense (MTX 86).
+        if (el.type === 'checkbox' && el.checked && (key === 'shield' || key === 'shift')) {
+          if (cur.shield && cur.shift) ui.notifications.warn('Shield and shift are incompatible (MTX 86).');
+        }
+        if ((key === 'expertOffense' || key === 'expertDefense') && cur.expertOffense && cur.expertDefense) {
+          ui.notifications.warn('Expert offense and expert defense are incompatible (MTX 86).');
+        }
+        if (key === 'cascading' && el.checked && this.actor.system.orthodoxProactive === false) {
+          ui.notifications.warn('Only proactive IC can cascade (MTX 85).');
+        }
+        await this.actor.setFlag('The2ndChumming3e', 'orthoICOptions', cur);
+      });
+    });
+  }
+
+  static async _onResetCascade() {
+    await this.actor.unsetFlag('The2ndChumming3e', 'orthoCascade');
+  }
+
+  _buildICOptions(actor) {
+    const o    = game.sr3e.SR3EActor.orthoICOptions(actor);
+    const casc = actor.getFlag('The2ndChumming3e', 'orthoCascade');
+    const box  = (key, label, tip) => `<label data-tooltip="${tip}" style="display:flex;align-items:center;gap:3px;font-size:12px">
+        <input type="checkbox" class="ic-opt" data-key="${key}" ${o[key] ? 'checked' : ''}>${label}</label>`;
+    const num  = (key, label, max, tip) => `<label data-tooltip="${tip}" style="display:flex;align-items:center;gap:3px;font-size:12px">${label}
+        <input type="number" class="ic-opt" data-key="${key}" value="${o[key] || 0}" min="0" max="${max}" style="width:42px"></label>`;
+    return `
+      <section style="padding:6px 10px;border-top:1px solid var(--sr-border)">
+        <div style="font-size:11px;color:var(--sr-muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px">IC Options (MTX 85–86)</div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px 12px">
+          ${box('armor', 'Armor', 'Attacks against it are −2 Power')}
+          ${box('shield', 'Shield', '+2 TN to hit it; penetration utilities ignore it')}
+          ${box('shift', 'Shift', '+2 TN to hit it; chaser utilities ignore it')}
+          ${box('cascading', 'Cascading', 'Proactive IC: a miss adds 1 to its Security Value, a hit that does nothing adds 1 to its rating, up to the Cascading IC Table limit')}
+          ${num('expertOffense', 'Expert offense', 3, '+1 attack die and −1 resistance die per point (max 3)')}
+          ${num('expertDefense', 'Expert defense', 3, '+1 resistance die and −1 attack die per point (max 3)')}
+          ${num('party', 'Party cluster size', 12, 'Programs in its party cluster: its attacks are +1 TN per other program; the decker is + cluster size TN to hit it')}
+        </div>
+        <label style="display:flex;align-items:center;gap:4px;font-size:12px;margin-top:4px" data-tooltip="IC set off when this one is destroyed in cybercombat">Trap:
+          <input type="text" class="ic-opt" data-key="trap" value="${o.trap.replace(/"/g, '&quot;')}" placeholder="e.g. Blaster-6" style="flex:1"></label>
+        ${o.cascading && casc && (casc.sv || casc.rating) ? `<div style="font-size:11px;color:var(--sr-amber);margin-top:4px">Cascading so far: Security Value +${casc.sv ?? 0}, rating +${casc.rating ?? 0}
+          <button type="button" data-action="resetCascade" style="font-size:10px;padding:0 6px;margin-left:6px">Reset</button></div>` : ''}
+      </section>`;
   }
 
   // ── Sheet build ─────────────────────────────────────────────────────────────
@@ -84,6 +134,7 @@ export class SR3EICSheetOrthodox extends foundry.applications.sheets.ActorSheetV
           ${this._buildHostSection(sys)}
           ${this._buildDerivedPanel(sys)}
           ${this._buildConditionMonitor(sys)}
+          ${this._buildICOptions(actor)}
           ${this._buildRollButtons(sys)}
           ${this._buildTemplateControls(actor, isTemplate, appearsInUI)}
         </div>

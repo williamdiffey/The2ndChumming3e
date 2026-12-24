@@ -355,3 +355,9 @@ bump, new world setting, data-model change).
     passed at the current alert level), the IC tables, the IC Rating Table by Security Value and
     the Reactive and Proactive IC Options Tables, with traps, party clusters and constructs. A new
     😈 Surprise button rolls the Nasty Surprises Table and whispers the result to the GM.
+108. **IC options (MTX 85–86):** the Orthodox IC sheet has an IC Options section. Shield and shift
+    add +2 each to the decker's TN to hit the IC, and a party cluster adds its size; party IC attack
+    at +1 TN per other program in the cluster. Armor lowers the Power of attacks on the IC by 2.
+    Expert offense and expert defense move dice between the IC's attack and its resistance. A
+    cascading IC gets +1 Security Value after a miss, or +1 rating after a hit that does nothing,
+    up to the Cascading IC Table's limit. Crashing an IC with a trap names the IC it sets off.

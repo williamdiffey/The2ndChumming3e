@@ -627,6 +627,59 @@ describe('Matrix — Orthodox (SR3 pp.207–226)', () => {
     assert.ok((await H.notes(page)).some(n => /MTX 26/.test(JSON.stringify(n))), 'warned');
   });
 
+  test('28ad: IC options — shield, party cluster, armor and expert defense; cascading after a miss; trap on crashing (MTX 85–86)', async () => {
+    await fresh();
+    const setOpts = o => page.evaluate(async ([i, o]) => {   // setFlag merges objects: clear first
+      const a = game.actors.get(i);
+      await a.unsetFlag('The2ndChumming3e', 'orthoICOptions');
+      return a.setFlag('The2ndChumming3e', 'orthoICOptions', o);
+    }, [ic, o]);
+    await setOpts({ armor: true, shield: true, party: 3, expertDefense: 2 });
+    // Decker attacking it: Legitimate on Orange 5, + shield 2 + party cluster 3 = 10.
+    const card = await deckerAttack(async d => {
+      assert.equal(await d.locator('#occ-tn').inputValue(), '10');
+      assert.match(await d.locator('#occ-icopts').textContent(), /armor, shield, expert defense 2, party cluster of 3/);
+    });
+    // The IC resists with Security Value 6 + 2 expert defense, at Power 4 − 2 armor = TN 2.
+    assert.match(card.text, /Resists with Security Value 6 \+ 2 expert defense/);
+    assert.match(card.text, /TN \(Power − 2 armor\)/);
+    // The IC attacking: 6 − 2 expert defense = 4 dice; Intruding on Orange 4, + 2 for the other party IC = 6.
+    let before = await H.messageCount(page);
+    await H.start(page, id => game.actors.get(id).rollOrthodoxICAttack(), ic);
+    let d = await H.dialog(page, 'Attack Decker');
+    assert.equal(await d.locator('#icia-atk-dice').inputValue(), '4');
+    assert.equal(await d.locator('#icia-atk-tn').inputValue(), '6');
+    await H.press(d, 'Cancel');
+    // Cascading: a miss adds 1 to the Security Value for its next attack.
+    await setOpts({ cascading: true });
+    before = await H.messageCount(page);
+    await H.start(page, id => game.actors.get(id).rollOrthodoxICAttack(), ic);
+    d = await H.dialog(page, 'Attack Decker');
+    await H.press(d, 'Post Card');
+    const atk = await H.nextMessage(page, before);
+    const res = await rollCard(atk, '.sr-icia-roll-btn', [1, 1, 1, 1, 1, 1]);
+    assert.match(res.text, /Cascading: Killer's Security Value is \+1 for its next attacks \(most \+3/);
+    assert.deepEqual(await page.evaluate(i => game.actors.get(i).getFlag('The2ndChumming3e', 'orthoCascade'), ic), { sv: 1, rating: 0 });
+    await H.start(page, id => game.actors.get(id).rollOrthodoxICAttack(), ic);
+    d = await H.dialog(page, 'Attack Decker');
+    assert.equal(await d.locator('#icia-atk-dice').inputValue(), '7');
+    await H.press(d, 'Cancel');
+    // Trap: crashing it sets off the linked IC.
+    await setOpts({ trap: 'Blaster-6' });
+    before = await H.messageCount(page);
+    await page.evaluate(([i, dk]) => {
+      const btn = document.createElement('button');
+      btn.dataset.payload = JSON.stringify({ icActorId: i, icName: 'Killer', deckerActorId: dk, dmgCode: '4D', boxes: 10 });
+      return game.sr3e.SR3EActor.handleOrthodoxICDamage(btn);
+    }, [ic, decker]);
+    const crash = await H.waitForMessage(page, /crashes/, { after: before });
+    assert.match(crash.text, /Trap: destroying it sets off Blaster-6/);
+    // The IC sheet shows the options.
+    const sheet = await H.openSheet(page, ic);
+    assert.equal(await sheet.locator('.ic-opt[data-key="trap"]').inputValue(), 'Blaster-6');
+    await page.evaluate(i => game.actors.get(i).sheet.close(), ic);
+  });
+
   test('28s: the Orthodox program compendium follows the books, with a page on every entry (SR3 p.220–222, MTX 70–75)', async () => {
     const r = await page.evaluate(async () => {
       const docs = await game.packs.get('The2ndChumming3e.sr3e-odm-programs').getDocuments();

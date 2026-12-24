@@ -146,6 +146,7 @@ export const PAGE_REFS = [
   { sel: A('rollOrthodoxCybercombat'), ref: 'CR 222' },
   { sel: A('rollOrthodoxManeuver'), ref: 'CR 224–225' },
   { sel: A('rollOrthodoxMedic'),    ref: 'CR 222' },
+  { sel: A('resetCascade'),         ref: 'MTX 86' },
   { sel: A('releaseSuppressed'),    ref: 'CR 212' },
   { sel: A('toggleOrthoMatrixCM'),     ref: 'CR 226' },
   { sel: A('addOrthodoxCyberdeck'),    ref: 'CR 206' },

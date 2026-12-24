@@ -984,6 +984,10 @@ The character sheet (`SR3EActorSheet`) renders its Matrix tab differently depend
   `orthoNastySurprise(d6)` in config.js (MTX 113–116). The book's tables are images in the PDF:
   typed copies are in `rules pdfs/text/typed/` (git-ignored). Render a PDF page to check a
   table: `pdftoppm -f N -l N -r 80 -png "rules pdfs/Shadowrun Matrix.pdf" out` (PDF page = MTX + 1).
+- IC options (MTX 85–86) are the IC's flag `orthoICOptions` {armor, shield, shift, cascading,
+  expertOffense, expertDefense, party, trap} (`SR3EActor.orthoICOptions(ic)`), set on the IC
+  sheet. Cascading build-up is the flag `orthoCascade` {sv, rating}, capped by
+  `orthoCascadeMax(code, original)`. `setFlag` merges objects: unset first to replace one.
 - Orthodox program compendium: `scripts/macros/populate-odm-programs.js` is the source (book text
   paraphrased with a page per entry, ids `sr3eodmprog000NN`); rebuild it in the test Foundry and copy
   `packs/sr3e-odm-programs` back with an empty LOCK.
