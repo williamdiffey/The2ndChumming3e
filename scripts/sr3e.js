@@ -1422,7 +1422,11 @@ Hooks.on('renderCombatTracker', (_app, html) => {
           parts.push(`Magic Pool: ${mpAvail}/${d.magicPool}`);
         }
         const hackMode = cbt.actor.system?.matrixUserMode ?? '';
-        if (hackMode === 'VR-Hot' || hackMode === 'VR-Cold') {
+        const orthoHost = game.settings.get('The2ndChumming3e', 'matrixRuleset') === 'orthodox'
+          && (cbt.actor.system?.orthodoxRunState?.currentHostId ?? '') !== '';
+        if (orthoHost) {
+          parts.push(`Hacking Pool: ${d.availableOrthodoxHackingPool ?? 0}/${d.orthodoxHackingPool ?? 0}`);
+        } else if (hackMode === 'VR-Hot' || hackMode === 'VR-Cold') {
           const hpAvail = d.availableHackingPool ?? 0;
           const hpTotal = d.hackingPool ?? 0;
           parts.push(`Hacking Pool: ${hpAvail}/${hpTotal}`);
@@ -2230,6 +2234,16 @@ Hooks.on('renderChatMessageHTML', (message, html, _data) => {
       event.stopPropagation();
       if (!_claimBtn(btn, mid, 'iciaassign', i)) return;
       await SR3EActor.handleOrthodoxICAssign(btn);
+    });
+  });
+
+  html.querySelectorAll('.sr-occ-assign-btn').forEach((btn, i) => {
+    if (!_checkBtn(btn, mid, 'occassign', i)) return;
+    btn.addEventListener('click', async event => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!_claimBtn(btn, mid, 'occassign', i)) return;
+      await SR3EActor.handleOrthodoxICDamage(btn);
     });
   });
 

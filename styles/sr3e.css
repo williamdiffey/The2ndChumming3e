@@ -350,6 +350,7 @@ background-color: var(--sr-surface) !important;
 .sr-matrix-decker-resist-roll-btn,
 .sr3e-ward-resist-btn,
 .sr-icia-assign-btn,
+.sr-occ-assign-btn,
 .sr-miji-degradation-btn,
 .sr-icia-roll-btn,
 .sr-miji-roll-btn,
@@ -391,6 +392,7 @@ background-color: var(--sr-surface) !important;
 
 /* red — damage / degradation */
 .sr-icia-assign-btn,
+.sr-occ-assign-btn,
 .sr-miji-degradation-btn {
   background: color-mix(in srgb, var(--sr-red) 10%, transparent);
   border-color: var(--sr-red);
@@ -403,6 +405,7 @@ background-color: var(--sr-surface) !important;
 .sr-matrix-decker-resist-roll-btn:hover:not(:disabled),
 .sr3e-ward-resist-btn:hover:not(:disabled),
 .sr-icia-assign-btn:hover:not(:disabled),
+.sr-occ-assign-btn:hover:not(:disabled),
 .sr-miji-degradation-btn:hover:not(:disabled),
 .sr-icia-roll-btn:hover:not(:disabled),
 .sr-miji-roll-btn:hover:not(:disabled),
@@ -421,6 +424,7 @@ background-color: var(--sr-surface) !important;
 .sr-matrix-decker-resist-roll-btn:disabled,
 .sr3e-ward-resist-btn:disabled,
 .sr-icia-assign-btn:disabled,
+.sr-occ-assign-btn:disabled,
 .sr-miji-degradation-btn:disabled,
 .sr-icia-roll-btn:disabled,
 .sr-miji-roll-btn:disabled,

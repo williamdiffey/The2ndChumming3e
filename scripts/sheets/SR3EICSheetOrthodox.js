@@ -34,7 +34,7 @@ export class SR3EICSheetOrthodox extends foundry.applications.sheets.ActorSheetV
   static DEFAULT_OPTIONS = {
     classes: ['sr3e', 'sheet', 'actor', 'ic', 'ic-orthodox'],
     tag: 'form',
-    position: { width: 420, height: 460 },
+    position: { width: 420, height: 540 },
     resizable: false,
     form: {
       submitOnChange: true,
@@ -50,6 +50,7 @@ export class SR3EICSheetOrthodox extends foundry.applications.sheets.ActorSheetV
       toggleTemplate:  SR3EICSheetOrthodox._onToggleTemplate,
       deployTemplate:  SR3EICSheetOrthodox._onDeployTemplate,
       markAsLive:      SR3EICSheetOrthodox._onMarkAsLive,
+      icDamageBox:     SR3EICSheetOrthodox._onDamageBox,
     },
   };
 
@@ -83,6 +84,7 @@ export class SR3EICSheetOrthodox extends foundry.applications.sheets.ActorSheetV
           ${this._buildCoreStats(actor, sys)}
           ${this._buildHostSection(sys)}
           ${this._buildDerivedPanel(sys)}
+          ${this._buildConditionMonitor(sys)}
           ${this._buildRollButtons(sys)}
           ${this._buildTemplateControls(actor, isTemplate, appearsInUI)}
         </div>
@@ -220,7 +222,28 @@ export class SR3EICSheetOrthodox extends foundry.applications.sheets.ActorSheetV
         </div>
         <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--sr-border);
                     font-size:11px;color:var(--sr-muted);">
-          Soak: ${secVal}d6 vs TN = IC Rating (${rating}) — mid-turn deploy: −10 init per completed pass
+          Damage Resistance: ${secVal}d6 (Security Value) vs TN = the attack's Power (SR3 p.226) — mid-turn deploy: −10 init per completed pass
+        </div>
+      </section>`;
+  }
+
+  /** Icons use the standard 10-box Condition Monitor, one track; 10 boxes = crashed (SR3 p.226). */
+  _buildConditionMonitor(sys) {
+    const cm = Math.max(0, Math.min(10, sys.woundValue ?? 0));
+    const boxes = Array.from({ length: 10 }, (_, i) => {
+      const n = i + 1;
+      return `<div class="${n <= cm ? 'wound-box filled' : 'wound-box'}${cm >= 10 && n <= cm ? ' wound-box-dead' : ''}"
+        data-action="icDamageBox" data-box="${n}" style="cursor:pointer"></div>`;
+    }).join('');
+    const status = cm >= 10
+      ? `<span style="color:var(--sr-red);font-size:11px;font-weight:bold;margin-left:8px">💥 Crashed</span>`
+      : '';
+    return `
+      <section class="wound-track-container">
+        <div class="wound-track">
+          <span class="wound-track-label">Condition</span>
+          <div class="wound-boxes">${boxes}</div>
+          ${status}
         </div>
       </section>`;
   }
@@ -326,6 +349,12 @@ export class SR3EICSheetOrthodox extends foundry.applications.sheets.ActorSheetV
 
   static _onOpenHost() {
     game.actors.get(this.actor.system.activeHostId ?? '')?.sheet.render(true);
+  }
+
+  static async _onDamageBox(_event, btn) {
+    const n   = parseInt(btn.dataset.box) || 0;
+    const cur = this.actor.system.woundValue ?? 0;
+    await this.actor.update({ 'system.woundValue': n <= cur ? n - 1 : n });
   }
 
   static async _onToggleProactive() {

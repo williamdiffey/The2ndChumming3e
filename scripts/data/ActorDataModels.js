@@ -252,7 +252,7 @@ export class HostData extends foundry.abstract.TypeDataModel {
       // Only used when game setting matrixRuleset === 'orthodox'.
       // Defragged fields above are unused in orthodox mode (left in place).
       orthodoxSecurityCode:  new StringField({ initial: 'Green' }), // Blue/Green/Orange/Red/Black
-      orthodoxAlertLevel:    new StringField({ initial: 'passive' }), // passive | active | shutdown
+      orthodoxAlertLevel:    new StringField({ initial: 'none' }), // none | passive | active (SR3 p.211)
       // Security Value — dice pool for IC attack tests and IC damage resistance tests (SR3 p.223)
       orthodoxSecurityValue: new NumberField({ integer: true, initial: 0, min: 0 }),
       // Each subsystem rated independently (0 = subsystem not present on this host)

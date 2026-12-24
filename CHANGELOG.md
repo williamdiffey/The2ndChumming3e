@@ -261,3 +261,33 @@ bump, new world setting, data-model change).
     them. Summoned spirits are now characters too (so armour and every character field work for them).
 82. **Telling PCs from NPCs:** Session Rewards lists every character but ticks only those a player
     owns (spirits are left out), and the target picker labels characters no player owns "[NPC]".
+
+### Orthodox Matrix (core rulebook, SR3 pp.207–226)
+83. **Hacking Pool works:** the System Test and the decker's attack read the Orthodox Hacking Pool,
+    ⌊(INT + MPCP) ÷ 3⌋ (CR 207). Before, they read the Matrix Defragged pool, which is always 0 in
+    an Orthodox game. The Matrix tab shows it as available / total with a ↺ refresh button, and the
+    combat-tracker hover shows it for deckers logged on to a host.
+84. **The decker's Cybercombat button finds IC:** IC listed on the host sheet's Active IC, or deployed
+    from it, are targets. Deploy now marks the IC as running on that host, and works with no combat
+    encounter (it just isn't added to the tracker). Removing an IC from the host stops it being a target.
+85. **Alerts follow the book (CR 211–212):** a host has no alert (the normal status), passive or
+    active. Both passive and active raise every Subsystem Rating by 2; before, active dropped the +2.
+    "Shutdown" is gone (old hosts set to it read as active). **Breaking:** the alert belongs to the
+    host: the decker's Matrix tab shows the host's status, and the GM can set it from either sheet.
+86. **Decker attacks use the utility (CR 221, 224, 226):** pick an offensive utility from the decker's
+    programs. Its rating is the dice and the Power, and its level (Attack-L/M/S/D) is the Damage
+    Level. Before, Power was the MPCP and the level came from the IC Damage Table. IC count as
+    Legitimate icons, so the TN comes from that column of the Cybercombat Target Numbers Table.
+87. **Damage staging follows the book (CR 226):** a tie or a 1-success difference does the base
+    damage; every 2 net successes for the defender stage it down; below Light is no damage; an attack
+    with no successes misses. Before, the defender soaked everything on a tie, and net successes
+    were halved twice (4 net staged up 1 instead of 2).
+88. **IC attacks are resisted, not opposed (CR 212, 226):** the IC rolls the host's Security Value
+    against the Cybercombat Target Numbers Table (Intruding unless the decker has a valid passcode);
+    the decker resists with persona Bod (plus Hacking Pool) against Power − Armor utility. Before,
+    the decker rolled a Cybercombat skill at the IC's TN.
+89. **Damage to IC:** the decker's result card has an **Assign** button that fills the IC's 10-box
+    Condition Monitor, now shown on the Orthodox IC sheet; 10 boxes posts "crashes" (CR 226). The IC
+    sheet's resistance text now says TN = the attack's Power.
+90. **Tooltips:** the IC attack and assign buttons show CR 222/226 instead of Matrix Defragged pages;
+    the Defragged cybercombat button keeps MD 26.

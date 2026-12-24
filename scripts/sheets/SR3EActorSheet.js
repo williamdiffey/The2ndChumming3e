@@ -1809,21 +1809,26 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
     const respWarn      = mccp > 0 && resp > respMax
       ? `<span style="color:var(--sr-red);font-size:10px"> Exceeds MPCP÷4 (${respMax})</span>` : '';
 
-    // Run state
-    const alertLevel  = run.alertLevel ?? 'none';
+    // Run state. The alert status belongs to the host (SR3 p.211): shown here, set on the host.
     const tally       = run.securityTally ?? 0;
     const hostId      = run.currentHostId ?? '';
     const currentHost = hostId ? game.actors.get(hostId) : null;
+    const alertLevel  = currentHost ? game.sr3e.SR3EActor.orthoAlert(currentHost) : 'none';
+    const canSetAlert = !!currentHost?.isOwner;
+    // Orthodox Hacking Pool, available / total (SR3 p.207); refreshed with ↺ or at combat end.
+    const hpTotal     = sys.derived?.orthodoxHackingPool ?? hackingPool;
+    const hpAvail     = sys.derived?.availableOrthodoxHackingPool ?? hpTotal;
     const hostBadge   = currentHost
       ? `<span style="color:var(--sr-accent);font-size:11px">📡 ${currentHost.name}</span>`
       : `<span style="font-size:11px;color:var(--sr-muted)">Not logged in</span>`;
 
     const alertColors = { none: 'var(--sr-muted)', passive: 'var(--sr-amber)', active: 'var(--sr-red)' };
     const alertLabels = { none: 'No Alert', passive: 'Passive Alert', active: 'Active Alert' };
-    const alertBtns   = ['none', 'passive', 'active'].map(lvl => {
+    const alertBtns   = !currentHost ? '' : ['none', 'passive', 'active'].map(lvl => {
       const active = alertLevel === lvl;
       return `<button type="button" class="sr-veh-mode-btn${active ? ' sr-veh-vcr-active' : ''}"
         style="${active ? `background:${alertColors[lvl]};color:#111` : ''}"
+        ${canSetAlert ? '' : 'disabled data-tooltip="The host\'s alert status: the GM sets it on the host sheet."'}
         data-action="setOrthoAlertLevel" data-level="${lvl}">${alertLabels[lvl]}</button>`;
     }).join('');
 
@@ -1878,9 +1883,11 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
 
       <h3 class="section-hdr">Derived Stats</h3>
       <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px">
-        <div class="derived-block" title="Hacking Pool = ⌊(Intelligence + MPCP) ÷ 3⌋. Adds to any System Test, attack or defence test, or manoeuvre test.">
+        <div class="derived-block" title="Hacking Pool = ⌊(Intelligence + MPCP) ÷ 3⌋ (SR3 p.207). Adds to any System Test, attack or defence test, manoeuvre or Attribute Test in the Matrix, but not to Body or Willpower Tests against gray or black IC damaging the decker.">
           <span class="derived-label">Hacking Pool</span>
-          <span class="derived-value">${hackingPool}</span>
+          <span class="derived-value">${hpAvail} / ${hpTotal}
+            <button type="button" class="btn-xs" data-action="refreshHackingPool"
+              data-tooltip="Refresh the Hacking Pool (it also refreshes when combat ends)">↺</button></span>
         </div>
         <div class="derived-block" title="Detection Factor = ⌈(Masking + Sleaze) ÷ 2⌉ (or ½ Masking if no Sleaze). The host rolls its Security Value dice vs this TN.">
           <span class="derived-label">Detect. Factor</span>
@@ -1912,7 +1919,7 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
         ${alertBtns}
       </div>
       <div style="font-size:11px;color:var(--sr-muted);margin-bottom:8px">
-        The security tally accumulates as the host scores successes on Security Tests. Trigger steps (set by the GM on the Host sheet) activate IC and alerts. Passive Alert raises all subsystem ratings by 2.
+        The security tally accumulates as the host scores successes on Security Tests. Trigger steps (set by the GM on the Host sheet) activate IC and alerts. ${currentHost ? `Alert status is the host's: passive and active alerts raise every subsystem rating by 2 (SR3 p.211).` : 'Log on to a host to see its alert status.'}
       </div>
 
       <h3 class="section-hdr">Matrix Actions</h3>
@@ -3109,10 +3116,14 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
     await actor.update({ 'system.equippedCyberdeck': current === itemId ? '' : itemId });
   }
 
+  /** Sets the logged-on host's alert status (SR3 p.211): the host holds it, not the decker. */
   static async _onSetOrthoAlertLevel(_ev, target) {
-    const level   = target.dataset.level;
-    const current = this.actor.system.orthodoxRunState?.alertLevel ?? 'none';
-    await this.actor.update({ 'system.orthodoxRunState.alertLevel': current === level ? 'none' : level });
+    const hostId = this.actor.system.orthodoxRunState?.currentHostId ?? '';
+    const host   = hostId ? game.actors.get(hostId) : null;
+    if (!host) return void ui.notifications.warn('Log on to a host first: the alert status belongs to the host.');
+    if (!host.isOwner) return void ui.notifications.warn(`Only the GM can change ${host.name}'s alert status.`);
+    await host.update({ 'system.orthodoxAlertLevel': target.dataset.level });
+    this.render();
   }
 
   static async _onSetOrthoHost(_ev, _target) {

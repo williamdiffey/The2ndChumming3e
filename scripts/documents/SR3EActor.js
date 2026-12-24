@@ -107,6 +107,7 @@ export class SR3EActor extends Actor {
     // Defragged uses hostSecurityTier; orthodox uses linked host's orthodoxSecurityCode.
     const isOrthodox = (() => { try { return game.settings.get('The2ndChumming3e', 'matrixRuleset') === 'orthodox'; } catch { return false; } })();
     if (isOrthodox) {
+      sys.derived.woundMax = 10;   // standard Condition Monitor, one track (SR3 p.226)
       const hostActor = (sys.activeHostId) ? game.actors?.get(sys.activeHostId) : null;
       const secCode   = hostActor?.system?.orthodoxSecurityCode ?? 'Green';
       const tierDice  = { Blue: 1, Green: 2, Orange: 3, Red: 4 };
@@ -7066,6 +7067,34 @@ _prepareCharacter(sys, attr) {
   /** Damage level IC programs inflict (SR3 p.224). */
   static _orthoICDmgLevel = { Blue: 'Moderate', Green: 'Moderate', Orange: 'Serious', Red: 'Serious' };
 
+  /**
+   * A host's alert status (SR3 p.211): 'none' | 'passive' | 'active'. The host actor holds it;
+   * the decker's sheet only shows it. Older hosts may hold 'shutdown', read as active.
+   */
+  static orthoAlert(host) {
+    const a = host?.system?.orthodoxAlertLevel ?? 'none';
+    if (a === 'shutdown') return 'active';
+    return ['none', 'passive', 'active'].includes(a) ? a : 'none';
+  }
+
+  /** Passive and active alerts both raise every Subsystem Rating by 2 (SR3 p.211). */
+  static orthoAlertMod(host) {
+    return SR3EActor.orthoAlert(host) === 'none' ? 0 : 2;
+  }
+
+  /**
+   * IC running on a host: listed on the host sheet's Active IC, or deployed to it.
+   * Both count, so IC added before deploying marked anything still shows up.
+   */
+  static orthoRunningIC(host) {
+    if (!host) return [];
+    const ids = new Set((host.system.orthodoxActiveIC ?? []).map(e => e.actorId).filter(Boolean));
+    for (const a of game.actors) {
+      if (a.type === 'ic' && (a.system.activeHostId ?? '') === host.id && (a.system.deployed ?? false)) ids.add(a.id);
+    }
+    return [...ids].map(id => game.actors.get(id)).filter(a => a?.type === 'ic');
+  }
+
   /** A full Rule-of-Six roll; the player explodes any 6s by hand (SR3EActor.rollInteractive). */
   static async _resolveOrthoRoll(actor, pool, tn, label = '') {
     const r = await SR3EActor.rollInteractive(actor, pool, tn, label);
@@ -7095,14 +7124,15 @@ _prepareCharacter(sys, attr) {
     const compSkill     = this.items.find(i => isActiveSkillItem(i) && /computer|decking/i.test(i.name));
     const compRating    = compSkill?.system?.rating ?? 0;
     const compLabel     = compSkill?.name ?? 'Computer (none)';
-    const hackPool      = d.availableHackingPool ?? 0;
+    // Hacking Pool = ⌊(INT + MPCP) ÷ 3⌋ (SR3 p.207), usable on System Tests (p.209).
+    const hackPool      = d.availableOrthodoxHackingPool ?? 0;
     const detectFactor  = (() => {
       const m = deck.masking ?? 0, s = deck.sleazeRating ?? 0;
       return s > 0 ? Math.ceil((m + s) / 2) : Math.ceil(m / 2);
     })();
 
-    const alertLevel = run.alertLevel ?? 'none';
-    const alertMod   = alertLevel === 'passive' ? 2 : 0;
+    // The host's alert status: passive or active raises every Subsystem Rating by 2 (SR3 p.211).
+    const alertMod   = SR3EActor.orthoAlertMod(host);
 
     const subsOpts = [
       ['access',  'Access',  subs.access  ?? 0],
@@ -7262,10 +7292,55 @@ _prepareCharacter(sys, attr) {
 
   // ── Orthodox Cybercombat ────────────────────────────────────────────────────
 
+  /** Boxes a Damage Level fills on the standard Condition Monitor (SR3 p.125); icons use one track (p.226). */
+  static _orthoBoxes = { L: 1, M: 3, S: 6, D: 10 };
+
+  /**
+   * An offensive utility's Damage Level, read from its name: "Attack-S", "Attack (Serious)".
+   * The attack utility is programmed to Light, Moderate, Serious or Deadly (SR3 p.221).
+   */
+  static _orthoUtilityLevel(name) {
+    const s = name ?? '';
+    const code = /[-\s(]([LMSD])\)?\s*$/i.exec(s);
+    if (code) return code[1].toUpperCase();
+    const word = /(light|moderate|medium|serious|deadly)/i.exec(s);
+    if (word) return { light: 'L', moderate: 'M', medium: 'M', serious: 'S', deadly: 'D' }[word[1].toLowerCase()];
+    return 'M';
+  }
+
+  /**
+   * Resolves a cybercombat hit (SR3 p.226). No successes on the Attack Test = a miss (standard
+   * rules, p.112). Otherwise compare Attack and Damage Resistance successes: every 2 net for the
+   * attacker stage the level up, every 2 net for the defender stage it down; a tie or a 1-success
+   * difference leaves it unchanged. Staged below Light = no damage (staged is null).
+   */
+  static _orthoResolveHit(power, level, aHits, rHits) {
+    if (aHits <= 0) return { miss: true, staged: null, net: 0 };
+    const net    = aHits - rHits;
+    const staged = game.sr3e.SR3EItem.netStage({ power, level, isStun: false }, net);
+    return { miss: false, staged, net };
+  }
+
+  /** "Attack-S 4" style corner for the Orthodox boxing cards: dice + TN, both editable. */
+  static _orthoCorner(name, skill, dice, tn, tnLabel, dcls, tcls) {
+    return `
+      <div class="sr-miji-corner">
+        <div class="sr-miji-name">${name}</div>
+        <div class="sr-miji-skill">${skill}</div>
+        <div class="sr-melee-field-row"><span>Dice:</span>
+          <input type="number" class="${dcls}" value="${dice}" min="0" max="40" style="width:44px"/></div>
+        <div class="sr-melee-field-row"><span>${tnLabel}:</span>
+          <input type="number" class="${tcls}" value="${tn}" min="2" max="30" style="width:40px"/></div>
+      </div>`;
+  }
+
+  static _orthoDiceHtml(r) {
+    return r.dice.map(d => `<span class="chase-die${d.success ? ' chase-die-best' : ''}">${d.total}</span>`).join('');
+  }
+
   async rollOrthodoxCybercombat() {
     const sys  = this.system;
     const run  = sys.orthodoxRunState ?? {};
-    const deck = sys.orthodoxDeck    ?? {};
     const d    = sys.derived         ?? {};
 
     const hostId = run.currentHostId ?? '';
@@ -7275,80 +7350,128 @@ _prepareCharacter(sys, attr) {
       return;
     }
 
-    const secCode = host.system.orthodoxSecurityCode ?? 'Green';
-    const secVal  = host.system.orthodoxSecurityValue ?? 0;
-    const hackPool = d.availableHackingPool ?? 0;
+    const secCode  = host.system.orthodoxSecurityCode ?? 'Green';
+    const secVal   = host.system.orthodoxSecurityValue ?? 0;
+    // Hacking Pool may augment the attack (SR3 p.226); Orthodox pool = ⌊(INT + MPCP) ÷ 3⌋ (p.207).
+    const hackPool = d.availableOrthodoxHackingPool ?? 0;
 
-    // IC targets on this host
-    const icTargets = game.actors.filter(a =>
-      a.type === 'ic' && (a.system.activeHostId ?? '') === hostId && (a.system.deployed ?? false)
-    );
+    // IC running on this host (host sheet's Active IC, or deployed to it).
+    const icTargets = SR3EActor.orthoRunningIC(host);
     if (!icTargets.length) {
-      ui.notifications.warn('No deployed IC on this host.');
+      ui.notifications.warn(`No IC is running on ${host.name}. Add it on the host sheet's IC tab.`);
       return;
     }
-
     const icOpts = icTargets.map(a => {
       const icType = a.system.orthodoxIcType ?? a.system.icType ?? 'IC';
       return `<option value="${a.id}">${a.name} [${icType}, Rating ${a.system.rating ?? 0}]</option>`;
     }).join('');
 
-    const tnIntruding = SR3EActor._orthoCCTN.intruding[secCode]  ?? 4;
-    const dmgLevel    = SR3EActor._orthoICDmgLevel[secCode] ?? 'Moderate';
-    const dmgPower    = deck.mccp ?? 4;  // default attack power: MPCP Rating
+    // Offensive utilities the decker carries: attack programs first (SR3 p.221).
+    const utils = this.items.filter(i => i.type === 'program'
+      && ((i.system.category ?? '') === 'attack' || /^attack/i.test(i.name)));
+    const utilOpts = utils.map(u => {
+      const r = u.system.rating ?? 0;
+      const lvl = SR3EActor._orthoUtilityLevel(u.name);
+      return `<option value="${u.id}" data-name="${u.name.replace(/"/g, '&quot;')}" data-rating="${r}" data-level="${lvl}">${u.name} (Rating ${r})</option>`;
+    }).join('') + `<option value="" data-name="Attack" data-rating="1" data-level="M">Other (enter below)</option>`;
+    const first = utils[0];
+    const r0    = first?.system?.rating ?? 1;
+    const lvl0  = first ? SR3EActor._orthoUtilityLevel(first.name) : 'M';
 
-    let confirmed = false, targetId = null, atkName = 'Attack', atkDice = 1, atkTN = tnIntruding, hpAlloc = 0, atkPower = dmgPower;
+    // Any icon logged on with a valid passcode is Legitimate, so a host's own IC is
+    // Legitimate; deckers without one are Intruding (SR3 p.224).
+    const tnFor  = status => SR3EActor._orthoCCTN[status]?.[secCode] ?? 4;
+    const lvlSel = l => ['L', 'M', 'S', 'D'].map(x =>
+      `<option value="${x}" ${x === l ? 'selected' : ''}>${{ L: 'Light', M: 'Moderate', S: 'Serious', D: 'Deadly' }[x]}</option>`).join('');
+
+    let hookId = Hooks.on('renderDialogV2', (_app, html) => {
+      if (!html.querySelector?.('#occ-utilsel')) return;
+      Hooks.off('renderDialogV2', hookId);
+      const q = s => html.querySelector(s);
+      q('#occ-utilsel').addEventListener('change', () => {
+        const o = q('#occ-utilsel').selectedOptions[0];
+        if (!o) return;
+        q('#occ-util').value  = o.dataset.name ?? 'Attack';
+        q('#occ-dice').value  = o.dataset.rating ?? 1;
+        q('#occ-pwr').value   = o.dataset.rating ?? 1;
+        q('#occ-level').value = o.dataset.level ?? 'M';
+      });
+      q('#occ-dice').addEventListener('input', () => { q('#occ-pwr').value = q('#occ-dice').value; });
+      q('#occ-status').addEventListener('change', () => { q('#occ-tn').value = tnFor(q('#occ-status').value); });
+    });
+
+    let confirmed = false, targetId = null, atkName = 'Attack', atkDice = r0, atkTN = tnFor('legitimate'),
+        hpAlloc = 0, atkPower = r0, atkLevel = lvl0, status = 'legitimate';
 
     await foundry.applications.api.DialogV2.wait({
       window: { title: `${this.name}: Cybercombat Attack` },
       content: `<div style="padding:8px 0;display:flex;flex-direction:column;gap:8px">
         <p style="margin:0;font-size:12px;color:var(--color-text-dark-secondary)">
-          Host: <strong>${host.name}</strong> (${secCode}, Sec.Value ${secVal}) &nbsp;|&nbsp;
-          HP Available: <strong>${hackPool}</strong>
+          Host: <strong>${host.name}</strong> (${secCode}, Security Value ${secVal}) &nbsp;|&nbsp;
+          Hacking Pool available: <strong>${hackPool}</strong>
         </p>
         <label>Target IC:
           <select id="occ-target" style="width:100%;margin-top:2px">${icOpts}</select>
         </label>
-        <div style="display:flex;gap:10px;flex-wrap:wrap">
-          <label>Attack utility:
-            <input type="text" id="occ-util" value="Attack" style="width:120px;margin-left:4px">
-          </label>
-          <label>Utility rating (attack dice):
-            <input type="number" id="occ-dice" value="1" min="1" max="30" style="width:55px;margin-left:4px">
-          </label>
-        </div>
-        <div style="display:flex;gap:10px;flex-wrap:wrap">
-          <label>Attack TN (${tnIntruding} vs Intruder):
-            <input type="number" id="occ-tn" value="${tnIntruding}" min="2" max="12" style="width:55px;margin-left:4px">
-          </label>
-          <label>Attack Power (damage):
-            <input type="number" id="occ-pwr" value="${dmgPower}" min="1" max="20" style="width:55px;margin-left:4px">
-          </label>
-        </div>
-        <label>Hacking Pool (0–${hackPool}):
-          <input type="number" id="occ-hp" value="0" min="0" max="${hackPool}" style="width:55px;margin-left:4px">
+        <label>Offensive utility:
+          <select id="occ-utilsel" style="width:100%;margin-top:2px">${utilOpts}</select>
         </label>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <label>Name:
+            <input type="text" id="occ-util" value="${(first?.name ?? 'Attack').replace(/"/g, '&quot;')}" style="width:110px;margin-left:4px">
+          </label>
+          <label>Rating (dice):
+            <input type="number" id="occ-dice" value="${r0}" min="1" max="30" style="width:50px;margin-left:4px">
+          </label>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <label>Power:
+            <input type="number" id="occ-pwr" value="${r0}" min="1" max="30" style="width:50px;margin-left:4px">
+          </label>
+          <label>Damage Level:
+            <select id="occ-level" style="margin-left:4px">${lvlSel(lvl0)}</select>
+          </label>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <label>Target is:
+            <select id="occ-status" style="margin-left:4px">
+              <option value="legitimate" selected>Legitimate (host IC)</option>
+              <option value="intruding">Intruding</option>
+            </select>
+          </label>
+          <label>TN:
+            <input type="number" id="occ-tn" value="${tnFor('legitimate')}" min="2" max="12" style="width:50px;margin-left:4px">
+          </label>
+          <label>Hacking Pool (0–${hackPool}):
+            <input type="number" id="occ-hp" value="0" min="0" max="${hackPool}" style="width:50px;margin-left:4px">
+          </label>
+        </div>
         <p style="margin:0;font-size:11px;color:var(--sr-muted)">
-          ${secCode} host — IC damage level: <strong>${dmgLevel}</strong>.
-          IC soak pool = Security Value (${secVal}).
+          Roll the utility's rating; Power = its rating, Damage Level = the utility's (SR3 p.221, 226).
+          The TN comes from the Cybercombat Target Numbers Table (p.224). The IC resists with
+          the host's Security Value (${secVal}) against the Power.
         </p>
       </div>`,
       buttons: [
         {
           label: 'Attack', action: 'ok', default: true,
           callback: (_e, _b, dlg) => {
+            const q = s => dlg.element.querySelector(s);
             confirmed = true;
-            targetId  = dlg.element.querySelector('#occ-target')?.value;
-            atkName   = dlg.element.querySelector('#occ-util')?.value?.trim() || 'Attack';
-            atkDice   = Math.max(1, parseInt(dlg.element.querySelector('#occ-dice')?.value) || 1);
-            atkTN     = Math.max(2, parseInt(dlg.element.querySelector('#occ-tn')?.value)   || tnIntruding);
-            atkPower  = Math.max(1, parseInt(dlg.element.querySelector('#occ-pwr')?.value)  || dmgPower);
-            hpAlloc   = Math.min(hackPool, Math.max(0, parseInt(dlg.element.querySelector('#occ-hp')?.value) || 0));
+            targetId  = q('#occ-target')?.value;
+            atkName   = q('#occ-util')?.value?.trim() || 'Attack';
+            atkDice   = Math.max(1, parseInt(q('#occ-dice')?.value) || 1);
+            atkPower  = Math.max(1, parseInt(q('#occ-pwr')?.value)  || atkDice);
+            atkLevel  = q('#occ-level')?.value || 'M';
+            status    = q('#occ-status')?.value || 'legitimate';
+            atkTN     = Math.max(2, parseInt(q('#occ-tn')?.value)   || tnFor(status));
+            hpAlloc   = Math.min(hackPool, Math.max(0, parseInt(q('#occ-hp')?.value) || 0));
           },
         },
         { label: 'Cancel', action: 'cancel' },
       ],
     });
+    Hooks.off('renderDialogV2', hookId);
     if (!confirmed || !targetId) return;
 
     if (hpAlloc > 0) await this.update({ 'system.hackingPoolSpent': (sys.hackingPoolSpent ?? 0) + hpAlloc });
@@ -7356,11 +7479,11 @@ _prepareCharacter(sys, attr) {
 
     const icActor = game.actors.get(targetId);
     if (!icActor) return;
-    const icType    = icActor.system.orthodoxIcType ?? icActor.system.icType ?? 'IC';
-    const icRating  = icActor.system.rating ?? 0;
-    // IC soak pool = Security Value; IC soak TN = attack power
-    const soakPool  = secVal;
-    const soakTN    = Math.max(2, atkPower);
+    const icType = icActor.system.orthodoxIcType ?? icActor.system.icType ?? 'IC';
+    // IC Damage Resistance: host's Security Value dice vs TN = Power (SR3 p.212, 226).
+    const soakPool = secVal;
+    const soakTN   = Math.max(2, atkPower);
+    const lvlName  = { L: 'Light', M: 'Moderate', S: 'Serious', D: 'Deadly' }[atkLevel];
 
     const ctx = {
       deckerActorId: this.id,
@@ -7373,36 +7496,27 @@ _prepareCharacter(sys, attr) {
       atkDice:       totalAtkDice,
       atkTN,
       atkPower,
+      atkLevel,
       soakPool,
       soakTN,
       secCode,
-      dmgLevel,
     };
     const payload = JSON.stringify(ctx).replace(/'/g, '&#39;');
-    const _corner = (name, skill, dice, tn, tnLabel, dcls, tcls) => `
-      <div class="sr-miji-corner">
-        <div class="sr-miji-name">${name}</div>
-        <div class="sr-miji-skill">${skill}</div>
-        <div class="sr-melee-field-row"><span>Dice:</span>
-          <input type="number" class="${dcls}" value="${dice}" min="1" max="40" style="width:44px"/></div>
-        <div class="sr-melee-field-row"><span>${tnLabel}:</span>
-          <input type="number" class="${tcls}" value="${tn}" min="2" max="30" style="width:40px"/></div>
-      </div>`;
 
     await ChatMessage.create({
       speaker: { alias: 'Cybercombat' },
       content: `<div class="sr-roll-card sr-miji-card">
         <div class="sr-roll-header">⚔ ${this.name} attacks ${icActor.name} [${icType}]</div>
         <div style="font-size:11px;color:var(--sr-muted);text-align:center;margin-bottom:4px">
-          ${host.name} (${secCode}) &nbsp;|&nbsp; Damage Level: <strong>${dmgLevel}</strong>
-          ${hpAlloc > 0 ? ` &nbsp;|&nbsp; HP spent: ${hpAlloc}` : ''}
+          ${host.name} (${secCode}) &nbsp;|&nbsp; ${atkName}: <strong>${atkPower}${atkLevel}</strong> (${lvlName})
+          ${hpAlloc > 0 ? ` &nbsp;|&nbsp; Hacking Pool spent: ${hpAlloc}` : ''}
         </div>
         <div class="sr-melee-boxing">
-          ${_corner(this.name, `${atkName} (${atkDice - hpAlloc}${hpAlloc > 0 ? `+${hpAlloc}HP` : ''})`,
-                    totalAtkDice, atkTN, 'TN (attack)', 'sr-occ-atk-dice', 'sr-occ-atk-tn')}
+          ${SR3EActor._orthoCorner(this.name, `${atkName} ${atkDice}${hpAlloc > 0 ? ` + ${hpAlloc} HP` : ''}`,
+                    totalAtkDice, atkTN, `TN (${status === 'legitimate' ? 'Legitimate' : 'Intruding'})`, 'sr-occ-atk-dice', 'sr-occ-atk-tn')}
           <div class="sr-melee-vs">VS</div>
-          ${_corner(icActor.name, `Soak (Sec.Val ${secVal})`,
-                    soakPool, soakTN, 'TN (power)', 'sr-occ-soak-dice', 'sr-occ-soak-tn')}
+          ${SR3EActor._orthoCorner(icActor.name, `Resists with Security Value ${secVal}`,
+                    soakPool, soakTN, 'TN (Power)', 'sr-occ-soak-dice', 'sr-occ-soak-tn')}
         </div>
         <div class="sr-soak-action">
           <button class="sr-occ-roll-btn" data-payload='${payload}'>⚔ Roll Cybercombat</button>
@@ -7422,106 +7536,135 @@ _prepareCharacter(sys, attr) {
     const code   = host.system.orthodoxSecurityCode ?? 'Green';
     const secVal = host.system.orthodoxSecurityValue ?? 0;
     const rating = sys.rating ?? 1;
-    const dmgLevel = SR3EActor._orthoICDmgLevel[code] ?? 'Moderate';
-    const atkTN    = SR3EActor._orthoCCTN.intruding[code] ?? 5;
+    // IC Power = its rating; Damage Level from the IC Damage Table by Security Code (SR3 p.224, 226).
+    const lvlCode = (SR3EActor._orthoICDmgLevel[code] ?? 'Moderate')[0];
+    const tnFor   = status => SR3EActor._orthoCCTN[status]?.[code] ?? 5;
 
     if (!secVal) return void ui.notifications.warn('Host Security Value is 0 — set it on the host sheet first.');
 
-    // Target decker selection
-    const deckers = game.actors.filter(a =>
-      (a.type === 'character' || a.type === 'npc') && !a.getFlag('The2ndChumming3e', 'isTemplate')
-    );
-    if (!deckers.length) return void ui.notifications.warn('No valid decker targets in world.');
+    // Deckers logged on to this host come first; any live character can be picked.
+    const live = game.actors.filter(a =>
+      (a.type === 'character' || a.type === 'npc') && (game.sr3e?.isLiveActor?.(a) ?? !a.getFlag('The2ndChumming3e', 'isTemplate')));
+    if (!live.length) return void ui.notifications.warn('No valid decker targets in world.');
+    const onHost  = a => (a.system.orthodoxRunState?.currentHostId ?? '') === host.id;
+    const deckers = [...live.filter(onHost), ...live.filter(a => !onHost(a))];
 
     const deckerOpts = deckers.map(a => {
-      const ccSkill = a.items.find(i => isActiveSkillItem(i) && /cybercombat/i.test(i.name));
-      const hp      = a.system.derived?.availableOrthodoxHackingPool ?? 0;
-      return `<option value="${a.id}" data-cc="${ccSkill?.system?.rating ?? 0}" data-hp="${hp}">${a.name}</option>`;
+      const bod   = a.system.orthodoxDeck?.bod ?? 0;
+      const hp    = a.system.derived?.availableOrthodoxHackingPool ?? 0;
+      const armor = a.items.find(i => i.type === 'program' && /^armor/i.test(i.name))?.system?.rating ?? 0;
+      return `<option value="${a.id}" data-bod="${bod}" data-hp="${hp}" data-armor="${armor}">${a.name}${onHost(a) ? ` (on ${host.name})` : ''}</option>`;
     }).join('');
-
-    let confirmed = false, targetId = null, defDice = 0, defHp = 0;
-    let atkDiceOverride = secVal, atkTNOverride = atkTN;
 
     let hookId = Hooks.on('renderDialogV2', (_app, html) => {
       if (!html.querySelector?.('#icia-target')) return;
       Hooks.off('renderDialogV2', hookId);
-      const sel   = html.querySelector('#icia-target');
-      const dIn   = html.querySelector('#icia-def-dice');
-      const hpIn  = html.querySelector('#icia-def-hp');
-      const hpMax = html.querySelector('#icia-hp-max');
-
+      const q = s => html.querySelector(s);
       const sync = () => {
-        const opt = sel.selectedOptions[0];
-        if (!opt) return;
-        if (dIn)  dIn.value  = opt.dataset.cc  ?? 0;
-        if (hpMax) hpMax.textContent = opt.dataset.hp ?? 0;
-        if (hpIn) hpIn.max = opt.dataset.hp ?? 0;
+        const o = q('#icia-target').selectedOptions[0];
+        if (!o) return;
+        q('#icia-bod').value         = o.dataset.bod ?? 0;
+        q('#icia-armor').value       = o.dataset.armor ?? 0;
+        q('#icia-hp-max').textContent = o.dataset.hp ?? 0;
+        q('#icia-def-hp').max        = o.dataset.hp ?? 0;
       };
-      sel.addEventListener('change', sync);
+      q('#icia-target').addEventListener('change', sync);
+      q('#icia-status').addEventListener('change', () => { q('#icia-atk-tn').value = tnFor(q('#icia-status').value); });
       sync();
     });
+
+    let confirmed = false, targetId = null, bod = 0, armor = 0, defHp = 0,
+        atkDice = secVal, atkTN = tnFor('intruding'), power = rating, level = lvlCode;
+    const lvlSel = ['L', 'M', 'S', 'D'].map(x =>
+      `<option value="${x}" ${x === lvlCode ? 'selected' : ''}>${{ L: 'Light', M: 'Moderate', S: 'Serious', D: 'Deadly' }[x]}</option>`).join('');
 
     await foundry.applications.api.DialogV2.wait({
       window: { title: `${this.name}: Attack Decker` },
       content: `<div style="padding:8px 0;display:flex;flex-direction:column;gap:8px">
         <p style="margin:0;font-size:12px;color:var(--color-text-dark-secondary)">
-          Host: <strong>${host.name}</strong> (${code}) &nbsp;|&nbsp;
-          IC attack pool: <strong>${secVal}d6</strong>, TN <strong>${atkTN}</strong>
-          &nbsp;|&nbsp; Base damage: <strong>${rating}${dmgLevel[0]}</strong>
+          Host: <strong>${host.name}</strong> (${code}, Security Value ${secVal})
         </p>
         <label>Target decker:
           <select id="icia-target" style="width:100%;margin-top:2px">${deckerOpts}</select>
         </label>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-          <label>Decker defense dice (Cybercombat):
-            <input type="number" id="icia-def-dice" value="0" min="0" max="30"
-              style="width:54px;margin-left:4px">
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <label>Attack dice (Security Value):
+            <input type="number" id="icia-atk-dice" value="${secVal}" min="1" max="30" style="width:50px;margin-left:4px">
           </label>
-          <label>Decker HP allocation (available: <span id="icia-hp-max">0</span>):
-            <input type="number" id="icia-def-hp" value="0" min="0"
-              style="width:54px;margin-left:4px">
+          <label>Decker is:
+            <select id="icia-status" style="margin-left:4px">
+              <option value="intruding" selected>Intruding</option>
+              <option value="legitimate">Legitimate (valid passcode)</option>
+            </select>
+          </label>
+          <label>TN:
+            <input type="number" id="icia-atk-tn" value="${tnFor('intruding')}" min="2" max="12" style="width:50px;margin-left:4px">
           </label>
         </div>
         <div style="display:flex;gap:10px;flex-wrap:wrap">
-          <label>IC attack dice (${secVal}):
-            <input type="number" id="icia-atk-dice" value="${secVal}" min="1" max="30"
-              style="width:54px;margin-left:4px">
+          <label>Power (IC rating):
+            <input type="number" id="icia-pwr" value="${rating}" min="1" max="30" style="width:50px;margin-left:4px">
           </label>
-          <label>Attack TN (${atkTN}):
-            <input type="number" id="icia-atk-tn" value="${atkTN}" min="2" max="12"
-              style="width:54px;margin-left:4px">
+          <label>Damage Level:
+            <select id="icia-level" style="margin-left:4px">${lvlSel}</select>
           </label>
         </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+          <label>Persona Bod:
+            <input type="number" id="icia-bod" value="0" min="0" max="30" style="width:50px;margin-left:4px">
+          </label>
+          <label>Armor utility:
+            <input type="number" id="icia-armor" value="0" min="0" max="30" style="width:50px;margin-left:4px">
+          </label>
+          <label>Hacking Pool (available <span id="icia-hp-max">0</span>):
+            <input type="number" id="icia-def-hp" value="0" min="0" style="width:50px;margin-left:4px">
+          </label>
+        </div>
+        <p style="margin:0;font-size:11px;color:var(--sr-muted)">
+          The IC attacks with the host's Security Value against the Cybercombat Target Numbers Table
+          (SR3 p.212, 224). The decker resists with the persona's Bod against TN = Power − Armor
+          (p.226); Hacking Pool may be added (p.207). This covers IC that does standard icon damage,
+          such as killer IC: other IC types have their own effects (p.227).
+        </p>
       </div>`,
       buttons: [
         {
           label: 'Post Card', action: 'ok', default: true,
           callback: (_e, _b, dlg) => {
-            confirmed       = true;
-            targetId        = dlg.element.querySelector('#icia-target')?.value;
-            defDice         = Math.max(0, parseInt(dlg.element.querySelector('#icia-def-dice')?.value)  || 0);
-            defHp           = Math.max(0, parseInt(dlg.element.querySelector('#icia-def-hp')?.value)    || 0);
-            atkDiceOverride = Math.max(1, parseInt(dlg.element.querySelector('#icia-atk-dice')?.value)  || secVal);
-            atkTNOverride   = Math.max(2, parseInt(dlg.element.querySelector('#icia-atk-tn')?.value)    || atkTN);
+            const q = s => dlg.element.querySelector(s);
+            confirmed = true;
+            targetId  = q('#icia-target')?.value;
+            atkDice   = Math.max(1, parseInt(q('#icia-atk-dice')?.value) || secVal);
+            atkTN     = Math.max(2, parseInt(q('#icia-atk-tn')?.value)   || tnFor('intruding'));
+            power     = Math.max(1, parseInt(q('#icia-pwr')?.value)      || rating);
+            level     = q('#icia-level')?.value || lvlCode;
+            bod       = Math.max(0, parseInt(q('#icia-bod')?.value)      || 0);
+            armor     = Math.max(0, parseInt(q('#icia-armor')?.value)    || 0);
+            defHp     = Math.max(0, parseInt(q('#icia-def-hp')?.value)   || 0);
           },
         },
         { label: 'Cancel', action: 'cancel' },
       ],
     });
+    Hooks.off('renderDialogV2', hookId);
     if (!confirmed || !targetId) return;
 
     const deckerActor = game.actors.get(targetId);
     if (!deckerActor) return;
 
-    // Spend decker's hacking pool if allocated
+    // Hacking Pool on the defence (SR3 p.207): capped at what's left, spent now.
+    const hpAvail = deckerActor.system.derived?.availableOrthodoxHackingPool ?? 0;
+    if (defHp > hpAvail) {
+      ui.notifications.warn(`${deckerActor.name} has only ${hpAvail} Hacking Pool dice left.`);
+      defHp = hpAvail;
+    }
     if (defHp > 0) {
-      const curSpent = deckerActor.system.hackingPoolSpent ?? 0;
-      await deckerActor.update({ 'system.hackingPoolSpent': curSpent + defHp });
+      await deckerActor.update({ 'system.hackingPoolSpent': (deckerActor.system.hackingPoolSpent ?? 0) + defHp });
     }
 
-    const totalDefDice = defDice + defHp;
-    const defTN        = atkTNOverride;  // same TN for both sides
-    const baseCode     = `${rating}${dmgLevel[0]}`;
+    const resDice = bod + defHp;
+    const resTN   = Math.max(2, power - armor);
+    const lvlName = { L: 'Light', M: 'Moderate', S: 'Serious', D: 'Deadly' }[level];
 
     const ctx = {
       icActorId:     this.id,
@@ -7530,40 +7673,31 @@ _prepareCharacter(sys, attr) {
       icName:        this.name,
       deckerName:    deckerActor.name,
       secCode:       code,
-      dmgLevel,
-      atkPower:      rating,
-      atkDice:       atkDiceOverride,
-      atkTN:         atkTNOverride,
-      defDice:       totalDefDice,
-      defTN,
-      baseCode,
+      power,
+      level,
+      armor,
+      atkDice,
+      atkTN,
+      resDice,
+      resTN,
     };
     const payload = JSON.stringify(ctx).replace(/'/g, '&#39;');
-
-    const _corner = (name, skill, dice, tn, tnLabel, dcls, tcls) => `
-      <div class="sr-miji-corner">
-        <div class="sr-miji-name">${name}</div>
-        <div class="sr-miji-skill">${skill}</div>
-        <div class="sr-melee-field-row"><span>Dice:</span>
-          <input type="number" class="${dcls}" value="${dice}" min="1" max="40" style="width:44px"/></div>
-        <div class="sr-melee-field-row"><span>${tnLabel}:</span>
-          <input type="number" class="${tcls}" value="${tn}"  min="2" max="30" style="width:40px"/></div>
-      </div>`;
 
     await ChatMessage.create({
       speaker: { alias: 'Cybercombat' },
       content: `<div class="sr-roll-card sr-miji-card">
         <div class="sr-roll-header">⚔ ${this.name} attacks ${deckerActor.name}</div>
         <div style="font-size:11px;color:var(--sr-muted);text-align:center;margin-bottom:4px">
-          ${host.name} (${code}) &nbsp;|&nbsp; Base damage: <strong>${baseCode}</strong>
-          ${defHp > 0 ? ` &nbsp;|&nbsp; Decker HP spent: ${defHp}` : ''}
+          ${host.name} (${code}) &nbsp;|&nbsp; Damage: <strong>${power}${level}</strong> (${lvlName})
+          ${armor > 0 ? ` &nbsp;|&nbsp; Armor ${armor}` : ''}
+          ${defHp > 0 ? ` &nbsp;|&nbsp; Hacking Pool spent: ${defHp}` : ''}
         </div>
         <div class="sr-melee-boxing">
-          ${_corner(this.name, `Security Value (${atkDiceOverride}d6)`,
-                    atkDiceOverride, atkTNOverride, 'TN', 'sr-icia-atk-dice', 'sr-icia-atk-tn')}
+          ${SR3EActor._orthoCorner(this.name, `Security Value ${atkDice}`,
+                    atkDice, atkTN, 'TN', 'sr-icia-atk-dice', 'sr-icia-atk-tn')}
           <div class="sr-melee-vs">VS</div>
-          ${_corner(deckerActor.name, `Cybercombat${defHp > 0 ? `+${defHp}HP` : ''} (${totalDefDice}d6)`,
-                    totalDefDice, defTN, 'TN', 'sr-icia-def-dice', 'sr-icia-def-tn')}
+          ${SR3EActor._orthoCorner(deckerActor.name, `Resists: Bod ${bod}${defHp > 0 ? ` + ${defHp} HP` : ''}`,
+                    resDice, resTN, `TN (Power${armor > 0 ? ' − Armor' : ''})`, 'sr-icia-def-dice', 'sr-icia-def-tn')}
         </div>
         <div class="sr-soak-action">
           <button class="sr-icia-roll-btn" data-payload='${payload}'>⚔ Roll IC Attack</button>
@@ -7578,35 +7712,35 @@ _prepareCharacter(sys, attr) {
     const card = btn.closest('.sr-miji-card');
     btn.disabled = true; btn.textContent = '⏳ Rolling…';
 
-    const atkDice = Math.max(1, parseInt(card?.querySelector('.sr-icia-atk-dice')?.value) || ctx.atkDice);
-    const defDice = Math.max(0, parseInt(card?.querySelector('.sr-icia-def-dice')?.value) || ctx.defDice);
-    const atkTN   = Math.max(2, parseInt(card?.querySelector('.sr-icia-atk-tn')?.value)  || ctx.atkTN);
-    const defTN   = Math.max(2, parseInt(card?.querySelector('.sr-icia-def-tn')?.value)  || ctx.defTN);
+    const num = (sel, fb) => { const v = parseInt(card?.querySelector(sel)?.value); return Number.isFinite(v) ? v : fb; };
+    const atkDice = Math.max(1, num('.sr-icia-atk-dice', ctx.atkDice));
+    const resDice = Math.max(0, num('.sr-icia-def-dice', ctx.resDice));
+    const atkTN   = Math.max(2, num('.sr-icia-atk-tn',  ctx.atkTN));
+    const resTN   = Math.max(2, num('.sr-icia-def-tn',  ctx.resTN));
 
     const icActor     = game.actors.get(ctx.icActorId);
     const deckerActor = game.actors.get(ctx.deckerActorId);
     if (!icActor || !deckerActor) { ui.notifications.warn('Orthodox IC Attack: missing actor.'); return; }
 
-    const aRes = await SR3EActor._resolveOrthoRoll(icActor,     atkDice, atkTN, `${icActor?.name ?? 'IC'} attacks`);
-    const dRes = await SR3EActor._resolveOrthoRoll(deckerActor, defDice, defTN, `${deckerActor?.name ?? 'Decker'} defends`);
+    const aRes = await SR3EActor._resolveOrthoRoll(icActor, atkDice, atkTN, `${icActor.name}: Attack Test`);
+    const aHits = aRes.successes;
+    // A miss needs no Damage Resistance Test.
+    const rRes = aHits > 0 && resDice > 0
+      ? await SR3EActor._resolveOrthoRoll(deckerActor, resDice, resTN, `${deckerActor.name}: Damage Resistance`)
+      : { successes: 0, dice: [] };
+    const rHits = rRes.successes;
 
-    const aHits = aRes.successes, dHits = dRes.successes;
-    const net   = aHits - dHits;
-
-    const _dice = r => r.dice.map(d =>
-      `<span class="chase-die${d.success ? ' chase-die-best' : ''}">${d.total}</span>`
-    ).join('');
-
+    const hit = SR3EActor._orthoResolveHit(ctx.power, ctx.level, aHits, rHits);
     let outcome;
-    if (net <= 0) {
-      outcome = `<div class="sr-staging-result" style="color:var(--sr-green)">✓ Decker evades (${dHits} vs ${aHits})</div>`;
+    if (hit.miss) {
+      outcome = `<div class="sr-staging-result" style="color:var(--sr-green)">✓ No successes: the attack misses (SR3 p.226)</div>`;
+    } else if (!hit.staged) {
+      outcome = `<div class="sr-staging-result" style="color:var(--sr-green)">✓ ${ctx.deckerName} resists all the damage (${aHits} vs ${rHits}: staged below Light)</div>`;
     } else {
-      const { stageDamage, parseDamageCode } = game.sr3e.SR3EItem;
-      const staged    = stageDamage(parseDamageCode(ctx.baseCode), Math.floor(net / 2));
-      const finalCode = `${staged.power}${staged.level}`;
-      const lvlBoxes  = { L: 1, M: 3, S: 6, D: 10 };
-      const boxes     = lvlBoxes[staged.level] ?? 3;
-
+      const finalCode = `${hit.staged.power}${hit.staged.level}`;
+      const boxes     = SR3EActor._orthoBoxes[hit.staged.level] ?? 3;
+      const steps     = hit.staged.staged ?? 0;
+      const stageNote = steps > 0 ? `staged up ${steps}` : steps < 0 ? `staged down ${-steps}` : 'not staged';
       const assignCtx = JSON.stringify({
         deckerActorId: ctx.deckerActorId,
         deckerName:    ctx.deckerName,
@@ -7614,14 +7748,13 @@ _prepareCharacter(sys, attr) {
         dmgCode:       finalCode,
         boxes,
       }).replace(/'/g, '&#39;');
-
       outcome = `<div class="sr-staging-result" style="color:var(--sr-red)">
-        ✗ Hit! Net ${net} → ${Math.floor(net / 2)} stage${Math.floor(net / 2) !== 1 ? 's' : ''} up
-        → <strong>${finalCode}</strong> (${boxes} box${boxes !== 1 ? 'es' : ''}) on ${ctx.deckerName}
+        ✗ Hit: ${aHits} vs ${rHits}, ${stageNote} → <strong>${finalCode}</strong>
+        (${boxes} box${boxes !== 1 ? 'es' : ''}) on ${ctx.deckerName}'s persona
       </div>
       <div class="sr-soak-action">
         <button class="sr-icia-assign-btn" data-payload='${assignCtx}'>
-          💻 Assign ${boxes} box${boxes !== 1 ? 'es' : ''} to ${ctx.deckerName}'s Matrix CM
+          💻 Assign ${boxes} box${boxes !== 1 ? 'es' : ''} to ${ctx.deckerName}'s Matrix Condition Monitor
         </button>
       </div>`;
     }
@@ -7631,8 +7764,8 @@ _prepareCharacter(sys, attr) {
       content: `<div class="sr-roll-card sr-miji-card">
         <div class="sr-roll-header">⚔ IC Attack Result — ${ctx.icName} vs ${ctx.deckerName}</div>
         <div class="sr-miji-result-grid">
-          <div><strong>${ctx.icName}</strong> (attack): ${aHits} hit${aHits !== 1 ? 's' : ''}<br>${_dice(aRes)}</div>
-          <div><strong>${ctx.deckerName}</strong> (defend): ${dHits} hit${dHits !== 1 ? 's' : ''}<br>${_dice(dRes)}</div>
+          <div><strong>${ctx.icName}</strong> (attack): ${aHits} hit${aHits !== 1 ? 's' : ''}<br>${SR3EActor._orthoDiceHtml(aRes)}</div>
+          <div><strong>${ctx.deckerName}</strong> (resist): ${hit.miss ? '—' : `${rHits} hit${rHits !== 1 ? 's' : ''}`}<br>${SR3EActor._orthoDiceHtml(rRes)}</div>
         </div>
         ${outcome}
       </div>`,
@@ -7672,37 +7805,51 @@ _prepareCharacter(sys, attr) {
     const card = btn.closest('.sr-miji-card');
     btn.disabled = true; btn.textContent = '⏳ Rolling…';
 
-    const atkDice  = Math.max(1, parseInt(card?.querySelector('.sr-occ-atk-dice')?.value)  || ctx.atkDice);
-    const soakDice = Math.max(1, parseInt(card?.querySelector('.sr-occ-soak-dice')?.value) || ctx.soakPool);
-    const atkTN    = Math.max(2, parseInt(card?.querySelector('.sr-occ-atk-tn')?.value)   || ctx.atkTN);
-    const soakTN   = Math.max(2, parseInt(card?.querySelector('.sr-occ-soak-tn')?.value)  || ctx.soakTN);
+    const num = (sel, fb) => { const v = parseInt(card?.querySelector(sel)?.value); return Number.isFinite(v) ? v : fb; };
+    const atkDice  = Math.max(1, num('.sr-occ-atk-dice',  ctx.atkDice));
+    const soakDice = Math.max(0, num('.sr-occ-soak-dice', ctx.soakPool));
+    const atkTN    = Math.max(2, num('.sr-occ-atk-tn',    ctx.atkTN));
+    const soakTN   = Math.max(2, num('.sr-occ-soak-tn',   ctx.soakTN));
 
     const deckerActor = game.actors.get(ctx.deckerActorId);
     const icActor     = game.actors.get(ctx.icActorId);
     if (!deckerActor || !icActor) { ui.notifications.warn('Orthodox Cybercombat: missing actor.'); return; }
 
-    const aRes = await SR3EActor._resolveOrthoRoll(deckerActor, atkDice,  atkTN,  `${deckerActor?.name ?? 'Decker'} attacks`);
-    const sRes = await SR3EActor._resolveOrthoRoll(icActor,     soakDice, soakTN, `${icActor?.name ?? 'IC'} resists`);
+    const aRes  = await SR3EActor._resolveOrthoRoll(deckerActor, atkDice, atkTN, `${deckerActor.name}: Attack Test`);
+    const aHits = aRes.successes;
+    // A miss needs no Damage Resistance Test.
+    const sRes  = aHits > 0 && soakDice > 0
+      ? await SR3EActor._resolveOrthoRoll(icActor, soakDice, soakTN, `${icActor.name}: Damage Resistance`)
+      : { successes: 0, dice: [] };
+    const sHits = sRes.successes;
 
-    const aHits = aRes.successes, sHits = sRes.successes;
-    const net   = aHits - sHits;
-
-    const _dice = r => r.dice.map(d =>
-      `<span class="chase-die${d.success ? ' chase-die-best' : ''}">${d.total}</span>`
-    ).join('');
-
+    // Older cards carried the IC Damage Table level instead of the utility's level.
+    const level = ctx.atkLevel ?? (ctx.dmgLevel ? ctx.dmgLevel[0] : 'M');
+    const hit   = SR3EActor._orthoResolveHit(ctx.atkPower, level, aHits, sHits);
     let outcome;
-    if (net <= 0) {
-      outcome = `<div class="sr-staging-result" style="color:var(--sr-green)">✓ IC soaks all damage (${sHits} vs ${aHits})</div>`;
+    if (hit.miss) {
+      outcome = `<div class="sr-staging-result" style="color:var(--sr-green)">✓ No successes: the attack misses (SR3 p.226)</div>`;
+    } else if (!hit.staged) {
+      outcome = `<div class="sr-staging-result" style="color:var(--sr-green)">✓ ${ctx.icName} resists all the damage (${aHits} vs ${sHits}: staged below Light)</div>`;
     } else {
-      // Stage damage: base level is dmgLevel, 2 net successes = +1 stage
-      const { stageDamage, parseDamageCode } = game.sr3e.SR3EItem;
-      const baseCode = `${ctx.atkPower}${ctx.dmgLevel[0]}`; // e.g. "8M"
-      const staged   = stageDamage(parseDamageCode(baseCode), Math.floor(net / 2));
-      const finalCode = `${staged.power}${staged.level}${staged.isStun ? 'S' : ''}`;
+      const finalCode = `${hit.staged.power}${hit.staged.level}`;
+      const boxes     = SR3EActor._orthoBoxes[hit.staged.level] ?? 3;
+      const steps     = hit.staged.staged ?? 0;
+      const stageNote = steps > 0 ? `staged up ${steps}` : steps < 0 ? `staged down ${-steps}` : 'not staged';
+      const assignCtx = JSON.stringify({
+        icActorId: ctx.icActorId,
+        icName:    ctx.icName,
+        dmgCode:   finalCode,
+        boxes,
+      }).replace(/'/g, '&#39;');
       outcome = `<div class="sr-staging-result" style="color:var(--sr-red)">
-        ✗ Hit! Net successes: ${net} → ${Math.floor(net / 2)} stage${Math.floor(net/2) !== 1 ? 's' : ''} up
-        → <strong>${finalCode}</strong> on ${ctx.icName}
+        ✗ Hit: ${aHits} vs ${sHits}, ${stageNote} → <strong>${finalCode}</strong>
+        (${boxes} box${boxes !== 1 ? 'es' : ''}) on ${ctx.icName}
+      </div>
+      <div class="sr-soak-action">
+        <button class="sr-occ-assign-btn" data-payload='${assignCtx}'>
+          💻 Assign ${boxes} box${boxes !== 1 ? 'es' : ''} to ${ctx.icName}'s Condition Monitor
+        </button>
       </div>`;
     }
 
@@ -7711,12 +7858,40 @@ _prepareCharacter(sys, attr) {
       content: `<div class="sr-roll-card sr-miji-card">
         <div class="sr-roll-header">⚔ Cybercombat Result — ${ctx.deckerName} vs ${ctx.icName}</div>
         <div class="sr-miji-result-grid">
-          <div><strong>${ctx.deckerName}</strong> (${ctx.atkName}): ${aHits} hit${aHits !== 1 ? 's' : ''}<br>${_dice(aRes)}</div>
-          <div><strong>${ctx.icName}</strong> (soak): ${sHits} hit${sHits !== 1 ? 's' : ''}<br>${_dice(sRes)}</div>
+          <div><strong>${ctx.deckerName}</strong> (${ctx.atkName}): ${aHits} hit${aHits !== 1 ? 's' : ''}<br>${SR3EActor._orthoDiceHtml(aRes)}</div>
+          <div><strong>${ctx.icName}</strong> (resist): ${hit.miss ? '—' : `${sHits} hit${sHits !== 1 ? 's' : ''}`}<br>${SR3EActor._orthoDiceHtml(sRes)}</div>
         </div>
         ${outcome}
       </div>`,
       style: CONST.CHAT_MESSAGE_STYLES.ROLL,
     });
+  }
+
+  /**
+   * Fills boxes on an IC's Condition Monitor: icons use the standard 10-box monitor, one
+   * track, and an icon with all 10 boxes filled crashes (SR3 p.226).
+   */
+  static async handleOrthodoxICDamage(btn) {
+    const ctx     = JSON.parse(btn.dataset.payload);
+    btn.disabled  = true;
+    const icActor = game.actors.get(ctx.icActorId);
+    if (!icActor) { ui.notifications.warn('Target IC not found.'); return; }
+    if (!icActor.isOwner) { ui.notifications.warn(`Only the GM can mark damage on ${icActor.name}.`); return; }
+
+    const cur    = icActor.system.woundValue ?? 0;
+    const newVal = Math.min(10, cur + (ctx.boxes ?? 0));
+    await icActor.update({ 'system.woundValue': newVal });
+
+    if (newVal >= 10 && cur < 10) {
+      await ChatMessage.create({
+        speaker: { alias: 'Cybercombat' },
+        content: `<div class="sr-roll-card sr-miji-card">
+          <div class="sr-roll-header">💥 ${ctx.icName} crashes</div>
+          <div class="sr-staging-result">All 10 boxes of its Condition Monitor are filled (SR3 p.226).</div>
+        </div>`,
+      });
+    } else if (newVal > cur) {
+      ui.notifications.info(`${ctx.icName}: Condition Monitor ${cur} → ${newVal}/10 (${ctx.dmgCode})`);
+    }
   }
 }

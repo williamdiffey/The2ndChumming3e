@@ -245,6 +245,19 @@ export async function createActor(page, data) {
   }, data);
 }
 
+/**
+ * Switch the Matrix ruleset ('defragged' | 'orthodox') and reload the page, since the host and
+ * IC sheets are chosen at startup. Re-installs the dice rig and notification recorder.
+ */
+export async function setMatrixRuleset(page, ruleset) {
+  await page.evaluate(r => game.settings.set('The2ndChumming3e', 'matrixRuleset', r), ruleset);
+  await page.reload();
+  await page.waitForFunction(() => window.game?.ready && window.game.sr3e, null, { timeout: 30_000 });
+  await page.evaluate(installPageHelpers);
+  await page.evaluate(() => { window.__t.welcomed = true; });
+  await page.evaluate(() => { for (const app of foundry.applications.instances.values()) if (app.id !== 'sidebar') app.options?.classes?.includes('sheet') && app.close(); });
+}
+
 /** Delete every actor, chat message and combat, so each spec starts clean. */
 export async function resetWorld(page) {
   await page.evaluate(async () => {

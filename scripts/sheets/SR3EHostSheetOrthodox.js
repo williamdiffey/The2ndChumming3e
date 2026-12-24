@@ -10,12 +10,18 @@ const SEC_COLORS = {
   Black:  '#111111',
 };
 
-const ALERT_LEVELS = ['passive', 'active', 'shutdown'];
-const ALERT_LABELS = { passive: 'Passive', active: 'Active', shutdown: 'Shutdown' };
+// Alert statuses (SR3 p.211): no alert (normal), passive, active. Passive and active
+// both raise every Subsystem Rating by 2. Older hosts may hold 'shutdown': read as active.
+const ALERT_LEVELS = ['none', 'passive', 'active'];
+const ALERT_LABELS = { none: 'No Alert', passive: 'Passive', active: 'Active' };
 const ALERT_COLORS = {
-  passive:  'var(--sr-green)',
-  active:   'var(--sr-amber)',
-  shutdown: 'var(--sr-red)',
+  none:    'var(--sr-muted)',
+  passive: 'var(--sr-amber)',
+  active:  'var(--sr-red)',
+};
+const _alertOf = sys => {
+  const a = sys?.orthodoxAlertLevel ?? 'none';
+  return a === 'shutdown' ? 'active' : (ALERT_LEVELS.includes(a) ? a : 'none');
 };
 
 const SUBSYSTEMS = [
@@ -100,7 +106,7 @@ export class SR3EHostSheetOrthodox extends foundry.applications.sheets.ActorShee
 
   _buildHeader(actor, sys) {
     const code  = sys.orthodoxSecurityCode ?? 'Green';
-    const alert = sys.orthodoxAlertLevel   ?? 'passive';
+    const alert = _alertOf(sys);
 
     const codeBtns = SEC_CODES.map(c => {
       const active = c === code;
@@ -361,7 +367,7 @@ export class SR3EHostSheetOrthodox extends foundry.applications.sheets.ActorShee
     const actorOpts = icActors
       .map(a => `<option value="${a.id}">${a.name}</option>`)
       .join('');
-    const alertOpts = ['any', ...ALERT_LEVELS]
+    const alertOpts = ['any', ...ALERT_LEVELS.filter(a => a !== 'none')]
       .map(a => `<option value="${a}">${a === 'any' ? 'Any (always present)' : ALERT_LABELS[a]}</option>`)
       .join('');
 
@@ -410,8 +416,13 @@ export class SR3EHostSheetOrthodox extends foundry.applications.sheets.ActorShee
   static async _onRemoveIC(_event, btn) {
     const idx     = parseInt(btn.dataset.index);
     const current = foundry.utils.deepClone(this.actor.system.orthodoxActiveIC ?? []);
-    current.splice(idx, 1);
+    const [gone] = current.splice(idx, 1);
     await this.actor.update({ 'system.orthodoxActiveIC': current });
+    // A removed IC is no longer running on this host, so it stops being a cybercombat target.
+    const icActor = gone?.actorId ? game.actors.get(gone.actorId) : null;
+    if (icActor && (icActor.system.activeHostId ?? '') === this.actor.id && icActor.isOwner) {
+      await icActor.update({ 'system.deployed': false });
+    }
   }
 
   static async _onDeployIC(_event, btn) {
@@ -422,9 +433,17 @@ export class SR3EHostSheetOrthodox extends foundry.applications.sheets.ActorShee
     const icActor = game.actors.get(entry.actorId);
     if (!icActor) return void ui.notifications.warn(`IC actor "${entry.name}" not found in world.`);
 
-    const combat = game.combat;
-    if (!combat) return void ui.notifications.warn('No active combat encounter. Start one first.');
+    // Running on this host: the IC is now a target for the decker's Cybercombat button
+    // and attacks from this host's Security Value (SR3 p.212).
+    await icActor.update({ 'system.deployed': true, 'system.activeHostId': this.actor.id });
 
+    const combat = game.combat;
+    if (!combat) {
+      return void ui.notifications.info(`${icActor.name} is running on ${this.actor.name}. No combat encounter is active, so it wasn't added to the tracker.`);
+    }
+    if (combat.combatants.some(c => c.actorId === icActor.id)) {
+      return void ui.notifications.info(`${icActor.name} is running on ${this.actor.name} and already in the combat tracker.`);
+    }
     const token = icActor.getActiveTokens()[0];
     await combat.createEmbeddedDocuments('Combatant', [{
       actorId: icActor.id,

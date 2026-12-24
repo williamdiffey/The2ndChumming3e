@@ -1,0 +1,243 @@
+// TESTING.md section 28 (Matrix, Orthodox ruleset): Hacking Pool, alerts, running IC and
+// cybercombat per the core rulebook (SR3 pp.207–226). Switches the world to Orthodox for this
+// spec and back to Defragged afterwards.
+import { describe, test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import * as H from '../harness.mjs';
+
+let page, host, decker, ic;
+
+const attrs = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, { base: v }]));
+
+/**
+ * Orange host, Security Value 6, Access 5. Decker: INT 6, MPCP 6 (Hacking Pool ⌊12 ÷ 3⌋ = 4),
+ * persona Bod 4, Masking 4, Computer 5, Attack-S 4 and Armor 2. Killer IC rating 6.
+ */
+async function fresh({ alert = 'none', icOnHost = true } = {}) {
+  await H.resetWorld(page);
+  host = await H.createActor(page, {
+    name: 'Orange Host', type: 'host',
+    system: {
+      orthodoxSecurityCode: 'Orange', orthodoxSecurityValue: 6, orthodoxAlertLevel: alert,
+      orthodoxSubsystems: { access: 5, control: 6, index: 4, files: 5, slave: 4 },
+    },
+  });
+  ic = await H.createActor(page, {
+    name: 'Killer', type: 'ic',
+    system: { rating: 6, orthodoxIcType: 'Killer', activeHostId: host },
+  });
+  if (icOnHost) {
+    await page.evaluate(([h, i]) => game.actors.get(h).update({
+      'system.orthodoxActiveIC': [{ actorId: i, name: 'Killer', icType: 'Killer', rating: 6, alertRequired: 'any' }],
+    }), [host, ic]);
+  }
+  decker = await H.createActor(page, {
+    name: 'Decker', type: 'character',
+    system: {
+      attributes: attrs({ body: 4, quickness: 4, strength: 3, charisma: 3, intelligence: 6, willpower: 4 }),
+      orthodoxDeck: { mccp: 6, bod: 4, evasion: 4, masking: 4, sensor: 4 },
+      orthodoxRunState: { currentHostId: host },
+    },
+    items: [
+      { name: 'Computer', type: 'skill', system: { rating: 5, category: 'Technical skills', linkedAttribute: 'intelligence' } },
+      { name: 'Attack-S', type: 'program', system: { rating: 4, multiplier: 4, category: 'attack' } },
+      { name: 'Armor', type: 'program', system: { rating: 2, multiplier: 3, category: 'defense' } },
+    ],
+  });
+}
+
+/** Opens the decker's Cybercombat dialog, applies `set` to it, posts the card; returns it. */
+async function deckerAttack(set = async () => {}) {
+  const before = await H.messageCount(page);
+  await H.start(page, id => game.actors.get(id).rollOrthodoxCybercombat(), decker);
+  const d = await H.dialog(page, 'Cybercombat Attack');
+  await set(d);
+  await H.press(d, 'Attack');
+  return H.nextMessage(page, before);
+}
+
+/** Rolls a posted decker-attack card with rigged faces; returns the result card. */
+async function rollCard(card, btnClass, faces) {
+  await H.rig(page, faces);
+  const before = await H.messageCount(page);
+  await H.clickInMessage(page, card.id, btnClass);
+  return H.waitForMessage(page, /Result/, { after: before });
+}
+
+describe('Matrix — Orthodox (SR3 pp.207–226)', () => {
+  before(async () => {
+    ({ page } = await H.openGM());
+    await H.setMatrixRuleset(page, 'orthodox');
+  });
+  after(async () => {
+    await H.resetWorld(page);
+    await H.setMatrixRuleset(page, 'defragged');
+  });
+
+  test('28a: the System Test offers the Orthodox Hacking Pool, ⌊(INT + MPCP) ÷ 3⌋ (SR3 p.207)', async () => {
+    await fresh();
+    const before = await H.messageCount(page);
+    await H.start(page, id => game.actors.get(id).rollOrthodoxSystemTest(), decker);
+    const d = await H.dialog(page, 'System Test');
+    assert.match(await d.textContent(), /Hacking Pool: 4/);
+    await d.locator('#ost-hp').fill('2');
+    await H.press(d, 'Roll');
+    const card = await H.nextMessage(page, before);
+    const dice = await page.evaluate(id => new DOMParser().parseFromString(game.messages.get(id).content, 'text/html')
+      .querySelector('.sr-ost-decker-dice').value, card.id);
+    assert.equal(String(dice), '7');   // Computer 5 + 2 Hacking Pool
+    assert.equal(await H.actorData(page, decker, a => a.system.derived.availableOrthodoxHackingPool), 2);
+  });
+
+  test('28b: no alert leaves the subsystem as the TN; passive and active add 2 (SR3 p.211)', async () => {
+    for (const [alert, tn] of [['none', 5], ['passive', 7], ['active', 7], ['shutdown', 7]]) {
+      await fresh({ alert });
+      const before = await H.messageCount(page);
+      await H.start(page, id => game.actors.get(id).rollOrthodoxSystemTest(), decker);
+      await H.press(await H.dialog(page, 'System Test'), 'Roll');
+      const card = await H.nextMessage(page, before);
+      const val = await page.evaluate(id => new DOMParser().parseFromString(game.messages.get(id).content, 'text/html')
+        .querySelector('.sr-ost-decker-tn').value, card.id);
+      assert.equal(String(val), String(tn), `alert ${alert}`);
+    }
+  });
+
+  test('28c: the decker sheet shows the host\'s alert; setting it there changes the host (SR3 p.211)', async () => {
+    await fresh({ alert: 'passive' });
+    const sheet = await H.openSheet(page, decker);
+    await sheet.locator('nav.sheet-tabs [data-tab="matrix"]').click();
+    const passive = sheet.locator('[data-action="setOrthoAlertLevel"][data-level="passive"]');
+    await passive.waitFor();
+    assert.match(await passive.getAttribute('class'), /sr-veh-vcr-active/);
+    await sheet.locator('[data-action="setOrthoAlertLevel"][data-level="active"]').click();
+    await page.waitForFunction(h => game.actors.get(h).system.orthodoxAlertLevel === 'active', host);
+    await page.evaluate(id => game.actors.get(id).sheet.close(), decker);
+  });
+
+  test('28d: the Hacking Pool refresh button on the Orthodox Matrix tab clears what was spent', async () => {
+    await fresh();
+    await page.evaluate(id => game.actors.get(id).update({ 'system.hackingPoolSpent': 3 }), decker);
+    const sheet = await H.openSheet(page, decker);
+    await sheet.locator('nav.sheet-tabs [data-tab="matrix"]').click();
+    await sheet.locator('.derived-block [data-action="refreshHackingPool"]').click();
+    await page.waitForFunction(id => game.actors.get(id).system.hackingPoolSpent === 0, decker);
+    await page.evaluate(id => game.actors.get(id).sheet.close(), decker);
+  });
+
+  test('28e: Deploy on the host sheet marks the IC as running there; Cybercombat lists it', async () => {
+    await fresh({ icOnHost: false });
+    // Nothing running yet.
+    await H.clearNotes(page);
+    await page.evaluate(id => game.actors.get(id).rollOrthodoxCybercombat(), decker);
+    assert.ok((await H.notes(page)).some(n => /No IC is running on Orange Host/.test(n.msg)));
+    // Add it to the host's Active IC and deploy it from the host sheet.
+    await page.evaluate(([h, i]) => game.actors.get(h).update({
+      'system.orthodoxActiveIC': [{ actorId: i, name: 'Killer', icType: 'Killer', rating: 6, alertRequired: 'any' }],
+    }), [host, ic]);
+    await page.evaluate(i => game.actors.get(i).update({ 'system.activeHostId': '' }), ic);
+    const hs = await H.openSheet(page, host);
+    await hs.locator('[data-action="switchTab"][data-tab="ic"]').click();
+    await hs.locator('[data-action="deployIC"]').first().click();
+    await page.waitForFunction(([i, h]) => {
+      const s = game.actors.get(i).system; return s.deployed === true && s.activeHostId === h;
+    }, [ic, host]);
+    await page.evaluate(id => game.actors.get(id).sheet.close(), host);
+    const card = await deckerAttack();
+    assert.match(card.text, /attacks Killer/);
+  });
+
+  test('28f: the decker\'s attack uses the utility: rating dice, Power = rating, its level; IC are Legitimate (SR3 p.221, 224, 226)', async () => {
+    await fresh();
+    let seen;
+    const card = await deckerAttack(async d => {
+      seen = {
+        dice:  await d.locator('#occ-dice').inputValue(),
+        power: await d.locator('#occ-pwr').inputValue(),
+        level: await d.locator('#occ-level').inputValue(),
+        tn:    await d.locator('#occ-tn').inputValue(),
+      };
+      await d.locator('#occ-status').selectOption('intruding');
+      seen.tnIntruding = await d.locator('#occ-tn').inputValue();
+      await d.locator('#occ-status').selectOption('legitimate');
+    });
+    assert.deepEqual(seen, { dice: '4', power: '4', level: 'S', tn: '5', tnIntruding: '4' });
+    assert.match(card.text, /Attack-S: 4S \(Serious\)/);
+  });
+
+  test('28g: a tie does the base damage; the IC Condition Monitor fills from the card (SR3 p.226)', async () => {
+    await fresh();
+    const card = await deckerAttack();
+    // Attack: 4 dice at TN 5, 2 hits. Resist: 6 dice at TN 4, 2 hits.
+    const res = await rollCard(card, '.sr-occ-roll-btn', [5, 5, 2, 2, 5, 5, 2, 2, 2, 2]);
+    assert.match(res.text, /2 vs 2, not staged → 4S \(6 boxes\)/);
+    await H.clickInMessage(page, res.id, '.sr-occ-assign-btn');
+    await page.waitForFunction(i => game.actors.get(i).system.woundValue === 6, ic);
+  });
+
+  test('28h: every 2 net for the defender stages down; below Light is no damage; 0 hits misses (SR3 p.226)', async () => {
+    await fresh();
+    // 1 vs 4: net −3 → down 1 → Moderate.
+    let res = await rollCard(await deckerAttack(), '.sr-occ-roll-btn', [5, 2, 2, 2, 5, 5, 5, 5, 2, 2]);
+    assert.match(res.text, /1 vs 4, staged down 1 → 4M \(3 boxes\)/);
+    // 1 vs 6: net −5 → down 2 → Light.
+    res = await rollCard(await deckerAttack(), '.sr-occ-roll-btn', [5, 2, 2, 2, 5, 5, 5, 5, 5, 5]);
+    assert.match(res.text, /staged down 2 → 4L/);
+    // A Light attack staged down 1 (1 vs 3) drops below Light: no damage.
+    res = await rollCard(await deckerAttack(async d => d.locator('#occ-level').selectOption('L')),
+      '.sr-occ-roll-btn', [5, 2, 2, 2, 5, 5, 5, 2, 2, 2]);
+    assert.match(res.text, /resists all the damage/);
+    // No attack successes: a miss, and no Damage Resistance roll is made.
+    await page.evaluate(() => { window.__t.rolled = 0; });
+    res = await rollCard(await deckerAttack(), '.sr-occ-roll-btn', [2, 2, 2, 2]);
+    assert.match(res.text, /No successes: the attack misses/);
+    assert.equal(await page.evaluate(() => window.__t.rolled), 4);
+  });
+
+  test('28i: an IC attack is resisted with persona Bod against Power − Armor; no opposed roll (SR3 p.212, 226)', async () => {
+    await fresh();
+    let before = await H.messageCount(page);
+    await H.start(page, id => game.actors.get(id).rollOrthodoxICAttack(), ic);
+    const d = await H.dialog(page, 'Attack Decker');
+    const seen = {
+      tn:    await d.locator('#icia-atk-tn').inputValue(),
+      level: await d.locator('#icia-level').inputValue(),
+      bod:   await d.locator('#icia-bod').inputValue(),
+      armor: await d.locator('#icia-armor').inputValue(),
+    };
+    assert.deepEqual(seen, { tn: '4', level: 'S', bod: '4', armor: '2' });   // Orange: Intruding TN 4, Serious
+    await d.locator('#icia-def-hp').fill('1');
+    await H.press(d, 'Post Card');
+    const card = await H.nextMessage(page, before);
+    assert.match(card.text, /Damage: 6S \(Serious\)/);
+    assert.match(card.text, /Resists: Bod 4 \+ 1 HP/);
+    const tn = await page.evaluate(id => new DOMParser().parseFromString(game.messages.get(id).content, 'text/html')
+      .querySelector('.sr-icia-def-tn').value, card.id);
+    assert.equal(String(tn), '4');   // Power 6 − Armor 2
+    assert.equal(await H.actorData(page, decker, a => a.system.derived.availableOrthodoxHackingPool), 3);
+    // IC 6 dice at TN 4, 3 hits; decker 5 dice at TN 4, 4 hits: defender +1, not staged → 6S.
+    const res = await rollCard(card, '.sr-icia-roll-btn', [5, 5, 5, 2, 2, 2, 5, 5, 5, 5, 2]);
+    assert.match(res.text, /3 vs 4, not staged → 6S \(6 boxes\)/);
+    await H.clickInMessage(page, res.id, '.sr-icia-assign-btn');
+    await page.waitForFunction(id => game.actors.get(id).system.orthodoxMatrixCM.value === 6, decker);
+  });
+
+  test('28j: Orthodox chat buttons show core-rulebook pages; the Defragged one keeps MD 26', async () => {
+    await fresh();
+    const res = await rollCard(await deckerAttack(), '.sr-occ-roll-btn', [5, 5, 2, 2, 5, 5, 2, 2, 2, 2]);
+    await page.evaluate(() => ui.sidebar?.changeTab?.('chat', 'primary'));
+    const tip = await page.locator(`#chat [data-message-id="${res.id}"] .sr-occ-assign-btn`).first().getAttribute('data-tooltip');
+    assert.match(tip ?? '', /CR 226/);
+    const refs = await page.evaluate(async () => {
+      const { applyPageRefs } = await import('/systems/The2ndChumming3e/scripts/SR3EPageRefs.js');
+      const out = {};
+      for (const cls of ['sr-icia-roll-btn', 'sr-icia-assign-btn', 'sr-cc-roll-btn']) {
+        const w = document.createElement('div'); const b = document.createElement('button');
+        b.className = cls; w.append(b); applyPageRefs(w); out[cls] = b.dataset.tooltip ?? '';
+      }
+      return out;
+    });
+    assert.match(refs['sr-icia-roll-btn'], /CR 222, 226/);
+    assert.match(refs['sr-icia-assign-btn'], /CR 226/);
+    assert.match(refs['sr-cc-roll-btn'], /MD 26/);
+  });
+});

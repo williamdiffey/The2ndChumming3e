@@ -401,3 +401,21 @@ New compendium in a **Characters** folder. Do a full restart first.
 - [ ] 🌐 **27b.** Open an older world that has NPC actors: after the GM logs in, a notice says they were converted, and each is now a character with its items, and its tokens still work.
 - [ ] **27c.** **Session Rewards** (Rollable Tables tab): every character is listed, but only player-owned ones are ticked; summoned spirits aren't listed.
 - [ ] **27d.** Attack something with no canvas target: in the target list, characters no player owns show **[NPC]**, spirits **[Spirit]**.
+
+## 28. Orthodox Matrix (CR 207–226)
+
+Switch **Configure Settings → Matrix Ruleset** to Orthodox and restart Foundry. Set up an Orange host
+(Security Value 6, Access 5), a Killer IC rating 6 on its IC tab, and a decker with INT 6, MPCP 6,
+persona Bod 4, Computer 5, and Attack-S 4 and Armor 2 programs, logged on to the host.
+
+- [ ] 🌐 **28a.** System Test: the dialog shows **Hacking Pool: 4**; spending 2 makes the decker's dice 7, and the Matrix tab shows 2 / 4.
+- [ ] 🌐 **28b.** Host at No Alert: System Test TN = Access 5. Passive or Active: TN 7.
+- [ ] 🌐 **28c.** Decker's Matrix tab shows the host's alert; as GM, clicking **Active Alert** there changes the host sheet too. A player who doesn't own the host sees the buttons greyed out.
+- [ ] 🌐 **28d.** Matrix tab Hacking Pool **↺** clears what was spent.
+- [ ] 🌐 **28e.** With nothing on the host's IC tab, **Cybercombat** warns that no IC is running. Add the IC and press **Deploy**: Cybercombat now lists it (with or without a combat encounter).
+- [ ] 🌐 **28f.** Cybercombat dialog picks **Attack-S**: dice 4, Power 4, level Serious, TN 5 (Legitimate, Orange); switching to Intruding makes it 4. The card says **4S (Serious)**.
+- [ ] 🌐 **28g.** 2 attack hits vs 2 resistance hits: **not staged → 4S (6 boxes)**. **Assign** fills 6 boxes on the IC sheet's Condition Monitor.
+- [ ] 🌐 **28h.** 1 vs 4: staged down to 4M; 1 vs 6: 4L; a Light attack 1 vs 3: no damage; 0 attack hits: a miss with no resistance roll.
+- [ ] 🌐 **28i.** IC sheet **Attack**: TN 4 (Orange, Intruding), Serious, the decker's Bod 4 and Armor 2 filled in. The card's resistance TN is 4 (Power 6 − Armor 2). 3 IC hits vs 4: **not staged → 6S**; Assign fills 6 boxes on the decker's Matrix Condition Monitor.
+- [ ] 🌐 **28j.** Hover the IC attack, IC assign and decker assign buttons: CR 222/226. In a Defragged game the cybercombat button still shows MD 26.
+- [ ] **28k.** Look over the new dialogs, cards and the IC sheet's Condition Monitor for layout and readability.

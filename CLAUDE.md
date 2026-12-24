@@ -945,6 +945,22 @@ The character sheet (`SR3EActorSheet`) renders its Matrix tab differently depend
 - `system.orthodoxRunState.{ hostId, hostName, securityCode, securityValue, securityTally, personaBod, personaEvasion, personaMasking, personaSensor }` — current run state
 - `system.orthodoxMatrixCM.value` — Matrix Condition Monitor boxes (0–10); crash at 10 → dumpshock
 
+**Orthodox cybercombat (SR3EActor.js, book-checked; don't revert):**
+- Hacking Pool: Orthodox code reads `derived.availableOrthodoxHackingPool` (never `availableHackingPool`,
+  the Defragged pool). Both pools share the `hackingPoolSpent` counter; a world uses one ruleset.
+- Alert status lives on the **host** (`orthodoxAlertLevel`: none | passive | active; 'shutdown' reads
+  as active). `SR3EActor.orthoAlert(host)` / `orthoAlertMod(host)`: passive and active both +2 (CR 211).
+  `orthodoxRunState.alertLevel` on the decker is no longer used.
+- Running IC = host's `orthodoxActiveIC` list ∪ IC with `deployed` + `activeHostId` (`orthoRunningIC`).
+- Decker attack: utility rating = dice and Power, level from the utility name (`_orthoUtilityLevel`),
+  IC are Legitimate (CR 224). IC attack: Security Value dice vs the Intruding column; the decker
+  resists with persona Bod (+ Hacking Pool) vs Power − Armor. No opposed defence roll (CR 226).
+- `_orthoResolveHit`: 0 attack hits = miss; otherwise `SR3EItem.netStage` on attack − resistance
+  hits (tie = base damage). Boxes L1 M3 S6 D10 (`_orthoBoxes`); IC use `woundValue` (10-box
+  monitor in Orthodox), deckers `orthodoxMatrixCM`.
+- Browser tests: `tests/e2e/specs/orthodox.mjs` (runs last; switches the world to Orthodox with
+  `H.setMatrixRuleset` and back).
+
 **Compendiums (Orthodox only):**
 - `sr3e-odm-cyberdecks` — populated from `rawdata/ODM-Cyberdeck.json` via `populate-odm-cyberdecks.js`
 - `sr3e-odm-programs` — populated from `rawdata/ODM-Programs.json` via `populate-odm-programs.js`
