@@ -354,4 +354,27 @@ describe('Matrix — Orthodox (SR3 pp.207–226)', () => {
     assert.match(await hs.textContent(), /"Black" isn't a security code/);
     await page.evaluate(id => game.actors.get(id).sheet.close(), host);
   });
+
+  test('28s: the Orthodox program compendium follows the books, with a page on every entry (SR3 p.220–222, MTX 70–75)', async () => {
+    const r = await page.evaluate(async () => {
+      const docs = await game.packs.get('The2ndChumming3e.sr3e-odm-programs').getDocuments();
+      const by = n => docs.find(d => d.name === n);
+      return {
+        total: docs.length,
+        noPage: docs.filter(d => !/(SR3 p\.\d|MTX \d)/.test(d.system.description)).map(d => d.name),
+        commlink: by('Commlink')?.system.multiplier,
+        restrict: by('Erosion: Restrict')?.system.description,
+        reveal: by('Erosion: Reveal')?.system.description,
+        track: by('Track')?.system.multiplier,
+        degradable: docs.filter(d => d.system.degradable).map(d => d.name).sort(),
+      };
+    });
+    assert.equal(r.total, 54);
+    assert.deepEqual(r.noPage, []);
+    assert.equal(r.commlink, 1);                       // core utility (SR3 p.220)
+    assert.match(r.restrict, /Evasion rating/);         // MTX 73
+    assert.match(r.reveal, /Masking rating/);
+    assert.equal(r.track, 8);
+    assert.deepEqual(r.degradable, ['Armor', 'Evaluate', 'Medic', 'Shield']);
+  });
 });

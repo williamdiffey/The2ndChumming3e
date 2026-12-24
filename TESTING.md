@@ -425,4 +425,5 @@ persona Bod 4, Computer 5, and Attack-S 4 and Armor 2 programs, logged on to the
 - [ ] 🌐 **28o.** IC sheet: the type list is grouped White / Gray / Black with the crippler and ripper kinds, tar pit and black IC. An old "Marker" IC shows as Crippler (Marker), and its attack dialog warns it doesn't do standard icon damage.
 - [ ] 🌐 **28p.** After assigning killer IC damage, a **Simsense overload** card asks for Willpower (TN 5 for Serious); a failure offers 1 Stun box. Black IC damage brings no such card.
 - [ ] 🌐 **28q.** Host sheet security codes are Blue, Green, Orange, Red; an old "Black" host shows a warning.
+- [ ] 🌐 **28s.** Open the **ODM Programs** compendium: every entry ends with its book page (SR3 or MTX); Commlink is there; Erosion: Restrict attacks Evasion and Reveal attacks Masking; Armor, Medic, Shield and Evaluate are marked degradable.
 - [ ] **28r.** Look over the new dialogs, cards, the IC sheet's Condition Monitor and the memory lines for layout and readability.

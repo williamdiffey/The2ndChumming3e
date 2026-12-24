@@ -310,3 +310,9 @@ bump, new world setting, data-model change).
     Light Stun box.
 97. **Security codes (CR 203):** the host sheet offers Blue, Green, Orange and Red only; a host set
     to the old "Black" shows a warning. Host sheet page labels corrected (CR 210–212).
+98. **Orthodox program compendium (CR 220–222, MTX 70–75):** every description rewritten from the
+    books, each ending with its page. Adds the missing core **Commlink** utility. Fixes Erosion:
+    Restrict (attacks Evasion) and Reveal (attacks Masking), which were swapped, and corrects
+    Lock-On, Shield, Swerve, Guardian, Validate, Steamroller, Hog and others that described rules the
+    books don't have. Armor, Medic, Shield and Evaluate are marked degradable. Entries now have fixed
+    IDs (`sr3eodmprog00000`…).
