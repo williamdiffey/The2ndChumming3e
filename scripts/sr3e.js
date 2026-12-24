@@ -2247,6 +2247,19 @@ Hooks.on('renderChatMessageHTML', (message, html, _data) => {
     });
   });
 
+  for (const [cls, key, fn] of [['.sr-sparky-btn', 'sparky', 'handleSparky'], ['.sr-trace-done-btn', 'tracedone', 'handleTraceDone'],
+                                ['.sr-tar-crash-btn', 'tarcrash', 'handleTarCrash']]) {
+    html.querySelectorAll(cls).forEach((btn, i) => {
+      if (!_checkBtn(btn, mid, key, i)) return;
+      btn.addEventListener('click', async event => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!_claimBtn(btn, mid, key, i)) return;
+        await SR3EActor[fn](btn);
+      });
+    });
+  }
+
   html.querySelectorAll('.sr-ic-suppress-btn').forEach((btn, i) => {
     if (!_checkBtn(btn, mid, 'icsuppress', 0)) return;
     btn.addEventListener('click', async event => {

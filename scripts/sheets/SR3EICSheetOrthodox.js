@@ -51,6 +51,7 @@ export class SR3EICSheetOrthodox extends foundry.applications.sheets.ActorSheetV
       markAsLive:      SR3EICSheetOrthodox._onMarkAsLive,
       icDamageBox:     SR3EICSheetOrthodox._onDamageBox,
       resetCascade:    SR3EICSheetOrthodox._onResetCascade,
+      rollICEffect:    SR3EICSheetOrthodox._onRollICEffect,
     },
   };
 
@@ -89,6 +90,8 @@ export class SR3EICSheetOrthodox extends foundry.applications.sheets.ActorSheetV
       });
     });
   }
+
+  static async _onRollICEffect() { await this.actor.rollOrthodoxICEffect(); }
 
   static async _onResetCascade() {
     await this.actor.unsetFlag('The2ndChumming3e', 'orthoCascade');
@@ -323,7 +326,11 @@ export class SR3EICSheetOrthodox extends foundry.applications.sheets.ActorSheetV
           title="${noHost ? 'Link a host first' : 'Roll IC attack'}">
           ⚔ Roll Attack
         </button>
-      </div>`;
+      </div>
+      ${/^tar|^scramble|data bomb|pavlov/i.test(sys.orthodoxIcType ?? '') ? `<button type="button" data-action="rollICEffect"
+          style="width:100%;margin-top:6px;padding:6px;font-size:13px;background:var(--sr-surface);color:var(--sr-text);
+                 border:1px solid var(--sr-border);border-radius:4px;cursor:pointer"
+          data-tooltip="Roll this IC's own effect against a decker">✴ ${/^tar/i.test(sys.orthodoxIcType) ? 'Tar a utility' : /^scramble/i.test(sys.orthodoxIcType) ? 'Scramble Test' : 'Detonate'}</button>` : ''}`;
   }
 
   _buildTemplateControls(actor, isTemplate, appearsInUI) {

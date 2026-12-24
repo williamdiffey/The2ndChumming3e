@@ -7206,6 +7206,9 @@ _prepareCharacter(sys, attr) {
    */
   async orthoAddTally(n, reason = '') {
     const old  = this.system.orthodoxRunState?.securityTally ?? 0;
+    // A traced intruder's tally rises 1 extra point with every increase (MTX 106).
+    const tracedHere = n > 0 && this.getFlag('The2ndChumming3e', 'traced') === (this.system.orthodoxRunState?.currentHostId ?? '');
+    if (tracedHere) { n += 1; reason = `${reason}${reason ? ' ' : ''}(+1: traced, MTX 106)`; }
     const next = old + Math.max(0, n);
     if (next === old) return old;
     await this.update({ 'system.orthodoxRunState.securityTally': next });
@@ -7563,8 +7566,12 @@ _prepareCharacter(sys, attr) {
 
     // Probe IC: a Probe Test of its rating against the Detection Factor on every System Test;
     // its successes add to the tally too (SR3 p.228).
-    const probes = SR3EActor.orthoRunningIC(hostActor)
-      .filter(ic => /^probe/i.test(orthoICType(ic.system.orthodoxIcType)?.name ?? ic.system.orthodoxIcType ?? ''));
+    // Scout IC probes the same way until an alert (or an attack) turns it proactive (MTX 104).
+    const noAlert = SR3EActor.orthoAlert(hostActor) === 'none';
+    const probes = SR3EActor.orthoRunningIC(hostActor).filter(ic => {
+      const n = orthoICType(ic.system.orthodoxIcType)?.name ?? ic.system.orthodoxIcType ?? '';
+      return /^probe/i.test(n) || (noAlert && /^scout/i.test(n));
+    });
     const probeRes = [];
     for (const p of probes) {
       const r = await SR3EActor._resolveOrthoRoll(p, p.system.rating ?? 0, hostTN, `${p.name}: Probe Test`);
@@ -7889,7 +7896,19 @@ _prepareCharacter(sys, attr) {
     const cripples = icDef?.cripples ?? null;
     const isRipper = !!cripples && /ripper/i.test(icType);
     const attrName = { bod: 'Bod', evasion: 'Evasion', sensor: 'Sensor', masking: 'Masking' }[cripples];
-    const typeNote = cripples
+    // Scout IC's probing attacks do no damage: each success adds a die to the next proactive IC
+    // attack on the intruder (MTX 104). Trace IC's hunt cycle: the intruder resists with Evasion
+    // against the trace rating, and 1 net success locks on (MTX 105–106).
+    const isScout   = /^scout/i.test(icType);
+    const isTrace   = /^trace/i.test(icType);
+    const proactive = sys.orthodoxProactive ?? true;
+    const typeNote = isScout
+      ? `<p style="margin:0;font-size:11px;color:var(--sr-muted)">Scout IC's attack does no damage: each success adds 1 die to the
+          next attack on this decker by any other proactive IC, building up to the scout's rating (MTX 104).</p>`
+      : isTrace
+      ? `<p style="margin:0;font-size:11px;color:var(--sr-muted)">Trace IC hunts: +1 TN for each successful Redirect Datatrail. The
+          decker resists with Evasion against the trace rating; 1 net success locks on and starts the location cycle (MTX 105–106).</p>`
+      : cripples
       ? `<p style="margin:0;font-size:11px;color:var(--sr-muted)">${icType} attacks the icon's <strong>${attrName}</strong>: the decker
           resists with ${attrName} against TN = IC rating; every 2 net IC successes lower it by 1${isRipper ? '. At 0 the ripper attacks the MPCP' : ' (never below 1)'}.
           No Armor or Hardening (SR3 p.227${isRipper ? ', 229' : ''}).</p>`
@@ -7919,8 +7938,11 @@ _prepareCharacter(sys, attr) {
       const nl    = nonLethal || (isBlack && a.orthoInterface?.().asist === 'cold');
       const meat  = nl ? (a.system.attributes?.willpower?.value ?? 0) : (a.system.attributes?.body?.value ?? 0);
       const down  = isBlack && (a.system.orthodoxMatrixCM?.value ?? 0) >= 10 ? 1 : 0;
-      const cAttr = cripples ? (a.system.orthodoxDeck?.[cripples] ?? 0) : bod;
-      return `<option value="${a.id}" data-bod="${cAttr}" data-hp="${hp}" data-armor="${armor}" data-hard="${hard}" data-meat="${meat}" data-nl="${nl ? 1 : 0}" data-down="${down}">${a.name}${onHost(a) ? ` (on ${host.name})` : ''}${down ? ' — icon down' : ''}</option>`;
+      const cAttr = cripples ? (a.system.orthodoxDeck?.[cripples] ?? 0) : isTrace ? (a.system.orthodoxDeck?.evasion ?? 0) : bod;
+      // Scout dice built up on this decker, and the −1 TN once a trace has located him (MTX 104, 106).
+      const scoutD = !isScout && proactive ? Math.max(0, parseInt(a.getFlag?.('The2ndChumming3e', 'scoutDice')) || 0) : 0;
+      const traced = proactive && a.getFlag?.('The2ndChumming3e', 'traced') === host.id ? 1 : 0;
+      return `<option value="${a.id}" data-bod="${cAttr}" data-hp="${hp}" data-armor="${armor}" data-hard="${hard}" data-meat="${meat}" data-nl="${nl ? 1 : 0}" data-down="${down}" data-scout="${scoutD}" data-traced="${traced}">${a.name}${onHost(a) ? ` (on ${host.name})` : ''}${down ? ' — icon down' : ''}${scoutD ? ` — scout +${scoutD}` : ''}${traced ? ' — traced' : ''}</option>`;
     }).join('');
 
     let hookId = Hooks.on('renderDialogV2', (_app, html) => {
@@ -7931,7 +7953,7 @@ _prepareCharacter(sys, attr) {
         const o = q('#icia-target').selectedOptions[0];
         if (!o) return;
         q('#icia-bod').value         = o.dataset.bod ?? 0;
-        q('#icia-armor').value       = cripples ? 0 : (o.dataset.armor ?? 0);
+        q('#icia-armor').value       = cripples || isTrace || isScout ? 0 : (o.dataset.armor ?? 0);
         q('#icia-hp-max').textContent = o.dataset.hp ?? 0;
         q('#icia-def-hp').max        = o.dataset.hp ?? 0;
         if (q('#icia-hard')) q('#icia-hard').value = o.dataset.hard ?? 0;
@@ -7941,12 +7963,21 @@ _prepareCharacter(sys, attr) {
         const down = o.dataset.down === '1';
         q('#icia-pwr').value = rating0 + (down ? 2 : 0);
         if (q('#icia-down')) q('#icia-down').style.display = down ? '' : 'none';
+        recompute();
+      };
+      const recompute = () => {
+        const o = q('#icia-target').selectedOptions[0];
+        q('#icia-atk-dice').value = atkDice0 + (parseInt(o?.dataset.scout) || 0);
+        q('#icia-atk-tn').value   = Math.max(2, tnFor(q('#icia-status').value) - (o?.dataset.traced === '1' ? 1 : 0)
+          + (isTrace ? (parseInt(q('#icia-redirect')?.value) || 0) : 0));
       };
       q('#icia-target').addEventListener('change', sync);
-      q('#icia-status').addEventListener('change', () => { q('#icia-atk-tn').value = tnFor(q('#icia-status').value); });
+      q('#icia-status').addEventListener('change', recompute);
+      q('#icia-redirect')?.addEventListener('input', recompute);
       sync();
     });
 
+    let jackMod = 0;
     let confirmed = false, targetId = null, bod = 0, armor = 0, defHp = 0, hardening = 0, meatDice = 0,
         atkDice = atkDice0, atkTN = tnFor('intruding'), power = rating0, level = lvlCode;
     const lvlSel = ['L', 'M', 'S', 'D'].map(x =>
@@ -7984,7 +8015,7 @@ _prepareCharacter(sys, attr) {
           </label>
         </div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-          <label>${cripples ? `Persona ${attrName}` : 'Persona Bod'}:
+          <label>${cripples ? `Persona ${attrName}` : isTrace ? 'Persona Evasion' : 'Persona Bod'}:
             <input type="number" id="icia-bod" value="0" min="0" max="30" style="width:50px;margin-left:4px">
           </label>
           <label>Armor utility:
@@ -8017,6 +8048,12 @@ _prepareCharacter(sys, attr) {
           (SR3 p.212, 224). ${cripples ? '' : `The decker resists with the persona's Bod against TN = Power − Armor
           (p.226); `}Hacking Pool may be added (p.207).
         </p>
+        ${isTrace ? `<div style="display:flex;gap:10px;flex-wrap:wrap">
+          <label data-tooltip="+1 TN to the trace's attack for each successful Redirect Datatrail operation (MTX 105)">Redirect Datatrails:
+            <input type="number" id="icia-redirect" value="0" min="0" max="10" style="width:42px;margin-left:4px"></label>
+          <label data-tooltip="The decker's jackpoint Trace Modifier (MTX 32)">Jackpoint trace modifier:
+            <input type="number" id="icia-jack" value="0" min="-10" max="10" style="width:42px;margin-left:4px"></label>
+        </div>` : ''}
         ${typeNote}
         ${optLine ? `<p style="margin:0;font-size:11px;color:var(--sr-amber)">IC options: ${optLine} (MTX 85–86).
           ${icO.expertOffense || icO.expertDefense ? 'Expert options change the attack dice. ' : ''}${partyMod ? `Party cluster: +${partyMod} TN. ` : ''}${icO.cascading && (casc.sv || casc.rating) ? `Cascading so far: Security Value +${casc.sv ?? 0}, rating +${casc.rating ?? 0}.` : ''}</p>` : ''}
@@ -8037,6 +8074,7 @@ _prepareCharacter(sys, attr) {
             defHp     = Math.max(0, parseInt(q('#icia-def-hp')?.value)   || 0);
             hardening = Math.max(0, parseInt(q('#icia-hard')?.value)     || 0);
             meatDice  = Math.max(0, parseInt(q('#icia-meat')?.value)     || 0);
+            jackMod   = parseInt(q('#icia-jack')?.value) || 0;
           },
         },
         { label: 'Cancel', action: 'cancel' },
@@ -8065,10 +8103,14 @@ _prepareCharacter(sys, attr) {
     // ICCM filter (MTX 21): resist with Body and with Willpower and keep the better result.
     const iccm     = isBlack && dIface.iccm;
     const altDice  = nlFor ? (deckerActor.system.attributes?.body?.value ?? 0) : (deckerActor.system.attributes?.willpower?.value ?? 0);
-    const resDice = iconDown ? 0 : bod + defHp;
+    const resDice = iconDown || isScout ? 0 : bod + defHp;
     // Hardening lowers the Power of black IC damage to the icon and to the decker (SR3 p.206).
     const hardMod = isBlack ? hardening : 0;
-    const resTN   = cripples ? Math.max(2, rating) : Math.max(2, power - armor - hardMod);
+    const resTN   = cripples || isTrace ? Math.max(2, rating) : Math.max(2, power - armor - hardMod);
+    // Scout dice on this decker are used up by this proactive IC's attack (MTX 104).
+    const scoutUsed = !isScout && proactive ? Math.max(0, parseInt(deckerActor.getFlag('The2ndChumming3e', 'scoutDice')) || 0) : 0;
+    if (scoutUsed && deckerActor.isOwner) await deckerActor.unsetFlag('The2ndChumming3e', 'scoutDice');
+    const camo = (deckerActor.orthoLoadedPrograms?.() ?? []).find(i => /^camo/i.test(i.name))?.system?.rating ?? 0;
     const meatTN  = Math.max(2, power - hardMod);
     const lvlName = { L: 'Light', M: 'Moderate', S: 'Serious', D: 'Deadly' }[level];
 
@@ -8091,6 +8133,9 @@ _prepareCharacter(sys, attr) {
       black:     isBlack ? { nonLethal: nlFor, cold: dIface.asist === 'cold' && !nonLethal, meatDice, meatTN, hardening, rating, iconDown, iccm, altDice } : null,
       cripple:   cripples ? { attr: cripples, attrName, ripper: isRipper, rating } : null,
       cascade:   icO.cascading ? { code, secVal, rating } : null,
+      icRating:  rating,
+      scout:     isScout ? { rating } : null,
+      trace:     isTrace ? { rating, jack: jackMod, camo } : null,
     };
     const payload = JSON.stringify(ctx).replace(/'/g, '&#39;');
 
@@ -8102,13 +8147,14 @@ _prepareCharacter(sys, attr) {
           ${host.name} (${code}) &nbsp;|&nbsp; ${cripples ? `Attacks: <strong>${attrName}</strong>` : `Damage: <strong>${power}${level}</strong> (${lvlName})`}
           ${armor > 0 ? ` &nbsp;|&nbsp; Armor ${armor}` : ''}
           ${defHp > 0 ? ` &nbsp;|&nbsp; Hacking Pool spent: ${defHp}` : ''}
+          ${scoutUsed ? ` &nbsp;|&nbsp; Scout IC: +${scoutUsed} dice (MTX 104)` : ''}
         </div>
         <div class="sr-melee-boxing">
           ${SR3EActor._orthoCorner(this.name, `Security Value ${atkDice}`,
                     atkDice, atkTN, 'TN', 'sr-icia-atk-dice', 'sr-icia-atk-tn')}
           <div class="sr-melee-vs">VS</div>
-          ${SR3EActor._orthoCorner(deckerActor.name, `Resists: ${cripples ? attrName : 'Bod'} ${bod}${defHp > 0 ? ` + ${defHp} HP` : ''}`,
-                    resDice, resTN, cripples ? 'TN (IC rating)' : `TN (Power${armor > 0 ? ' − Armor' : ''}${hardMod > 0 ? ' − Hardening' : ''})`, 'sr-icia-def-dice', 'sr-icia-def-tn')}
+          ${SR3EActor._orthoCorner(deckerActor.name, isScout ? 'No resistance (scout)' : `Resists: ${cripples ? attrName : isTrace ? 'Evasion' : 'Bod'} ${bod}${defHp > 0 ? ` + ${defHp} HP` : ''}`,
+                    resDice, resTN, cripples || isTrace ? 'TN (IC rating)' : `TN (Power${armor > 0 ? ' − Armor' : ''}${hardMod > 0 ? ' − Hardening' : ''})`, 'sr-icia-def-dice', 'sr-icia-def-tn')}
         </div>
         ${isBlack ? `<div style="font-size:11px;text-align:center;margin:4px 0">
           ${deckerActor.name}'s meatbody resists ${nlFor ? 'Stun' : 'Physical'} damage:
@@ -8188,7 +8234,28 @@ _prepareCharacter(sys, attr) {
       }
     }
     let outcome;
-    if (ctx.cripple) {
+    if (ctx.scout) {
+      const cur  = Math.max(0, parseInt(deckerActor.getFlag('The2ndChumming3e', 'scoutDice')) || 0);
+      const next = Math.min(ctx.scout.rating, cur + aHits);
+      if (next !== cur && deckerActor.isOwner) await deckerActor.setFlag('The2ndChumming3e', 'scoutDice', next);
+      outcome = aHits
+        ? `<div class="sr-staging-result" style="color:var(--sr-amber)">🔎 ${ctx.icName} probes ${ctx.deckerName}: the next proactive IC attack on him gets
+            +${next} dice (${aHits} success${aHits !== 1 ? 'es' : ''}, most +${ctx.scout.rating}; MTX 104)</div>`
+        : `<div class="sr-staging-result" style="color:var(--sr-green)">✓ The scout's probe finds nothing</div>`;
+    } else if (ctx.trace) {
+      const net = aHits - rHits;
+      if (!aHits || net < 1) {
+        outcome = `<div class="sr-staging-result" style="color:var(--sr-green)">✓ ${ctx.deckerName} evades the trace (${aHits} vs ${rHits}, MTX 105)</div>`;
+      } else {
+        const base  = 10 + (ctx.trace.jack ?? 0) + (ctx.trace.camo ?? 0);
+        const turns = Math.max(0, Math.floor(base / net));
+        const pay   = JSON.stringify({ deckerActorId: ctx.deckerActorId, hostActorId: ctx.hostActorId, icName: ctx.icName }).replace(/'/g, '&#39;');
+        outcome = `<div class="sr-staging-result" style="color:var(--sr-red)">✗ Trace locked on (${aHits} vs ${rHits}): the location cycle takes
+            <strong>${turns} full Combat Turn${turns !== 1 ? 's' : ''}</strong> (10${ctx.trace.jack ? ` ${ctx.trace.jack > 0 ? '+' : '−'} ${Math.abs(ctx.trace.jack)} jackpoint` : ''}${ctx.trace.camo ? ` + ${ctx.trace.camo} camo` : ''} = ${base}, ÷ ${net} net, MTX 106)</div>
+          <div style="font-size:11px;color:var(--sr-muted);text-align:center">The IC drops out of sight and turns reactive. Crash it or relocate the trace before then.</div>
+          <div class="sr-soak-action"><button class="sr-trace-done-btn" data-payload='${pay}'>📍 Trace completes</button></div>`;
+      }
+    } else if (ctx.cripple) {
       // Success Contest: every 2 net IC successes lower the persona rating by 1 (SR3 p.227).
       const cr   = ctx.cripple;
       const net  = aHits - rHits;
@@ -8220,6 +8287,9 @@ _prepareCharacter(sys, attr) {
         boxes,
         icName:        ctx.icName,
         grade:         ctx.grade ?? 'White',
+        icActorId:     ctx.icActorId,
+        icType:        ctx.icType,
+        icRating:      ctx.icRating ?? ctx.power,
       }).replace(/'/g, '&#39;');
       outcome = `<div class="sr-staging-result" style="color:var(--sr-red)">
         ✗ Hit: ${aHits} vs ${rHits}, ${stageNote} → <strong>${finalCode}</strong>
@@ -8238,8 +8308,8 @@ _prepareCharacter(sys, attr) {
     if (ctx.cascade) {
       const icA  = game.actors.get(ctx.icActorId);
       const cur  = icA?.getFlag('The2ndChumming3e', 'orthoCascade') ?? { sv: 0, rating: 0 };
-      const noEffect = ctx.cripple ? (aHits - rHits) < 2 : !hit.staged;
-      const key  = hit.miss ? 'sv' : noEffect ? 'rating' : null;
+      const noEffect = ctx.cripple ? (aHits - rHits) < 2 : ctx.trace ? (aHits - rHits) < 1 : !hit.staged;
+      const key  = hit.miss ? 'sv' : (noEffect && !ctx.scout) ? 'rating' : null;
       if (key) {
         const max  = SR3EActor.orthoCascadeMax(ctx.cascade.code, key === 'sv' ? ctx.cascade.secVal : ctx.cascade.rating);
         const now  = cur[key] ?? 0;
@@ -8267,6 +8337,234 @@ _prepareCharacter(sys, attr) {
         ${cascHtml}
       </div>`,
       style: CONST.CHAT_MESSAGE_STYLES.ROLL,
+    });
+  }
+
+  /**
+   * Reactive IC effects that aren't cybercombat attacks, from the IC sheet:
+   * tar baby / tar pit against a utility (SR3 p.228–229, MTX 109), scramble IC after a failed
+   * decryption (SR3 p.228), data bomb / Pavlov IC going off (MTX 103–104).
+   */
+  async rollOrthodoxICEffect() {
+    const sys    = this.system;
+    const host   = sys.activeHostId ? game.actors.get(sys.activeHostId) : null;
+    const type   = orthoICType(sys.orthodoxIcType)?.name ?? sys.orthodoxIcType ?? '';
+    const rating = sys.rating ?? 1;
+    const kind   = /^tar/i.test(type) ? 'tar' : /^scramble/i.test(type) ? 'scramble' : /data bomb|pavlov/i.test(type) ? 'bomb' : null;
+    if (!kind) return void ui.notifications.warn(`${type || 'This IC'} has no special effect to roll here.`);
+    const live = game.actors.filter(a => a.type === 'character' && (game.sr3e?.isLiveActor?.(a) ?? true));
+    const onHost = a => host && (a.system.orthodoxRunState?.currentHostId ?? '') === host.id;
+    const deckers = [...live.filter(onHost), ...live.filter(a => !onHost(a))];
+    if (!deckers.length) return void ui.notifications.warn('No decker to target.');
+    const dOpts = deckers.map(a => `<option value="${a.id}">${a.name}${onHost(a) ? ` (on ${host.name})` : ''}</option>`).join('');
+    const uOpts = deckers.flatMap(a => a.orthoLoadedPrograms().map(i =>
+      `<option value="${i.id}" data-decker="${a.id}" data-rating="${i.system.rating ?? 0}">${i.name} (${i.system.rating ?? 0})</option>`)).join('');
+    const pavlov = /pavlov/i.test(type);
+    const hint = {
+      tar: `${type}: an Opposed Test when the decker uses a utility of the type it guards. The tar rolls ${rating} dice against the
+        utility's rating; the utility rolls its rating against ${rating}. If the tar wins, it crashes itself and the utility${/pit/i.test(type) ? ', then a Tar Pit Test against MPCP + Hardening corrupts every copy on any success' : ''} (SR3 p.228–229).`,
+      scramble: `Scramble IC after a failed decryption: ${rating} dice against the decker's Computer skill. Any success destroys the data (SR3 p.228).`,
+      bomb: `${pavlov ? 'Pavlov' : 'Data bomb'} IC goes off when the file or device is accessed (or the bomb is attacked): ${rating}${pavlov ? 'M' : 'D'} damage,
+        resisted with persona Bod against Power − Armor. ${pavlov ? `It stays armed; the access test also needs more than ${Math.floor(rating / 2)} successes.` : 'The bomb crashes, so its rating goes on the tally unless suppressed.'} (MTX 104)`,
+    }[kind];
+
+    let hookId = Hooks.on('renderDialogV2', (_app, html) => {
+      if (!html.querySelector?.('#oice-decker')) return;
+      Hooks.off('renderDialogV2', hookId);
+      const sel = html.querySelector('#oice-decker'), util = html.querySelector('#oice-util');
+      const filter = () => {
+        if (!util) return;
+        let first = null;
+        util.querySelectorAll('option').forEach(o => { const ok = o.dataset.decker === sel.value; o.hidden = !ok; if (ok && !first) first = o; });
+        util.value = first?.value ?? '';
+      };
+      sel.addEventListener('change', filter);
+      filter();
+    });
+    let picked = null;
+    await foundry.applications.api.DialogV2.wait({
+      window: { title: `${this.name}: ${type}` },
+      content: `<div style="padding:8px 0;display:flex;flex-direction:column;gap:8px">
+        <label>Decker: <select id="oice-decker" style="width:100%">${dOpts}</select></label>
+        ${kind === 'tar' ? `<label>Utility used: <select id="oice-util" style="width:100%">${uOpts}</select></label>` : ''}
+        ${kind === 'bomb' ? `<label>Armor utility: <input type="number" id="oice-armor" value="0" min="0" style="width:50px"></label>` : ''}
+        <p style="margin:0;font-size:11px;color:var(--sr-muted)">${hint}</p>
+      </div>`,
+      buttons: [
+        { label: 'Roll', action: 'ok', default: true, callback: (_e, _b, d) => {
+          const q = x => d.element.querySelector(x);
+          picked = { deckerId: q('#oice-decker')?.value, utilId: q('#oice-util')?.value, armor: parseInt(q('#oice-armor')?.value) || 0 };
+        } },
+        { label: 'Cancel', action: 'cancel' },
+      ],
+    });
+    Hooks.off('renderDialogV2', hookId);
+    const decker = picked && game.actors.get(picked.deckerId);
+    if (!decker) return;
+    const card = (title, body) => ChatMessage.create({ speaker: { alias: 'Cybercombat' },
+      content: `<div class="sr-roll-card sr-miji-card"><div class="sr-roll-header">${title}</div>${body}</div>` });
+    const diceLine = (who, r, tn) => `<div><strong>${who}</strong> (TN ${tn}): ${r.successes} success${r.successes !== 1 ? 'es' : ''}<br>${SR3EActor._orthoDiceHtml(r)}</div>`;
+
+    if (kind === 'tar') {
+      const item = decker.items.get(picked.utilId);
+      if (!item) return void ui.notifications.warn('Pick a utility the decker has loaded.');
+      const uR   = item.system.rating ?? 0;
+      const tRes = await SR3EActor._resolveOrthoRoll(this, rating, Math.max(2, uR), `${this.name}: Tar Test`);
+      const uRes = await SR3EActor._resolveOrthoRoll(decker, uR, Math.max(2, rating), `${item.name}: Utility Test`);
+      let body = `<div class="sr-miji-result-grid">${diceLine(this.name, tRes, Math.max(2, uR))}${diceLine(item.name, uRes, Math.max(2, rating))}</div>`;
+      if (tRes.successes > uRes.successes) {
+        let corrupt = false, pitLine = '';
+        if (/pit/i.test(type)) {
+          const mpcp = decker.system.orthodoxDeck?.mccp ?? 0, hard = decker.system.orthodoxDeck?.hardening ?? 0;
+          const pRes = await SR3EActor._resolveOrthoRoll(this, rating, Math.max(2, mpcp + hard), `${this.name}: Tar Pit Test`);
+          corrupt = pRes.successes > 0;
+          pitLine = `<div class="sr-miji-result-grid">${diceLine('Tar Pit Test', pRes, Math.max(2, mpcp + hard))}</div>
+            <div class="sr-staging-result" style="color:${corrupt ? 'var(--sr-red)' : 'var(--sr-green)'}">${corrupt
+              ? `Viral code corrupts every copy of ${item.name} on the deck: it's gone until reloaded from outside the deck after jacking out (SR3 p.229).`
+              : 'The viral code is defeated: reload the utility with a Swap Memory operation.'}</div>`;
+        }
+        const pay = JSON.stringify({ deckerActorId: decker.id, itemId: item.id, icActorId: this.id, corrupt }).replace(/'/g, '&#39;');
+        body += `<div class="sr-staging-result" style="color:var(--sr-red)">✗ ${this.name} crashes ${item.name} and itself (no tally for this crash, SR3 p.228)</div>
+          ${pitLine}
+          <div class="sr-soak-action"><button class="sr-tar-crash-btn" data-payload='${pay}'>🕸 Unload ${item.name} and crash ${this.name}</button></div>`;
+      } else {
+        body += `<div class="sr-staging-result" style="color:var(--sr-green)">✓ ${item.name} holds. The GM makes a secret Sensor Test to see if ${decker.name} notices the tar (SR3 p.228).</div>`;
+      }
+      return void card(`🕸 ${this.name} [${type}] vs ${item.name}`, body);
+    }
+
+    if (kind === 'scramble') {
+      const comp = decker.items.find(i => isActiveSkillItem(i) && /computer/i.test(i.name))?.system?.rating ?? 0;
+      const r = await SR3EActor._resolveOrthoRoll(this, rating, Math.max(2, comp), `${this.name}: Scramble Test`);
+      return void card(`🔐 ${this.name}: Scramble Test`, `<div class="sr-miji-result-grid">${diceLine(this.name, r, Math.max(2, comp))}</div>
+        <div class="sr-staging-result" style="color:${r.successes ? 'var(--sr-red)' : 'var(--sr-green)'}">${r.successes
+          ? 'The scramble IC destroys the data it guards (SR3 p.228).'
+          : `${decker.name} suppresses the destruct code: the data survives (SR3 p.228).`}</div>`);
+    }
+
+    // Data bomb / Pavlov: unstaged damage, resisted with persona Bod against Power − Armor (MTX 104).
+    const L     = ['L', 'M', 'S', 'D'];
+    const base  = pavlov ? 1 : 3;
+    const bod   = decker.system.orthodoxDeck?.bod ?? 0;
+    const rTN   = Math.max(2, rating - picked.armor);
+    const r     = await SR3EActor._resolveOrthoRoll(decker, bod, rTN, `${decker.name}: Damage Resistance`);
+    const idx   = base - Math.floor(r.successes / 2);
+    let body = `<div class="sr-miji-result-grid">${diceLine(`${decker.name} (Bod)`, r, rTN)}</div>`;
+    if (idx < 0) {
+      body += `<div class="sr-staging-result" style="color:var(--sr-green)">✓ ${decker.name} resists all of the ${rating}${L[base]}</div>`;
+    } else {
+      const boxes = SR3EActor._orthoBoxes[L[idx]] ?? 3;
+      const pay = JSON.stringify({ deckerActorId: decker.id, deckerName: decker.name, hostActorId: host?.id ?? '', dmgCode: `${rating}${L[idx]}`,
+        boxes, icName: this.name, grade: 'White', icActorId: this.id, icType: type, icRating: rating }).replace(/'/g, '&#39;');
+      body += `<div class="sr-staging-result" style="color:var(--sr-red)">✗ ${rating}${L[base]} staged to <strong>${rating}${L[idx]}</strong> (${boxes} box${boxes !== 1 ? 'es' : ''})</div>
+        <div class="sr-soak-action"><button class="sr-icia-assign-btn" data-payload='${pay}'>💻 Assign ${boxes} box${boxes !== 1 ? 'es' : ''} to ${decker.name}'s Matrix Condition Monitor</button></div>`;
+    }
+    if (!pavlov) {
+      if (this.isOwner) await this.update({ 'system.woundValue': 10 });
+      const choice = JSON.stringify({ deckerActorId: decker.id, icActorId: this.id, icName: this.name, rating }).replace(/'/g, '&#39;');
+      body += `<div style="font-size:11px;color:var(--sr-muted);text-align:center">The explosion crashes the bomb. ${decker.name} chooses now (SR3 p.212, MTX 104):</div>
+        <div class="sr-soak-action" style="display:flex;gap:6px">
+          <button class="sr-ic-suppress-btn" data-mode="suppress" data-payload='${choice}'>🤫 Suppress it (Detection Factor −1)</button>
+          <button class="sr-ic-suppress-btn" data-mode="crash" data-payload='${choice}'>📢 Let it crash (security tally +${rating})</button>
+        </div>`;
+    } else {
+      body += `<div style="font-size:11px;color:var(--sr-muted);text-align:center">Pavlov IC stays armed and goes off again on the next access (MTX 104).</div>`;
+    }
+    return void card(`💣 ${this.name} goes off on ${decker.name}`, body);
+  }
+
+  static async handleTarCrash(btn) {
+    const c = JSON.parse(btn.dataset.payload);
+    btn.disabled = true;
+    const decker = game.actors.get(c.deckerActorId);
+    const item   = decker?.items.get(c.itemId);
+    if (item) await item.setFlag('The2ndChumming3e', 'stored', true);
+    const ic = game.actors.get(c.icActorId);
+    if (ic?.isOwner) await ic.update({ 'system.woundValue': 10 });
+    ui.notifications.info(`${item?.name ?? 'The utility'} is unloaded${c.corrupt ? ' and corrupted for this run' : ''}; ${ic?.name ?? 'the tar'} has crashed.`);
+  }
+
+  /** Sparky IC crashing a persona (SR3 p.229): a Sparky Test hurts the MPCP and jolts the decker. */
+  static async _postSparky(decker, ctx) {
+    const mpcp = decker.system.orthodoxDeck?.mccp ?? 0;
+    const hard = decker.system.orthodoxDeck?.hardening ?? 0;
+    const pay  = JSON.stringify({ deckerActorId: decker.id, icActorId: ctx.icActorId, icName: ctx.icName, rating: ctx.icRating ?? 0 }).replace(/'/g, '&#39;');
+    await ChatMessage.create({
+      speaker: { alias: 'Cybercombat' },
+      content: `<div class="sr-roll-card sr-miji-card">
+        <div class="sr-roll-header">⚡ ${ctx.icName} overloads ${decker.name}'s deck</div>
+        <div class="sr-staging-result">Sparky Test: ${ctx.icRating} dice vs TN ${Math.max(2, mpcp + 2 + hard)} (MPCP ${mpcp} + 2${hard ? ` + Hardening ${hard}` : ''}).
+          Every 2 successes take 1 point off the MPCP and stage the decker's (${ctx.icRating})M damage up one level (SR3 p.229).</div>
+        <div class="sr-soak-action"><button class="sr-sparky-btn" data-payload='${pay}'>⚡ Roll the Sparky Test</button></div>
+      </div>`,
+    });
+  }
+
+  static async handleSparky(btn) {
+    const c = JSON.parse(btn.dataset.payload);
+    btn.disabled = true;
+    const decker = game.actors.get(c.deckerActorId);
+    const ic     = game.actors.get(c.icActorId) ?? decker;
+    if (!decker) return;
+    const mpcp = decker.system.orthodoxDeck?.mccp ?? 0;
+    const hard = decker.system.orthodoxDeck?.hardening ?? 0;
+    const sRes = await SR3EActor._resolveOrthoRoll(ic, c.rating, Math.max(2, mpcp + 2 + hard), `${c.icName}: Sparky Test`);
+    const two  = Math.floor(sRes.successes / 2);
+    if (two > 0) await decker.update({ 'system.orthodoxDeck.mccp': Math.max(0, mpcp - two) });
+    // (Rating)M, staged up by the Sparky Test; resisted with Body (an ICCM filter adds a Willpower
+    // test, best counts: MTX 109); Hardening lowers the Power.
+    const L   = ['L', 'M', 'S', 'D'];
+    const up  = Math.min(3, 1 + two);
+    const rTN = Math.max(2, c.rating - hard);
+    let res   = await SR3EActor._resolveOrthoRoll(decker, decker.system.attributes?.body?.value ?? 0, rTN, `${decker.name}: Body vs sparky`);
+    let resWith = 'Body';
+    if (decker.orthoInterface?.().iccm) {
+      const alt = await SR3EActor._resolveOrthoRoll(decker, decker.system.attributes?.willpower?.value ?? 0, rTN, `${decker.name}: Willpower vs sparky (ICCM)`);
+      if (alt.successes > res.successes) { res = alt; resWith = 'Willpower (ICCM)'; }
+    }
+    const idx = up - Math.floor(res.successes / 2);
+    let dmg;
+    if (idx < 0) {
+      dmg = `<div class="sr-staging-result" style="color:var(--sr-green)">✓ ${decker.name} shrugs off the jolt</div>`;
+    } else {
+      const lvl = L[idx], boxes = SR3EActor._orthoBoxes[lvl] ?? 3;
+      const pay = t => JSON.stringify({ actorId: decker.id, boxes, track: t }).replace(/'/g, '&#39;');
+      dmg = `<div class="sr-staging-result" style="color:var(--sr-red)">✗ ${decker.name} takes <strong>${c.rating}${lvl}</strong> (${boxes} box${boxes !== 1 ? 'es' : ''})</div>
+        <div style="font-size:11px;color:var(--sr-muted);text-align:center">The book doesn't name the track (sparky is "technically non-lethal", SR3 p.229).</div>
+        <div class="sr-soak-action" style="display:flex;gap:6px">
+          <button class="sr-assign-damage-btn" data-payload='${pay('physical')}'>🩸 Assign as Physical</button>
+          <button class="sr-assign-damage-btn" data-payload='${pay('stun')}'>💫 Assign as Stun</button>
+        </div>`;
+    }
+    await ChatMessage.create({
+      speaker: { alias: 'Cybercombat' },
+      content: `<div class="sr-roll-card sr-miji-card">
+        <div class="sr-roll-header">⚡ Sparky Test — ${c.icName} vs ${decker.name}</div>
+        <div class="sr-miji-result-grid">
+          <div><strong>Sparky</strong>: ${sRes.successes} success${sRes.successes !== 1 ? 'es' : ''}<br>${SR3EActor._orthoDiceHtml(sRes)}</div>
+          <div><strong>${resWith}</strong> (TN ${rTN}): ${res.successes}<br>${SR3EActor._orthoDiceHtml(res)}</div>
+        </div>
+        <div class="sr-staging-result">${two ? `MPCP ${mpcp} → ${Math.max(0, mpcp - two)}` : 'MPCP unharmed'}; damage ${c.rating}M → ${c.rating}${L[up]} before resistance (SR3 p.229)</div>
+        ${dmg}
+      </div>`,
+    });
+  }
+
+  /** A trace IC finishes its location cycle (MTX 106). */
+  static async handleTraceDone(btn) {
+    const c = JSON.parse(btn.dataset.payload);
+    btn.disabled = true;
+    const decker = game.actors.get(c.deckerActorId);
+    if (!decker) return;
+    if (decker.isOwner) await decker.setFlag('The2ndChumming3e', 'traced', c.hostActorId ?? '');
+    await ChatMessage.create({
+      speaker: { alias: 'Cybercombat' },
+      content: `<div class="sr-roll-card sr-miji-card">
+        <div class="sr-roll-header">📍 ${c.icName} has traced ${decker.name}</div>
+        <div class="sr-staging-result" style="color:var(--sr-red)">The jackpoint's location is logged and physical security is told (MTX 106).</div>
+        <div style="font-size:11px">On this system from now on: proactive IC attacks on ${decker.name} are −1 TN, and every rise in
+          the security tally is 1 point bigger.</div>
+      </div>`,
     });
   }
 
@@ -8304,6 +8602,13 @@ _prepareCharacter(sys, attr) {
         sourceActorId: host?.id ?? null,
         lead:          `<div class="sr-staging-result">Matrix CM full: ${ctx.deckerName} is forcibly disconnected.</div>`,
       });
+      // Blaster IC that dumps a decker attacks the MPCP; sparky IC also jolts the decker (SR3 p.229).
+      if (/^blaster/i.test(ctx.icType ?? '')) {
+        await SR3EActor._postMpcpAttack(deckerActor, { icActorId: ctx.icActorId, icName: ctx.icName, dice: ctx.icRating ?? 0,
+          why: `${ctx.icName} dumped ${ctx.deckerName}: blaster IC attacks the MPCP with`, ref: 'p.229' });
+      } else if (/^sparky/i.test(ctx.icType ?? '')) {
+        await SR3EActor._postSparky(deckerActor, ctx);
+      }
     } else if (newVal > cur) {
       ui.notifications.info(`${ctx.deckerName}: Matrix CM ${cur} → ${newVal}/10 (${ctx.dmgCode})`);
     }

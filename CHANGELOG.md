@@ -361,3 +361,11 @@ bump, new world setting, data-model change).
     Expert offense and expert defense move dice between the IC's attack and its resistance. A
     cascading IC gets +1 Security Value after a miss, or +1 rating after a hit that does nothing,
     up to the Cascading IC Table's limit. Crashing an IC with a trap names the IC it sets off.
+109. **IC effects (SR3 p.228–229, MTX 103–106):** scout IC's attack does no damage; each success
+    adds a die to the next proactive IC attack on that decker, up to the scout's rating. Trace IC is
+    resisted with Evasion against its rating, gets +1 TN per Redirect Datatrail, and on a lock-on
+    gives the location cycle in Combat Turns; once it finishes, the decker is traced (+1 tally per
+    tally increase, −1 TN for proactive IC). Blaster IC that crashes a deck attacks the MPCP; sparky
+    IC that crashes a deck makes a Sparky Test against the MPCP and does (rating)M damage to the
+    decker. A ✴ button on the IC sheet runs tar baby and tar pit against a loaded utility, scramble
+    against the decker's Computer skill, and detonates data bombs and Pavlov.

@@ -680,6 +680,93 @@ describe('Matrix — Orthodox (SR3 pp.207–226)', () => {
     await page.evaluate(i => game.actors.get(i).sheet.close(), ic);
   });
 
+  test('28ae: IC effects — scout dice, trace lock and location cycle, blaster and sparky dumps, tar baby, data bomb (SR3 p.228–229, MTX 104–106)', async () => {
+    await fresh();
+    const setIC = (type, rating) => page.evaluate(([i, t, r]) => game.actors.get(i).update({ 'system.orthodoxIcType': t, 'system.rating': r, 'system.woundValue': 0 }), [ic, type, rating]);
+    const icAttack = async (set = async () => {}) => {
+      const before = await H.messageCount(page);
+      await H.start(page, id => game.actors.get(id).rollOrthodoxICAttack(), ic);
+      const d = await H.dialog(page, 'Attack Decker');
+      await set(d);
+      await H.press(d, 'Post Card');
+      return H.nextMessage(page, before);
+    };
+    const flag = k => page.evaluate(([d, k]) => game.actors.get(d).getFlag('The2ndChumming3e', k), [decker, k]);
+    // Scout-4: 3 hits → +3 dice for the next proactive IC attack, used up by it.
+    await setIC('Scout', 4);
+    let res = await rollCard(await icAttack(), '.sr-icia-roll-btn', [5, 5, 5, 1, 1, 1]);
+    assert.match(res.text, /probes Decker: the next proactive IC attack on him gets \+3 dice/);
+    assert.equal(await flag('scoutDice'), 3);
+    await setIC('Killer', 6);
+    await icAttack(async d => assert.equal(await d.locator('#icia-atk-dice').inputValue(), '9'));
+    assert.equal(await flag('scoutDice'), undefined, 'used up');
+    // Trace-6: 4 hits vs Evasion 0 → 4 net; jackpoint −2 → (10 − 2) ÷ 4 = 2 turns.
+    await setIC('Trace', 6);
+    const card = await icAttack(async d => {
+      assert.equal(await d.locator('#icia-bod').inputValue(), '4', 'Evasion');
+      await d.locator('#icia-redirect').fill('2');
+      await d.locator('#icia-redirect').dispatchEvent('input');
+      assert.equal(await d.locator('#icia-atk-tn').inputValue(), '6', 'Intruding on Orange 4, +2 for redirects');
+      await d.locator('#icia-redirect').fill('0');
+      await d.locator('#icia-redirect').dispatchEvent('input');
+      await d.locator('#icia-jack').fill('-2');
+    });
+    res = await rollCard(card, '.sr-icia-roll-btn', [5, 5, 5, 5, 1, 1, 1, 1, 1, 1]);
+    assert.match(res.text, /Trace locked on \(4 vs 0\): the location cycle takes 2 full Combat Turns/);
+    let before = await H.messageCount(page);
+    await H.clickInMessage(page, res.id, '.sr-trace-done-btn');
+    await H.waitForMessage(page, /has traced Decker/, { after: before });
+    assert.equal(await flag('traced'), host);
+    const t0 = await H.actorData(page, decker, a => a.system.orthodoxRunState.securityTally ?? 0);
+    await page.evaluate(d => game.actors.get(d).orthoAddTally(1, 'test'), decker);
+    assert.equal(await H.actorData(page, decker, a => a.system.orthodoxRunState.securityTally), t0 + 2, 'traced: +1 extra');
+    await setIC('Killer', 6);
+    await icAttack(async d => assert.equal(await d.locator('#icia-atk-tn').inputValue(), '3', 'traced: −1 TN'));
+    // Blaster and sparky that dump the decker.
+    const dump = (type, rating) => page.evaluate(([d, i, t, r, h]) => {
+      const btn = document.createElement('button');
+      btn.dataset.payload = JSON.stringify({ deckerActorId: d, deckerName: 'Decker', hostActorId: h, dmgCode: `${r}S`, boxes: 10,
+        icName: t, grade: 'Gray', icActorId: i, icType: t, icRating: r });
+      return game.actors.get(d).update({ 'system.orthodoxMatrixCM.value': 0 }).then(() => game.sr3e.SR3EActor.handleOrthodoxICAssign(btn));
+    }, [decker, ic, type, rating, host]);
+    before = await H.messageCount(page);
+    await dump('Blaster', 5);
+    const mp = await H.waitForMessage(page, /attacks the MPCP/, { after: before });
+    assert.match(mp.text, /blaster IC attacks the MPCP with 5 dice vs TN 6/);
+    before = await H.messageCount(page);
+    await dump('Sparky', 5);
+    const sp = await H.waitForMessage(page, /overloads/, { after: before });
+    await H.rig(page, [1, 1, 1, 1, 1, 5, 5, 1, 1]);
+    before = await H.messageCount(page);
+    await H.clickInMessage(page, sp.id, '.sr-sparky-btn');
+    const spr = await H.waitForMessage(page, /Sparky Test —/, { after: before });
+    assert.match(spr.text, /takes 5L/, '5M, not staged up; Body 2 successes stage it down to L');
+    assert.match(spr.text, /Assign as Physical/);
+    // Tar baby beats the utility: unload it.
+    await setIC('Tar Baby', 6);
+    await H.start(page, id => game.actors.get(id).rollOrthodoxICEffect(), ic);
+    let d = await H.dialog(page, 'Tar Baby');
+    const utilId = await d.locator('#oice-util').inputValue();
+    await H.rig(page, [5, 5, 5, 5, 5, 5, 1, 1, 1, 1, 1, 1]);
+    before = await H.messageCount(page);
+    await H.press(d, 'Roll');
+    const tar = await H.waitForMessage(page, /Tar Baby\] vs/, { after: before });
+    assert.match(tar.text, /crashes .* and itself/);
+    await H.clickInMessage(page, tar.id, '.sr-tar-crash-btn');
+    await page.waitForFunction(([dk, it]) => game.actors.get(dk).items.get(it).getFlag('The2ndChumming3e', 'stored') === true, [decker, utilId]);
+    // Data bomb-6: 6D, Bod 4 at TN 6 fails; the bomb crashes and offers the suppress choice.
+    await setIC('Data Bomb', 6);
+    await H.start(page, id => game.actors.get(id).rollOrthodoxICEffect(), ic);
+    d = await H.dialog(page, 'Data Bomb');
+    await H.rig(page, [1, 1, 1, 1]);
+    before = await H.messageCount(page);
+    await H.press(d, 'Roll');
+    const bomb = await H.waitForMessage(page, /goes off on Decker/, { after: before });
+    assert.match(bomb.text, /6D staged to 6D \(10 boxes\)/);
+    assert.match(bomb.text, /Suppress it/);
+    assert.equal(await H.actorData(page, ic, a => a.system.woundValue), 10);
+  });
+
   test('28s: the Orthodox program compendium follows the books, with a page on every entry (SR3 p.220–222, MTX 70–75)', async () => {
     const r = await page.evaluate(async () => {
       const docs = await game.packs.get('The2ndChumming3e.sr3e-odm-programs').getDocuments();

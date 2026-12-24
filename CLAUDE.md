@@ -988,6 +988,11 @@ The character sheet (`SR3EActorSheet`) renders its Matrix tab differently depend
   expertOffense, expertDefense, party, trap} (`SR3EActor.orthoICOptions(ic)`), set on the IC
   sheet. Cascading build-up is the flag `orthoCascade` {sv, rating}, capped by
   `orthoCascadeMax(code, original)`. `setFlag` merges objects: unset first to replace one.
+- IC effects (MTX 103–106, SR3 p.228–229): the decker's flags `scoutDice` (built by scout IC, used
+  by the next proactive IC attack) and `traced` (host id; `orthoAddTally` adds 1 more, IC attacks
+  −1 TN). Blaster/sparky dumps are in `handleOrthodoxICAssign` (`_postMpcpAttack`, `_postSparky` →
+  `handleSparky`). `rollOrthodoxICEffect()` (IC sheet ✴) runs tar baby/pit (`handleTarCrash`
+  marks the utility `stored`), scramble, data bomb and Pavlov. Trace finish: `handleTraceDone`.
 - Orthodox program compendium: `scripts/macros/populate-odm-programs.js` is the source (book text
   paraphrased with a page per entry, ids `sr3eodmprog000NN`); rebuild it in the test Foundry and copy
   `packs/sr3e-odm-programs` back with an empty LOCK.
