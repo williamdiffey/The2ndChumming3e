@@ -551,21 +551,27 @@ describe('Matrix — Orthodox (SR3 pp.207–226)', () => {
     assert.ok(await page.evaluate(id => game.messages.get(id).whisper.length > 0, trig.id), 'GM only');
   });
 
-  test('28aa: the host sheet rolls a security sheaf from the Trigger Step Table and a host reset (SR3 p.211–212)', async () => {
+  test('28aa: the host sheet rolls a random security sheaf with events, a host reset and a nasty surprise (SR3 p.211–212, MTX 113–116)', async () => {
     await fresh();
     const hs = await H.openSheet(page, host);
     await hs.locator('[data-action="generateTriggers"]').click();
-    await page.waitForFunction(h => (game.actors.get(h).system.triggerSteps ?? []).length === 8, host);
+    await page.waitForFunction(h => (game.actors.get(h).system.triggerSteps ?? []).length > 0, host);
     const steps = await H.actorData(page, host, a => a.system.triggerSteps);
     steps.forEach((t, i) => {
       const gap = t.tally - (i ? steps[i - 1].tally : 0);
       assert.ok(gap >= 3 && gap <= 5, `Orange: ${gap}`);
     });
-    assert.equal(steps[2].event, 'Passive alert');
+    assert.ok(steps.length <= 8);
+    steps.forEach(t => assert.ok(t.event && !/undefined|NaN|null/.test(t.event), `event: ${t.event}`));
+    assert.match(steps[0].event, /^(Probe|Trace|Tar Baby|Tar Pit|Scout|Killer|Crippler|Construct)/, 'no alert yet: white or reactive gray IC');
     const before = await H.messageCount(page);
     await hs.locator('[data-action="hostReset"]').click();
     const reset = await H.waitForMessage(page, /host reset/, { after: before });
     assert.match(reset.text, /Orange host, no alert: it resets after \d+ minutes/);
+    const b2 = await H.messageCount(page);
+    await hs.locator('[data-action="nastySurprise"]').click();
+    const ns = await H.waitForMessage(page, /nasty surprise/, { after: b2 });
+    assert.match(ns.text, /\((MTX|SR3 p\.)[ \d–]+\)/, 'the surprise names its page');
     await page.evaluate(id => game.actors.get(id).sheet.close(), host);
   });
 

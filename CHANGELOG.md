@@ -350,3 +350,8 @@ bump, new world setting, data-model change).
     Reaction and, with hot ASIST, adds +2 and +1D6. ICCM gives a second biofeedback test (Body or
     Willpower), the better counting, and −2 TN to jack out. Putting more Hacking Pool dice on a test
     than its base dice now warns.
+107. **Random security sheaves (MTX 113–116):** 🎲 Generate on the Orthodox host sheet now fills
+    in each trigger step's event as well as its tally: the Alert Table roll (1D6 plus the steps
+    passed at the current alert level), the IC tables, the IC Rating Table by Security Value and
+    the Reactive and Proactive IC Options Tables, with traps, party clusters and constructs. A new
+    😈 Surprise button rolls the Nasty Surprises Table and whispers the result to the GM.

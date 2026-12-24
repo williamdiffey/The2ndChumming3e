@@ -3,7 +3,7 @@
 
 // Security Codes (SR3 p.203): Blue, Green, Orange, Red. 'Black' isn't in the books; older
 // hosts set to it show a warning until another code is picked.
-import { orthoTriggerSteps, ORTHO_TRIGGER_MOD } from '../config.js';
+import { orthoGenerateSheaf, orthoNastySurprise, ORTHO_TRIGGER_MOD } from '../config.js';
 
 const SEC_CODES  = ['Blue', 'Green', 'Orange', 'Red'];
 const SEC_COLORS = {
@@ -63,6 +63,7 @@ export class SR3EHostSheetOrthodox extends foundry.applications.sheets.ActorShee
       addTriggerStep:     SR3EHostSheetOrthodox._onAddTriggerStep,
       removeTriggerStep:  SR3EHostSheetOrthodox._onRemoveTriggerStep,
       generateTriggers:   SR3EHostSheetOrthodox._onGenerateTriggers,
+      nastySurprise:      SR3EHostSheetOrthodox._onNastySurprise,
       hostReset:          SR3EHostSheetOrthodox._onHostReset,
     },
   };
@@ -332,7 +333,7 @@ export class SR3EHostSheetOrthodox extends foundry.applications.sheets.ActorShee
           </div>
           <div style="display:flex;gap:4px">
           <button type="button" data-action="generateTriggers"
-            data-tooltip="Roll a sheaf: each step = previous + ⌈1D6 ÷ 2⌉ + ${ORTHO_TRIGGER_MOD[code] ?? 3} for ${code} (SR3 p.211)"
+            data-tooltip="Roll a random sheaf: each step = previous + ⌈1D6 ÷ 2⌉ + ${ORTHO_TRIGGER_MOD[code] ?? 3} for ${code}, its event from the Alert, IC, IC Rating and IC Options tables (SR3 p.211, MTX 113–116)"
             style="padding:3px 10px;font-size:12px;background:var(--sr-surface);
                    color:var(--sr-accent);border:1px solid var(--sr-accent);
                    border-radius:3px;cursor:pointer;">🎲 Generate</button>
@@ -341,6 +342,11 @@ export class SR3EHostSheetOrthodox extends foundry.applications.sheets.ActorShee
             style="padding:3px 10px;font-size:12px;background:var(--sr-surface);
                    color:var(--sr-accent);border:1px solid var(--sr-accent);
                    border-radius:3px;cursor:pointer;">⟲ Reset</button>
+          <button type="button" data-action="nastySurprise"
+            data-tooltip="Roll a nasty surprise for a tough system and whisper it to the GM (MTX 116)"
+            style="padding:3px 10px;font-size:12px;background:var(--sr-surface);
+                   color:var(--sr-accent);border:1px solid var(--sr-accent);
+                   border-radius:3px;cursor:pointer;">😈 Surprise</button>
           <button type="button" data-action="addTriggerStep"
             style="padding:3px 10px;font-size:12px;background:var(--sr-surface);
                    color:var(--sr-accent);border:1px solid var(--sr-accent);
@@ -483,7 +489,7 @@ export class SR3EHostSheetOrthodox extends foundry.applications.sheets.ActorShee
     await this.actor.update({ 'system.triggerSteps': current });
   }
 
-  /** Roll a sheaf of 8 trigger steps from the Trigger Step Table (SR3 p.211). */
+  /** Roll a random sheaf of 8 trigger steps and their events (SR3 p.211, MTX 113–116). */
   static async _onGenerateTriggers() {
     const sys  = this.actor.system;
     const code = sys.orthodoxSecurityCode ?? 'Green';
@@ -494,13 +500,19 @@ export class SR3EHostSheetOrthodox extends foundry.applications.sheets.ActorShee
       });
       if (!ok) return;
     }
-    // A passive alert typically comes at the 3rd or 4th step, an active alert 2–3 steps later
-    // (SR3 p.211); the other events are the GM's to fill in.
-    const steps = orthoTriggerSteps(code, 8).map((tally, i) => ({
-      tally,
-      event: i === 2 ? 'Passive alert' : i === 5 ? 'Active alert' : '',
-    }));
+    const steps = orthoGenerateSheaf({ code, sv: sys.orthodoxSecurityValue ?? 4, count: 8 });
     await this.actor.update({ 'system.triggerSteps': steps });
+  }
+
+  /** Nasty Surprises Table (MTX 116): an esoteric security feature, whispered to the GM. */
+  static async _onNastySurprise() {
+    const result = orthoNastySurprise();
+    await ChatMessage.create({
+      speaker: { alias: this.actor.name },
+      whisper: ChatMessage.getWhisperRecipients('GM').map(u => u.id),
+      content: `<div class="sr-roll-card sr-miji-card"><div class="sr-roll-header">😈 ${this.actor.name}: nasty surprise</div>
+        <div style="font-size:12px"><strong>${result}</strong> (Nasty Surprises Table, MTX 116)</div></div>`,
+    });
   }
 
   /**

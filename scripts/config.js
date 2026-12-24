@@ -674,6 +674,158 @@ export function orthoTriggerSteps(code, count = 8, d6 = () => 1 + Math.floor(Mat
   return out;
 }
 
+/** IC Rating Table (MTX 116): a 2D6 roll read in the column for the system's Security Value. */
+export function orthoICRating(sv, roll) {
+  const col = sv <= 4 ? 0 : sv <= 7 ? 1 : sv <= 10 ? 2 : 3;
+  const row = roll <= 5 ? 0 : roll <= 8 ? 1 : roll <= 11 ? 2 : 3;
+  return [[4, 5, 6, 8], [5, 7, 8, 10], [6, 9, 10, 11], [7, 10, 12, 12]][row][col];
+}
+
+/**
+ * Random security sheaf (MTX 113–116, from the Random Security Sheaf Generation Table).
+ * Each step's tally comes from the Trigger Step Table (as SR3 p.211). Its event: roll 1D6 plus the
+ * number of steps already passed at the current alert level and read the Alert Table column for
+ * that level. An alert result raises the alert; on Orange and Red systems an IC program is also
+ * rolled at that step (on the new column), on Blue and Green it is not. Shutdown ends the sheaf.
+ * IC: type from its IC table, rating from the IC Rating Table (2D6 by Security Value), options
+ * from the Reactive or Proactive IC Options Table; constructs per Creating Constructs (MTX 113).
+ * `d6` is injectable for tests. Returns [{ tally, event }].
+ */
+export function orthoGenerateSheaf({ code = 'Green', sv = 4, count = 8, d6 = () => 1 + Math.floor(Math.random() * 6) } = {}) {
+  const twoD6 = () => d6() + d6();
+  const half  = () => Math.ceil(d6() / 2);
+  const rating = () => orthoICRating(sv, twoD6());
+  const attr = () => { const r = d6(); return r <= 2 ? 0 : r === 3 ? 1 : r <= 5 ? 2 : 3; };
+  const CRIP = ['Crippler (Acid)', 'Crippler (Binder)', 'Crippler (Marker)', 'Crippler (Jammer)'];
+  const RIP  = ['Ripper (Acid-Rip)', 'Ripper (Bind-Rip)', 'Ripper (Mark-Rip)', 'Ripper (Jam-Rip)'];
+  const ALERT = {
+    none:    r => r <= 3 ? 'reactiveWhite' : r <= 5 ? 'proactiveWhite' : r <= 7 ? 'reactiveGray' : 'passive',
+    passive: r => r <= 3 ? 'proactiveWhite' : r <= 5 ? 'reactiveGray' : r <= 7 ? 'proactiveGray' : 'active',
+    active:  r => r <= 3 ? 'proactiveGray' : r <= 5 ? 'proactiveWhite' : r <= 7 ? 'black' : 'shutdown',
+  };
+  const isIC = k => !['passive', 'active', 'shutdown'].includes(k);
+  const dataBomb = () => (d6() <= 4 ? 'Data Bomb' : 'Pavlov Data Bomb');
+  const blackType = () => {
+    const r = twoD6();
+    if (r <= 4) { const p = d6(); return `Psychotropic Black IC (${p <= 2 ? 'cyberphobia' : p === 3 ? 'frenzy' : p === 4 ? 'judas' : 'positive conditioning'})`; }
+    return r <= 7 ? 'Lethal Black IC' : r <= 10 ? 'Non-lethal Black IC' : r === 11 ? 'Cerebropathic Black IC' : 'Construct';
+  };
+  // Trap IC Table; a construct can't be the trap program, so that result is rolled again.
+  const trap = () => {
+    const r = twoD6();
+    let t = r === 2 ? dataBomb() : r <= 5 ? 'Blaster' : r <= 8 ? 'Killer' : r <= 11 ? 'Sparky' : blackType();
+    while (t === 'Construct') t = blackType();
+    return `${t}-${rating()}`;
+  };
+  // IC type by kind; null = construct.
+  const icType = kind => {
+    if (kind === 'reactiveWhite') { const r = d6(); return { name: r <= 2 ? 'Probe' : r <= 5 ? 'Trace' : 'Tar Baby', reactive: true }; }
+    if (kind === 'reactiveGray') {
+      const r = d6();
+      if (r <= 2) return { name: 'Tar Pit', reactive: true };
+      if (r <= 5) return { name: ['Trace', 'Probe', 'Scout'][r - 3], reactive: true, trap: true };
+      return null;
+    }
+    if (kind === 'proactiveWhite') { const r = twoD6(); return r <= 5 ? { name: CRIP[attr()] } : r <= 8 ? { name: 'Killer' } : r <= 11 ? { name: 'Scout' } : null; }
+    if (kind === 'proactiveGray')  { const r = twoD6(); return r <= 5 ? { name: RIP[attr()] }  : r <= 8 ? { name: 'Blaster' } : r <= 11 ? { name: 'Sparky' } : null; }
+    const b = blackType();
+    return b === 'Construct' ? null : { name: b };
+  };
+  const proactiveOptions = (level, first = true) => {
+    const r = twoD6();
+    if (r <= 3) return [{ party: true }];
+    if (r === 4)  return [`expert offense +${half()}`];
+    if (r === 5)  return ['shifting'];
+    if (r === 6)  return ['cascading'];
+    if (r === 7)  return [];
+    if (r === 8)  return ['armor'];
+    if (r === 9)  return ['shielding'];
+    if (r === 10) return [`expert defense +${half()}`];
+    if (r === 11) return [{ trap: true }];
+    return first ? [...proactiveOptions(level, false), ...proactiveOptions(level, false)] : [];   // roll twice; ignore a 12 on the rerolls
+  };
+  const reactiveOptions = () => {
+    const r = twoD6();
+    return r <= 4 ? ['shield'] : r === 5 || r === 9 ? ['armor'] : r <= 7 ? [] : r === 8 ? [{ trap: true }] : ['shift'];
+  };
+  // One IC program (or a construct) of a kind, with its options. `passed` feeds party-cluster rolls.
+  const program = (kind, level, passed, opts = {}) => {
+    const t = icType(kind);
+    if (!t) return construct(level, passed);
+    let out = `${t.name}-${rating()}`;
+    const opt = opts.noOptions ? [] : t.trap ? [{ trap: true }] : t.reactive ? reactiveOptions() : proactiveOptions(level);
+    const words = [];
+    let extra = '';
+    for (const o of opt) {
+      if (typeof o === 'string') words.push(o);
+      else if (o.trap) out += ` with trap ${trap()}`;
+      else if (o.party) { words.push('party cluster'); extra = ` + ${icFromAlert(level, passed, { noOptions: true })} (party cluster)`; }
+    }
+    if (opts.party) words.push('party cluster');
+    return out + (words.length ? ` (${[...new Set(words)].join(', ')})` : '') + extra;
+  };
+  // Roll the Alert Table until it gives IC (used inside constructs and party clusters).
+  const icFromAlert = (level, passed, opts = {}) => {
+    let k;
+    do { k = ALERT[level](d6() + passed); } while (!isIC(k));
+    return program(k, level, passed, opts);
+  };
+  const construct = (level, passed) => {
+    const core = rating(), payload = core * 2;
+    const parts = [];
+    const one = () => {
+      let k, t;
+      do { do { k = ALERT[level](d6() + passed); } while (!isIC(k)); t = icType(k); } while (!t);   // no construct inside a construct
+      parts.push({ name: t.name, r: rating() });
+    };
+    one(); one();
+    while (parts.reduce((a, p) => a + p.r, 0) < payload) one();
+    let over = parts.reduce((a, p) => a + p.r, 0) - payload;
+    while (over > 0) {   // reduce a random program until the payload fits
+      const can = parts.filter(p => p.r > 1);
+      if (!can.length) break;
+      const p = can[Math.floor((d6() - 1) * can.length / 6)];
+      const cut = Math.min(over, p.r - 1);
+      p.r -= cut; over -= cut;
+    }
+    const words = proactiveOptions(level).filter(o => typeof o === 'string');
+    return `Construct-${core} (${parts.map(p => `${p.name}-${p.r}`).join(', ')})${words.length ? ` [${words.join(', ')}]` : ''}`;
+  };
+
+  const tallies = orthoTriggerSteps(code, count, d6);
+  const steps = [];
+  let level = 'none', passed = 0;
+  for (const tally of tallies) {
+    const k = ALERT[level](d6() + passed);
+    if (k === 'shutdown') { steps.push({ tally, event: 'Shutdown (MTX 112)' }); break; }
+    if (!isIC(k)) {
+      level = k; passed = 0;
+      const name = k === 'passive' ? 'Passive alert' : 'Active alert';
+      const ic = (code === 'Orange' || code === 'Red') ? `; ${program(ALERT[level](d6()), level, 0)}` : '';
+      steps.push({ tally, event: name + ic });
+      continue;
+    }
+    steps.push({ tally, event: program(k, level, passed) });
+    passed++;
+  }
+  return steps;
+}
+
+/** Nasty Surprises Table (MTX 116): roll 2D6 for an esoteric security feature. */
+export function orthoNastySurprise(d6 = () => 1 + Math.floor(Math.random() * 6)) {
+  const r = d6() + d6();
+  if (r === 6) return `${d6() <= 4 ? 'Data Bomb' : 'Pavlov Data Bomb'} guarding a ${d6() <= 4 ? 'file' : 'slave device'} (MTX 103–104)`;
+  if (r === 7) { const g = d6(); return `Scramble IC guarding the ${g <= 2 ? 'Access' : g <= 4 ? 'Files' : 'Slave'} subsystem (SR3 p.228)`; }
+  if (r === 9) {
+    const w = d6() + d6();
+    const type = w <= 3 ? 'Crashworm' : w <= 5 ? 'Deathworm' : w <= 8 ? 'Dataworm' : w <= 10 ? 'Tapeworm' : 'Ringworm';
+    return `${type}-${d6() + 3} (MTX 92)`;
+  }
+  return { 2: 'Semi-autonomous knowbot (MTX 147)', 3: 'Teleporting SAN (MTX 120)', 4: 'Vanishing SAN (MTX 120)',
+           5: 'Bouncer host (MTX 118)', 8: 'Security decker(s) (MTX 113–114)', 10: 'Chokepoint (MTX 118)',
+           11: 'Trap door (MTX 120)', 12: 'Virtual host (MTX 121)' }[r];
+}
+
 /** An Orthodox IC type's entry; older names ('Marker', 'Crippler', 'Ripper') map to the list. */
 export function orthoICType(name) {
   const n = name ?? '';

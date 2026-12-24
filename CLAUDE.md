@@ -980,6 +980,10 @@ The character sheet (`SR3EActorSheet`) renders its Matrix tab differently depend
   `actor.orthoInterface()`). `actor.orthoMatrixInit()` gives Matrix Reaction and dice for the sheet
   and `rollInitiative`. Cold ASIST zeroes `orthodoxHackingPool` in prepareDerivedData.
   `SR3EActor._orthoPoolCap(hp, base, what)` warns past the base dice (MTX 26).
+- Random sheaves: `orthoGenerateSheaf({code, sv, count, d6})`, `orthoICRating(sv, roll)` and
+  `orthoNastySurprise(d6)` in config.js (MTX 113–116). The book's tables are images in the PDF:
+  typed copies are in `rules pdfs/text/typed/` (git-ignored). Render a PDF page to check a
+  table: `pdftoppm -f N -l N -r 80 -png "rules pdfs/Shadowrun Matrix.pdf" out` (PDF page = MTX + 1).
 - Orthodox program compendium: `scripts/macros/populate-odm-programs.js` is the source (book text
   paraphrased with a page per entry, ids `sr3eodmprog000NN`); rebuild it in the test Foundry and copy
   `packs/sr3e-odm-programs` back with an empty LOCK.

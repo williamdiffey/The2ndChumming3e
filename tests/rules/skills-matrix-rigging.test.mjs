@@ -64,3 +64,37 @@ test('CR 211: trigger steps add ⌈1D6 ÷ 2⌉ + Blue 4 / Green 3 / Orange 2 / R
   assert.deepEqual(orthoTriggerSteps('Red', 3, always(1)), [2, 4, 6], 'Red: 2–4 per step');
   assert.deepEqual(orthoTriggerSteps('Orange', 2, always(3)), [4, 8], '3 ÷ 2 rounds up to 2');
 });
+
+test('MTX 116: IC Rating Table — 2D6 by Security Value (SV 7, roll 8 → Rating 7)', () => {
+  const { orthoICRating } = config;
+  assert.equal(orthoICRating(7, 8), 7, 'the book\'s worked example');
+  assert.equal(orthoICRating(3, 2), 4);
+  assert.equal(orthoICRating(4, 12), 7);
+  assert.equal(orthoICRating(5, 9), 9);
+  assert.equal(orthoICRating(10, 12), 12);
+  assert.equal(orthoICRating(11, 2), 8);
+  assert.equal(orthoICRating(15, 11), 11);
+});
+
+test('MTX 113–116: random sheaf — the Alert Table roll adds the steps passed at the alert level; alerts on Orange/Red also roll IC', () => {
+  const { orthoGenerateSheaf } = config;
+  const always = n => () => n;
+  // All 1s: the event roll is 1 + steps passed, so it climbs one column row per step.
+  const blue = orthoGenerateSheaf({ code: 'Blue', sv: 3, d6: always(1) }).map(s => s.event);
+  assert.equal(blue.length, 8);
+  assert.equal(blue[0], 'Probe-4 (shield)', '1 → reactive white; 1 → probe; 2 → rating 4; reactive option 2 → shield');
+  assert.match(blue[3], /^Crippler \(Acid\)-4 \(party cluster\) \+ Crippler \(Acid\)-4 \(party cluster\)$/,
+    '1 + 3 passed = 4 → proactive white; 2 → crippler (1 → Bod = acid); proactive option 2 → party cluster');
+  assert.equal(blue[5], 'Tar Pit-4 (shield)', '1 + 5 = 6 → reactive gray');
+  assert.equal(blue[7], 'Passive alert', '1 + 7 = 8 → passive alert; Blue moves on with no IC');
+  const orange = orthoGenerateSheaf({ code: 'Orange', sv: 7, d6: always(1) }).map(s => s.event);
+  assert.match(orange[7], /^Passive alert; Crippler \(Acid\)-5/, 'Orange rolls IC on the new column at the alert step');
+});
+
+test('MTX 116: Nasty Surprises — worms roll type on the Worm Table and 1D6 + 3 rating', () => {
+  const { orthoNastySurprise } = config;
+  const seq = arr => { let i = 0; return () => arr[i++]; };
+  assert.equal(orthoNastySurprise(seq([4, 5, 1, 1, 2])), 'Crashworm-5 (MTX 92)');
+  assert.equal(orthoNastySurprise(seq([3, 4, 6, 3])), 'Scramble IC guarding the Slave subsystem (SR3 p.228)');
+  assert.equal(orthoNastySurprise(seq([6, 6])), 'Virtual host (MTX 121)');
+});
