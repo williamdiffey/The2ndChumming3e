@@ -16,6 +16,7 @@ import { SR3EICSheet } from './sheets/SR3EICSheet.js';
 import { SR3EICSheetOrthodox } from './sheets/SR3EICSheetOrthodox.js';
 import { SR3EWardSheet } from './sheets/SR3EWardSheet.js';
 import { SR3EAgentSheet } from './sheets/SR3EAgentSheet.js';
+import { SR3EAgentSheetOrthodox } from './sheets/SR3EAgentSheetOrthodox.js';
 import { SR3E, isActiveSkillItem } from './config.js';
 import { SR3ECombat } from './documents/SR3ECombat.js';
 import { SR3ESpiritSummoning } from './documents/SR3ESpiritSummoning.js';
@@ -206,10 +207,11 @@ Hooks.once('init', () => {
     label: _orthodoxMatrix ? 'SR3E IC Sheet (Orthodox)' : 'SR3E IC Sheet (Defragged v2)',
   });
 
-  foundry.documents.collections.Actors.registerSheet('The2ndChumming3e', SR3EAgentSheet, {
+  foundry.documents.collections.Actors.registerSheet('The2ndChumming3e',
+    _orthodoxMatrix ? SR3EAgentSheetOrthodox : SR3EAgentSheet, {
     types: ['agent'],
     makeDefault: true,
-    label: 'SR3E Agent Sheet'
+    label: _orthodoxMatrix ? 'SR3E Frame / Agent Sheet (Orthodox)' : 'SR3E Agent Sheet',
   });
 
   foundry.documents.collections.Actors.registerSheet('The2ndChumming3e', SR3EWardSheet, {

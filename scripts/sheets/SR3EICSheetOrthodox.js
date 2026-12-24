@@ -1,4 +1,4 @@
-import { ORTHO_IC_TYPES, orthoICType } from '../config.js';
+import { ORTHO_IC_TYPES, orthoICType, orthoConstructCheck } from '../config.js';
 // SR3E IC Sheet — Orthodox SR3 matrix rules (SR3 Core p.212–223)
 // Registered in place of SR3EICSheet when game setting matrixRuleset === 'orthodox'.
 //
@@ -52,6 +52,8 @@ export class SR3EICSheetOrthodox extends foundry.applications.sheets.ActorSheetV
       icDamageBox:     SR3EICSheetOrthodox._onDamageBox,
       resetCascade:    SR3EICSheetOrthodox._onResetCascade,
       rollICEffect:    SR3EICSheetOrthodox._onRollICEffect,
+      consAdd:         SR3EICSheetOrthodox._onConsAdd,
+      consRemove:      SR3EICSheetOrthodox._onConsRemove,
     },
   };
 
@@ -69,6 +71,18 @@ export class SR3EICSheetOrthodox extends foundry.applications.sheets.ActorSheetV
   }
 
   _onRender(_context, _options) {
+    // A construct's IC programs live in a flag (MTX 91–92).
+    this.element.querySelectorAll('.ic-cons').forEach(el => {
+      el.addEventListener('change', async ev => {
+        ev.stopPropagation();
+        const c = foundry.utils.deepClone(this.actor.getFlag('The2ndChumming3e', 'orthoConstruct') ?? { programs: [], active: 0 });
+        const i = parseInt(el.dataset.idx);
+        if (el.dataset.key === 'active') c.active = i;
+        else if (c.programs?.[i]) c.programs[i][el.dataset.key] = el.dataset.key === 'rating' ? Math.max(0, parseInt(el.value) || 0) : el.value;
+        await this.actor.unsetFlag('The2ndChumming3e', 'orthoConstruct');
+        await this.actor.setFlag('The2ndChumming3e', 'orthoConstruct', c);
+      });
+    });
     // IC options live in a flag, not the data model (MTX 85–86).
     this.element.querySelectorAll('.ic-opt').forEach(el => {
       el.addEventListener('change', async ev => {
@@ -92,6 +106,54 @@ export class SR3EICSheetOrthodox extends foundry.applications.sheets.ActorSheetV
   }
 
   static async _onRollICEffect() { await this.actor.rollOrthodoxICEffect(); }
+
+  static async _onConsAdd() {
+    const c = foundry.utils.deepClone(this.actor.getFlag('The2ndChumming3e', 'orthoConstruct') ?? { programs: [], active: 0 });
+    c.programs = [...(c.programs ?? []), { name: 'Killer', rating: 1 }];
+    await this.actor.unsetFlag('The2ndChumming3e', 'orthoConstruct');
+    await this.actor.setFlag('The2ndChumming3e', 'orthoConstruct', c);
+  }
+
+  static async _onConsRemove(_ev, target) {
+    const c = foundry.utils.deepClone(this.actor.getFlag('The2ndChumming3e', 'orthoConstruct') ?? { programs: [], active: 0 });
+    const i = parseInt(target.dataset.idx);
+    c.programs = (c.programs ?? []).filter((_, j) => j !== i);
+    if ((c.active ?? 0) >= c.programs.length) c.active = 0;
+    await this.actor.unsetFlag('The2ndChumming3e', 'orthoConstruct');
+    await this.actor.setFlag('The2ndChumming3e', 'orthoConstruct', c);
+  }
+
+  /** An IC construct's programs, payload and Hacking Pool (MTX 91–92). */
+  _buildConstruct(actor, sys) {
+    const host  = game.actors.get(sys.activeHostId ?? '');
+    const code  = host?.system?.orthodoxSecurityCode ?? 'Green';
+    const sv    = host?.system?.orthodoxSecurityValue ?? 0;
+    const c     = actor.getFlag('The2ndChumming3e', 'orthoConstruct') ?? { programs: [], active: 0 };
+    const progs = c.programs ?? [];
+    const chk   = orthoConstructCheck({ core: sys.rating ?? 1, sv, code, programs: progs });
+    const types = ORTHO_IC_TYPES.filter(t => !t.construct);
+    const rows  = progs.map((p, i) => {
+      const opts = (types.some(t => t.name === p.name) ? '' : `<option selected>${p.name}</option>`)
+        + types.map(t => `<option value="${t.name}" ${t.name === p.name ? 'selected' : ''}>${t.name}</option>`).join('');
+      return `<div style="display:flex;gap:6px;align-items:center">
+        <input type="radio" class="ic-cons" data-idx="${i}" data-key="active" ${i === (c.active ?? 0) ? 'checked' : ''}
+          data-tooltip="The program the construct is using now">
+        <select class="ic-cons" data-idx="${i}" data-key="name" style="flex:1">${opts}</select>
+        <input type="number" class="ic-cons" data-idx="${i}" data-key="rating" value="${p.rating ?? 1}" min="1" max="20" style="width:48px;text-align:center">
+        <button type="button" data-action="consRemove" data-idx="${i}" style="flex:0 0 auto;width:24px;padding:0">✕</button>
+      </div>`;
+    }).join('');
+    return `
+      <section style="padding:6px 10px;border-top:1px solid var(--sr-border)">
+        <div style="font-size:11px;color:var(--sr-muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px">Construct (MTX 91–92)</div>
+        <div style="font-size:12px;margin-bottom:4px">IC Payload <strong>${chk.used}/${chk.payload}</strong> · Hacking Pool <strong>${chk.hackPool}</strong> (${code}) · Size <strong>${chk.size} Mp</strong></div>
+        <div style="display:flex;flex-direction:column;gap:4px">${rows}</div>
+        <button type="button" data-action="consAdd" style="margin-top:4px;font-size:11px">＋ Add IC program</button>
+        ${chk.warnings.length ? `<ul style="margin:6px 0 0 16px;font-size:11px;color:var(--sr-amber)">${chk.warnings.map(w => `<li>⚠ ${w}</li>`).join('')}</ul>` : ''}
+        <div style="font-size:11px;color:var(--sr-muted);margin-top:4px">One icon with one Condition Monitor: it attacks and resists with the
+          Security Value, and the program in use sets the effect. Options on this sheet apply to the whole construct; its programs have none of their own.</div>
+      </section>`;
+  }
 
   static async _onResetCascade() {
     await this.actor.unsetFlag('The2ndChumming3e', 'orthoCascade');
@@ -134,6 +196,7 @@ export class SR3EICSheetOrthodox extends foundry.applications.sheets.ActorSheetV
         ${this._buildHeader(actor, sys)}
         <div style="padding:12px;display:flex;flex-direction:column;gap:14px;overflow-y:auto;flex:1;">
           ${this._buildCoreStats(actor, sys)}
+          ${sys.orthodoxIcType === 'IC Construct' ? this._buildConstruct(actor, sys) : ''}
           ${this._buildHostSection(sys)}
           ${this._buildDerivedPanel(sys)}
           ${this._buildConditionMonitor(sys)}
@@ -148,10 +211,10 @@ export class SR3EICSheetOrthodox extends foundry.applications.sheets.ActorSheetV
     const raw      = sys.orthodoxIcType ?? 'Probe';
     const icType   = orthoICType(raw)?.name ?? raw;
     // Grouped by grade; a type not in the books (older IC) stays selectable so nothing is lost.
-    const group = g => `<optgroup label="${g} IC">${ORTHO_IC_TYPES.filter(t => t.grade === g).map(t =>
+    const group = g => `<optgroup label="${g === 'Construct' ? 'Constructs' : `${g} IC`}">${ORTHO_IC_TYPES.filter(t => t.grade === g).map(t =>
       `<option value="${t.name}" ${t.name === icType ? 'selected' : ''}>${t.name}${t.src ? ` (${t.src})` : ''}</option>`).join('')}</optgroup>`;
     const typeOpts = (ORTH_IC_TYPES.includes(icType) ? '' : `<option value="${icType}" selected>${icType} (not a book type)</option>`)
-      + group('White') + group('Gray') + group('Black');
+      + group('White') + group('Gray') + group('Black') + group('Construct');
 
     const proactive = sys.orthodoxProactive ?? true;
 

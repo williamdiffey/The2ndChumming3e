@@ -1,5 +1,5 @@
 import { SR3EItem } from './SR3EItem.js';
-import { isActiveSkillItem, isMartialArtSkill, isVCRItem, vcrItemRating, orthoICType } from '../config.js';
+import { isActiveSkillItem, isMartialArtSkill, isVCRItem, vcrItemRating, orthoICType, orthoFrameCheck, orthoConstructCheck } from '../config.js';
 
 export class SR3EActor extends Actor {
 
@@ -131,6 +131,16 @@ export class SR3EActor extends Actor {
     const abilitiesMult = (sys.specialAbilities ?? []).reduce((s, a) => s + (a.multiplier ?? 0), 0);
     sys.derived.totalMultiplier = 1 + skillsMult + utilitiesMult + abilitiesMult;
     sys.derived.mpCost = (sys.rating ?? 1) ** 2 * sys.derived.totalMultiplier;
+    // Orthodox frames and agents (MTX 88–90): Reaction = core rating, 1D6 + extra dice; dumb
+    // frames act on their controller's Initiative. Their Condition Monitor has 10 boxes.
+    const isOrthodox = (() => { try { return game.settings.get('The2ndChumming3e', 'matrixRuleset') === 'orthodox'; } catch { return false; } })();
+    if (isOrthodox) {
+      const f = orthoFrameCheck({ kind: sys.frameKind, core: sys.rating ?? 1, extraInitDice: sys.extraInitDice ?? 0 });
+      sys.derived.woundMax       = 10;
+      sys.derived.initiative     = f.reaction ?? 0;
+      sys.derived.initiativeDice = f.initDice;
+      sys.derived.mpCost         = f.size;
+    }
   }
 
   /* ------------------------------------------------------------------ */
@@ -7149,8 +7159,54 @@ _prepareCharacter(sys, attr) {
 
   /** Program items in active memory (not marked stored): only these run (SR3 p.207, 214). */
   orthoLoadedPrograms() {
+    // A frame or agent carries its utilities as a list (MTX 88): shown here as program-like objects.
+    if (this.type === 'agent') {
+      return (this.system.orthoUtilities ?? []).filter(u => u?.name).map((u, i) => ({
+        id: `u${i}`, name: u.name, type: 'program', system: { rating: parseInt(u.rating) || 0,
+        category: /^attack/i.test(u.name) ? 'attack' : '' }, getFlag: () => undefined,
+      }));
+    }
     return this.items.filter(i => i.type === 'program' && !i.getFlag('The2ndChumming3e', 'stored'));
   }
+
+  // ── Orthodox icon accessors: a frame or agent (MTX 88–91) stands in for a decker ──
+  /** The host this icon is on: a decker's current host, or the host a frame was uploaded to. */
+  orthoHostId() {
+    return this.type === 'agent' ? (this.system.activeHostId ?? '') : (this.system.orthodoxRunState?.currentHostId ?? '');
+  }
+  /** A persona attribute: the deck's Bod/Evasion/Masking/Sensor, or the frame core's (MTX 88). */
+  orthoPersonaAttr(attr) {
+    return this.type === 'agent' ? (this.system.orthoPersona?.[attr] ?? 0) : (this.system.orthodoxDeck?.[attr] ?? 0);
+  }
+  /** Boxes filled on the icon's 10-box Condition Monitor. */
+  orthoCMValue() {
+    return this.type === 'agent' ? (this.system.woundValue ?? 0) : (this.system.orthodoxMatrixCM?.value ?? 0);
+  }
+  /** Hacking Pool left: agents have one equal to the core rating, frames none (MTX 89). */
+  orthoHackPoolAvail() {
+    if (this.type === 'agent') {
+      if ((this.system.frameKind ?? 'smart') !== 'agent') return 0;
+      return Math.max(0, (this.system.rating ?? 0) - (this.system.hackingPoolSpent ?? 0));
+    }
+    return this.system.derived?.availableOrthodoxHackingPool ?? 0;
+  }
+  /**
+   * The IC program an IC icon is using now: the IC itself, or the program its construct has
+   * picked. A construct attacks and resists with the host's Security Value, and the program's
+   * rating sets only its effects (MTX 91–92).
+   */
+  orthoICActive() {
+    const sys = this.system;
+    if ((sys.orthodoxIcType ?? '') !== 'IC Construct') return { type: sys.orthodoxIcType ?? '', rating: sys.rating ?? 1, construct: false };
+    const c = this.getFlag('The2ndChumming3e', 'orthoConstruct') ?? {};
+    const progs = (c.programs ?? []).filter(p => p?.name);
+    const p = progs[c.active ?? 0] ?? progs[0];
+    return { type: p?.name ?? '', rating: parseInt(p?.rating) || (sys.rating ?? 1), construct: true, programs: progs };
+  }
+
+  /** The MPCP rating: a frame's core rating stands in for it (MTX 88). Frames have no Hardening. */
+  orthoMpcp()      { return this.type === 'agent' ? (this.system.rating ?? 0) : (this.system.orthodoxDeck?.mccp ?? 0); }
+  orthoHardening() { return this.type === 'agent' ? 0 : (this.system.orthodoxDeck?.hardening ?? 0); }
 
   /**
    * Sleaze rating for the Detection Factor: the Sleaze box on the Matrix tab, or a loaded Sleaze
@@ -7164,7 +7220,7 @@ _prepareCharacter(sys, attr) {
 
   /** Detection Factor = ⌈(Masking + Sleaze) ÷ 2⌉, or ½ Masking with no Sleaze (SR3 p.207). */
   orthoDetectionFactor() {
-    const m = this.system.orthodoxDeck?.masking ?? 0, s = this.orthoSleaze();
+    const m = this.orthoPersonaAttr('masking'), s = this.orthoSleaze();
     const df = s > 0 ? Math.ceil((m + s) / 2) : Math.ceil(m / 2);
     // Each suppressed IC costs 1 point while the decker stays on the host (SR3 p.212).
     return Math.max(0, df - this.orthoSuppressed().length);
@@ -7195,6 +7251,64 @@ _prepareCharacter(sys, attr) {
              reaction: src + resp * 2 + dni * 2, dice: 1 + resp + dni };
   }
 
+  /**
+   * Comprehension Test for a smart frame or agent given an order (MTX 91): Pilot rating against a
+   * TN the GM sets for the order's complexity. The controller may add up to Pilot dice from his
+   * Computer (Programming) skill; agents may add Hacking Pool. 1 success = it understands; more =
+   * more leeway in how it reads the order. Dumb frames have no Pilot: they're only triggered.
+   */
+  async rollOrthodoxComprehension() {
+    const sys   = this.system;
+    if (this.type !== 'agent') return;
+    if ((sys.frameKind ?? 'smart') === 'dumb') return void ui.notifications.warn('Dumb frames have no Pilot rating: their utilities are triggered, not ordered (MTX 91).');
+    const pilot = Math.max(0, sys.pilot ?? 0);
+    const hp    = this.orthoHackPoolAvail();
+    const ctrl  = game.actors.get(sys.operatorActorId ?? '');
+    const comp  = ctrl?.items?.find(i => i.type === 'skill' && /^computer/i.test(i.name));
+    const compR = comp ? (comp.system.rating ?? 0) : 0;
+    let res = null;
+    await foundry.applications.api.DialogV2.wait({
+      window: { title: `${this.name}: Comprehension Test` },
+      content: `<div style="padding:8px 0;display:flex;flex-direction:column;gap:8px">
+        <p style="margin:0;font-size:12px">Pilot ${pilot} against a TN for the order's complexity (Difficulty Number Table; MTX 91).</p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <label>TN: <input type="number" id="cmp-tn" value="4" min="2" max="20" style="width:50px"></label>
+          <label data-tooltip="The controller's Computer (Programming) dice, no more than the Pilot rating">Controller's help (0–${pilot}):
+            <input type="number" id="cmp-help" value="0" min="0" max="${pilot}" style="width:50px"></label>
+          ${hp ? `<label>Hacking Pool (0–${hp}): <input type="number" id="cmp-hp" value="0" min="0" max="${hp}" style="width:50px"></label>` : ''}
+        </div>
+        ${ctrl ? `<p style="margin:0;font-size:11px;color:var(--sr-muted)">Controller: ${ctrl.name}${comp ? ` (Computer ${compR})` : ''}.</p>` : ''}
+      </div>`,
+      buttons: [
+        { label: 'Roll', action: 'ok', default: true, callback: (_e, _b, d) => {
+          const q = id => parseInt(d.element.querySelector(id)?.value) || 0;
+          res = { tn: Math.max(2, q('#cmp-tn') || 4), help: Math.max(0, q('#cmp-help')), hp: Math.max(0, q('#cmp-hp')) };
+        } },
+        { label: 'Cancel', action: 'cancel' },
+      ],
+    });
+    if (!res) return;
+    if (res.help > pilot) { ui.notifications.warn(`The controller can add no more than the Pilot rating, ${pilot} dice (MTX 91).`); res.help = pilot; }
+    if (res.hp > hp) { ui.notifications.warn(`${this.name} has only ${hp} Hacking Pool dice left.`); res.hp = hp; }
+    if (res.hp > 0) await this.update({ 'system.hackingPoolSpent': (sys.hackingPoolSpent ?? 0) + res.hp });
+    const dice = pilot + res.help + res.hp;
+    const r = await SR3EActor.rollInteractive(this, dice, res.tn, `${this.name}: Comprehension Test`);
+    const n = r.successes;
+    const verdict = n <= 0 ? ['var(--sr-red)', '✗ It doesn\'t understand the order.']
+      : n === 1 ? ['var(--sr-green)', '✓ It understands, and follows the order to the letter.']
+      : ['var(--sr-green)', `✓ It understands, with ${n} successes of leeway in how it reads the order.`];
+    await ChatMessage.create({
+      speaker: { alias: this.name },
+      content: `<div class="sr-roll-card sr-miji-card">
+        <div class="sr-roll-header">🧠 ${this.name}: Comprehension Test</div>
+        <div class="sr-miji-result-grid"><div>Pilot ${pilot}${res.help ? ` + ${res.help} controller` : ''}${res.hp ? ` + ${res.hp} Hacking Pool` : ''} vs TN ${res.tn}: ${n} success${n !== 1 ? 'es' : ''}<br>${SR3EActor._orthoDiceHtml(r)}</div></div>
+        <div class="sr-staging-result" style="color:${verdict[0]}">${verdict[1]} (MTX 91)</div>
+      </div>`,
+      style: CONST.CHAT_MESSAGE_STYLES.ROLL,
+    });
+    return n;
+  }
+
   /** Hacking Pool dice on one test can't exceed its base skill or attribute dice (MTX 26). */
   static _orthoPoolCap(hp, base, what) {
     if (hp > base) ui.notifications.warn(`Hacking Pool ${hp} is more than the ${base} ${what} dice: no more than the base dice may be added to one test (MTX 26).`);
@@ -7205,14 +7319,16 @@ _prepareCharacter(sys, attr) {
    * on the current host (SR3 p.210–211: all steps reached at once go off together).
    */
   async orthoAddTally(n, reason = '') {
-    const old  = this.system.orthodoxRunState?.securityTally ?? 0;
+    // A frame or agent builds up its own security tally (MTX 90).
+    const frame = this.type === 'agent';
+    const old  = frame ? (this.system.securityTally ?? 0) : (this.system.orthodoxRunState?.securityTally ?? 0);
     // A traced intruder's tally rises 1 extra point with every increase (MTX 106).
-    const tracedHere = n > 0 && this.getFlag('The2ndChumming3e', 'traced') === (this.system.orthodoxRunState?.currentHostId ?? '');
+    const tracedHere = n > 0 && this.getFlag('The2ndChumming3e', 'traced') === this.orthoHostId();
     if (tracedHere) { n += 1; reason = `${reason}${reason ? ' ' : ''}(+1: traced, MTX 106)`; }
     const next = old + Math.max(0, n);
     if (next === old) return old;
-    await this.update({ 'system.orthodoxRunState.securityTally': next });
-    const host = game.actors.get(this.system.orthodoxRunState?.currentHostId ?? '');
+    await this.update({ [frame ? 'system.securityTally' : 'system.orthodoxRunState.securityTally']: next });
+    const host = game.actors.get(this.orthoHostId());
     const hit  = (host?.system?.triggerSteps ?? [])
       .filter(t => (t.tally ?? 0) > old && (t.tally ?? 0) <= next)
       .sort((a, b) => (a.tally ?? 0) - (b.tally ?? 0));
@@ -7600,14 +7716,17 @@ _prepareCharacter(sys, attr) {
     // its successes add to the tally too (SR3 p.228).
     // Scout IC probes the same way until an alert (or an attack) turns it proactive (MTX 104).
     const noAlert = SR3EActor.orthoAlert(hostActor) === 'none';
+    // A construct probes when it's using a probe program (MTX 92).
     const probes = SR3EActor.orthoRunningIC(hostActor).filter(ic => {
-      const n = orthoICType(ic.system.orthodoxIcType)?.name ?? ic.system.orthodoxIcType ?? '';
+      const a = ic.orthoICActive?.() ?? { type: ic.system.orthodoxIcType };
+      const n = orthoICType(a.type)?.name ?? a.type ?? '';
       return /^probe/i.test(n) || (noAlert && /^scout/i.test(n));
     });
     const probeRes = [];
     for (const p of probes) {
-      const r = await SR3EActor._resolveOrthoRoll(p, p.system.rating ?? 0, hostTN, `${p.name}: Probe Test`);
-      probeRes.push({ name: p.name, rating: p.system.rating ?? 0, r });
+      const pr = p.orthoICActive?.().rating ?? p.system.rating ?? 0;
+      const r = await SR3EActor._resolveOrthoRoll(p, pr, hostTN, `${p.name}: Probe Test`);
+      probeRes.push({ name: p.name, rating: pr, r });
     }
     const probeHits = probeRes.reduce((n, p) => n + p.r.successes, 0);
     const tallyAdd  = hHits + probeHits;
@@ -7690,20 +7809,21 @@ _prepareCharacter(sys, attr) {
 
   async rollOrthodoxCybercombat() {
     const sys  = this.system;
-    const run  = sys.orthodoxRunState ?? {};
-    const d    = sys.derived         ?? {};
+    const frame = this.type === 'agent';
 
-    const hostId = run.currentHostId ?? '';
+    const hostId = this.orthoHostId();
     const host   = hostId ? game.actors.get(hostId) : null;
     if (!host) {
-      ui.notifications.warn('Not logged on to a host. Use the Matrix tab to set a host first.');
+      ui.notifications.warn(frame ? `${this.name} isn't running on a host: set its host on its sheet.`
+                                  : 'Not logged on to a host. Use the Matrix tab to set a host first.');
       return;
     }
 
     const secCode  = host.system.orthodoxSecurityCode ?? 'Green';
     const secVal   = host.system.orthodoxSecurityValue ?? 0;
     // Hacking Pool may augment the attack (SR3 p.226); Orthodox pool = ⌊(INT + MPCP) ÷ 3⌋ (p.207).
-    const hackPool = d.availableOrthodoxHackingPool ?? 0;
+    // Agents have a Hacking Pool equal to their core rating; frames have none (MTX 89).
+    const hackPool = this.orthoHackPoolAvail();
 
     // IC running on this host (host sheet's Active IC, or deployed to it).
     const icTargets = SR3EActor.orthoRunningIC(host);
@@ -7716,7 +7836,8 @@ _prepareCharacter(sys, attr) {
     const icOpts = icTargets.map(a => {
       const icType = a.system.orthodoxIcType ?? a.system.icType ?? 'IC';
       const ot = SR3EActor.orthoICOptionsText(SR3EActor.orthoICOptions(a));
-      return `<option value="${a.id}" data-tnmod="${icTNMod(a)}" data-opts="${ot.replace(/"/g, '&quot;')}">${a.name} [${icType}, Rating ${a.system.rating ?? 0}]${ot ? ` (${ot})` : ''}</option>`;
+      const cons = icType === 'IC Construct' ? ` using ${a.orthoICActive().type || 'nothing'}` : '';
+      return `<option value="${a.id}" data-tnmod="${icTNMod(a)}" data-opts="${ot.replace(/"/g, '&quot;')}">${a.name} [${icType}${cons}, Rating ${a.system.rating ?? 0}]${ot ? ` (${ot})` : ''}</option>`;
     }).join('');
 
     // Offensive utilities the decker carries: attack programs first (SR3 p.221).
@@ -7734,7 +7855,7 @@ _prepareCharacter(sys, attr) {
     // Any icon logged on with a valid passcode is Legitimate, so a host's own IC is
     // Legitimate; deckers without one are Intruding (SR3 p.224).
     // Persona damage raises the attack TN (SR3 p.125, 226).
-    const cmMod  = SR3EActor.orthoCMMod(sys.orthodoxMatrixCM?.value);
+    const cmMod  = SR3EActor.orthoCMMod(this.orthoCMValue());
     const tnBase = status => (SR3EActor._orthoCCTN[status]?.[secCode] ?? 4) + cmMod;
     const tnFor  = (status, mod = icTNMod(icTargets[0])) => tnBase(status) + mod;
     const lvlSel = l => ['L', 'M', 'S', 'D'].map(x =>
@@ -7815,6 +7936,7 @@ _prepareCharacter(sys, attr) {
           the host's Security Value (${secVal}) against the Power. Shield and shift add +2 each and a party
           cluster adds its size to the TN; armor lowers the Power by 2. A penetration utility ignores shield,
           a chaser ignores shift, an area utility ignores the party cluster (MTX 86): edit the TN to suit.
+          ${frame ? `${sys.frameKind === 'dumb' ? 'Triggering a dumb frame\'s utility is a Simple Action for its controller (MTX 91). ' : ''}The controller may run the utility with his own Computer skill and Hacking Pool instead (MTX 90).` : ''}
         </p>
         <p id="occ-icopts" style="margin:0;font-size:11px;color:var(--sr-amber)"></p>
       </div>`,
@@ -7884,7 +8006,7 @@ _prepareCharacter(sys, attr) {
           ${SR3EActor._orthoCorner(this.name, `${atkName} ${atkDice}${hpAlloc > 0 ? ` + ${hpAlloc} HP` : ''}`,
                     totalAtkDice, atkTN, `TN (${status === 'legitimate' ? 'Legitimate' : 'Intruding'})`, 'sr-occ-atk-dice', 'sr-occ-atk-tn')}
           <div class="sr-melee-vs">VS</div>
-          ${SR3EActor._orthoCorner(icActor.name, `Resists with Security Value ${secVal}${icO.expertDefense ? ` + ${icO.expertDefense} expert defense` : ''}${icO.expertOffense ? ` − ${icO.expertOffense} expert offense` : ''}`,
+          ${SR3EActor._orthoCorner(icActor.name, `${icType === 'IC Construct' ? `Construct (may add Hacking Pool ${orthoConstructCheck({ code: secCode }).hackPool}, MTX 91). ` : ''}Resists with Security Value ${secVal}${icO.expertDefense ? ` + ${icO.expertDefense} expert defense` : ''}${icO.expertOffense ? ` − ${icO.expertOffense} expert offense` : ''}`,
                     soakPool, soakTN, `TN (Power${icO.armor ? ' − 2 armor' : ''})`, 'sr-occ-soak-dice', 'sr-occ-soak-tn')}
         </div>
         <div class="sr-soak-action">
@@ -7904,7 +8026,10 @@ _prepareCharacter(sys, attr) {
 
     const code   = host.system.orthodoxSecurityCode ?? 'Green';
     const secVal = host.system.orthodoxSecurityValue ?? 0;
-    const rating = sys.rating ?? 1;
+    // A construct uses one of its IC programs: that program's rating sets the effect (MTX 92).
+    const act    = this.orthoICActive();
+    const rating = act.rating;
+    const cHP    = act.construct ? orthoConstructCheck({ code }).hackPool : 0;
     // IC Power = its rating; Damage Level from the IC Damage Table by Security Code (SR3 p.224, 226).
     const lvlCode = (SR3EActor._orthoICDmgLevel[code] ?? 'Moderate')[0];
     // A damaged IC's attacks are harder too (standard Condition Monitor, SR3 p.125, 226).
@@ -7921,8 +8046,8 @@ _prepareCharacter(sys, attr) {
     const rating0  = rating + (icO.cascading ? casc.rating ?? 0 : 0);
     const optLine  = SR3EActor.orthoICOptionsText(icO);
 
-    const icDef   = orthoICType(sys.orthodoxIcType);
-    const icType  = icDef?.name ?? sys.orthodoxIcType ?? 'IC';
+    const icDef   = orthoICType(act.type);
+    const icType  = icDef?.name ?? act.type ?? 'IC';
     const grade   = icDef?.grade ?? 'White';
     // Cripplers and rippers attack one persona rating instead (SR3 p.227, 229).
     const cripples = icDef?.cripples ?? null;
@@ -7957,24 +8082,29 @@ _prepareCharacter(sys, attr) {
     // Deckers logged on to this host come first; any live character can be picked.
     const live = game.actors.filter(a =>
       (a.type === 'character' || a.type === 'npc') && (game.sr3e?.isLiveActor?.(a) ?? !a.getFlag('The2ndChumming3e', 'isTemplate')));
-    if (!live.length) return void ui.notifications.warn('No valid decker targets in world.');
+    // Frames and agents running on this host are icons too: IC go after whichever one set them
+    // off (MTX 90).
+    const frames = game.actors.filter(a => a.type === 'agent' && (a.system.activeHostId ?? '') === host.id
+      && (game.sr3e?.isLiveActor?.(a) ?? !a.getFlag('The2ndChumming3e', 'isTemplate')));
+    if (!live.length && !frames.length) return void ui.notifications.warn('No valid decker targets in world.');
     const onHost  = a => (a.system.orthodoxRunState?.currentHostId ?? '') === host.id;
-    const deckers = [...live.filter(onHost), ...live.filter(a => !onHost(a))];
+    const deckers = [...live.filter(onHost), ...frames, ...live.filter(a => !onHost(a))];
 
     const deckerOpts = deckers.map(a => {
-      const bod   = a.system.orthodoxDeck?.bod ?? 0;
-      const hp    = a.system.derived?.availableOrthodoxHackingPool ?? 0;
+      const isF   = a.type === 'agent';
+      const bod   = a.orthoPersonaAttr('bod');
+      const hp    = a.orthoHackPoolAvail();
       const armor = (a.orthoLoadedPrograms?.() ?? []).find(i => /^armor/i.test(i.name))?.system?.rating ?? 0;
-      const hard  = a.system.orthodoxDeck?.hardening ?? 0;
-      // Cold ASIST: lethal black IC counts as non-lethal (MTX 18).
+      const hard  = a.orthoHardening();
+      // Cold ASIST: lethal black IC counts as non-lethal (MTX 18). A frame has no meatbody.
       const nl    = nonLethal || (isBlack && a.orthoInterface?.().asist === 'cold');
-      const meat  = nl ? (a.system.attributes?.willpower?.value ?? 0) : (a.system.attributes?.body?.value ?? 0);
-      const down  = isBlack && (a.system.orthodoxMatrixCM?.value ?? 0) >= 10 ? 1 : 0;
-      const cAttr = cripples ? (a.system.orthodoxDeck?.[cripples] ?? 0) : isTrace ? (a.system.orthodoxDeck?.evasion ?? 0) : bod;
+      const meat  = isF ? 0 : nl ? (a.system.attributes?.willpower?.value ?? 0) : (a.system.attributes?.body?.value ?? 0);
+      const down  = isBlack && !isF && a.orthoCMValue() >= 10 ? 1 : 0;
+      const cAttr = cripples ? a.orthoPersonaAttr(cripples) : isTrace ? a.orthoPersonaAttr('evasion') : bod;
       // Scout dice built up on this decker, and the −1 TN once a trace has located him (MTX 104, 106).
       const scoutD = !isScout && proactive ? Math.max(0, parseInt(a.getFlag?.('The2ndChumming3e', 'scoutDice')) || 0) : 0;
       const traced = proactive && a.getFlag?.('The2ndChumming3e', 'traced') === host.id ? 1 : 0;
-      return `<option value="${a.id}" data-bod="${cAttr}" data-hp="${hp}" data-armor="${armor}" data-hard="${hard}" data-meat="${meat}" data-nl="${nl ? 1 : 0}" data-down="${down}" data-scout="${scoutD}" data-traced="${traced}">${a.name}${onHost(a) ? ` (on ${host.name})` : ''}${down ? ' — icon down' : ''}${scoutD ? ` — scout +${scoutD}` : ''}${traced ? ' — traced' : ''}</option>`;
+      return `<option value="${a.id}" data-bod="${cAttr}" data-hp="${hp}" data-armor="${armor}" data-hard="${hard}" data-meat="${meat}" data-nl="${nl ? 1 : 0}" data-down="${down}" data-scout="${scoutD}" data-traced="${traced}">${a.name}${isF ? ` (frame on ${host.name})` : onHost(a) ? ` (on ${host.name})` : ''}${down ? ' — icon down' : ''}${scoutD ? ` — scout +${scoutD}` : ''}${traced ? ' — traced' : ''}</option>`;
     }).join('');
 
     let hookId = Hooks.on('renderDialogV2', (_app, html) => {
@@ -8087,6 +8217,13 @@ _prepareCharacter(sys, attr) {
             <input type="number" id="icia-jack" value="0" min="-10" max="10" style="width:42px;margin-left:4px"></label>
         </div>` : ''}
         ${typeNote}
+        ${act.construct ? `<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+          <label>Construct Hacking Pool (0–${cHP}):
+            <input type="number" id="icia-chp" value="0" min="0" max="${cHP}" style="width:50px;margin-left:4px"></label>
+        </div>
+        <p style="margin:0;font-size:11px;color:var(--sr-muted)">${this.name} is a construct using its ${icType}-${rating}: the program's rating sets its
+          effect; it attacks with the Security Value. A construct can attack any icon with a security tally, several in one
+          Combat Phase; a construct with probe IC probes one intruder at a time (MTX 92).</p>` : ''}
         ${optLine ? `<p style="margin:0;font-size:11px;color:var(--sr-amber)">IC options: ${optLine} (MTX 85–86).
           ${icO.expertOffense || icO.expertDefense ? 'Expert options change the attack dice. ' : ''}${partyMod ? `Party cluster: +${partyMod} TN. ` : ''}${icO.cascading && (casc.sv || casc.rating) ? `Cascading so far: Security Value +${casc.sv ?? 0}, rating +${casc.rating ?? 0}.` : ''}</p>` : ''}
       </div>`,
@@ -8107,6 +8244,7 @@ _prepareCharacter(sys, attr) {
             hardening = Math.max(0, parseInt(q('#icia-hard')?.value)     || 0);
             meatDice  = Math.max(0, parseInt(q('#icia-meat')?.value)     || 0);
             jackMod   = parseInt(q('#icia-jack')?.value) || 0;
+            atkDice  += Math.min(cHP, Math.max(0, parseInt(q('#icia-chp')?.value) || 0));
           },
         },
         { label: 'Cancel', action: 'cancel' },
@@ -8119,7 +8257,7 @@ _prepareCharacter(sys, attr) {
     if (!deckerActor) return;
 
     // Hacking Pool on the defence (SR3 p.207): capped at what's left, spent now.
-    const hpAvail = deckerActor.system.derived?.availableOrthodoxHackingPool ?? 0;
+    const hpAvail = deckerActor.orthoHackPoolAvail();
     if (defHp > hpAvail) {
       ui.notifications.warn(`${deckerActor.name} has only ${hpAvail} Hacking Pool dice left.`);
       defHp = hpAvail;
@@ -8129,7 +8267,9 @@ _prepareCharacter(sys, attr) {
       await deckerActor.update({ 'system.hackingPoolSpent': (deckerActor.system.hackingPoolSpent ?? 0) + defHp });
     }
 
-    const iconDown = isBlack && (deckerActor.system.orthodoxMatrixCM?.value ?? 0) >= 10;
+    // A frame or agent has no meatbody: black IC only damages its icon (SR3 p.230; MTX 88).
+    const tFrame   = deckerActor.type === 'agent';
+    const iconDown = isBlack && !tFrame && deckerActor.orthoCMValue() >= 10;
     const dIface   = deckerActor.orthoInterface?.() ?? { asist: 'hot', iccm: false };
     const nlFor    = nonLethal || (isBlack && dIface.asist === 'cold');
     // ICCM filter (MTX 21): resist with Body and with Willpower and keep the better result.
@@ -8162,7 +8302,8 @@ _prepareCharacter(sys, attr) {
       atkTN,
       resDice,
       resTN,
-      black:     isBlack ? { nonLethal: nlFor, cold: dIface.asist === 'cold' && !nonLethal, meatDice, meatTN, hardening, rating, iconDown, iccm, altDice } : null,
+      frame:     tFrame,
+      black:     isBlack && !tFrame ? { nonLethal: nlFor, cold: dIface.asist === 'cold' && !nonLethal, meatDice, meatTN, hardening, rating, iconDown, iccm, altDice } : null,
       cripple:   cripples ? { attr: cripples, attrName, ripper: isRipper, rating } : null,
       cascade:   icO.cascading ? { code, secVal, rating } : null,
       icRating:  rating,
@@ -8188,7 +8329,7 @@ _prepareCharacter(sys, attr) {
           ${SR3EActor._orthoCorner(deckerActor.name, isScout ? 'No resistance (scout)' : `Resists: ${cripples ? attrName : isTrace ? 'Evasion' : 'Bod'} ${bod}${defHp > 0 ? ` + ${defHp} HP` : ''}`,
                     resDice, resTN, cripples || isTrace ? 'TN (IC rating)' : `TN (Power${armor > 0 ? ' − Armor' : ''}${hardMod > 0 ? ' − Hardening' : ''})`, 'sr-icia-def-dice', 'sr-icia-def-tn')}
         </div>
-        ${isBlack ? `<div style="font-size:11px;text-align:center;margin:4px 0">
+        ${isBlack && !tFrame ? `<div style="font-size:11px;text-align:center;margin:4px 0">
           ${deckerActor.name}'s meatbody resists ${nlFor ? 'Stun' : 'Physical'} damage:
           <input type="number" class="sr-icia-meat-dice" value="${meatDice}" min="0" style="width:40px"> dice
           (${nlFor ? 'Willpower' : 'Body'}${iccm ? `; ICCM: also ${altDice} ${nlFor ? 'Body' : 'Willpower'} dice, best result counts` : ''}) vs TN
@@ -8285,6 +8426,7 @@ _prepareCharacter(sys, attr) {
         outcome = `<div class="sr-staging-result" style="color:var(--sr-red)">✗ Trace locked on (${aHits} vs ${rHits}): the location cycle takes
             <strong>${turns} full Combat Turn${turns !== 1 ? 's' : ''}</strong> (10${ctx.trace.jack ? ` ${ctx.trace.jack > 0 ? '+' : '−'} ${Math.abs(ctx.trace.jack)} jackpoint` : ''}${ctx.trace.camo ? ` + ${ctx.trace.camo} camo` : ''} = ${base}, ÷ ${net} net, MTX 106)</div>
           <div style="font-size:11px;color:var(--sr-muted);text-align:center">The IC drops out of sight and turns reactive. Crash it or relocate the trace before then.</div>
+          ${ctx.frame ? `<div style="font-size:11px;color:var(--sr-amber);text-align:center">${ctx.deckerName} carries its user's datatrail: the trace locates the user's jackpoint, even if he has logged off (MTX 90).</div>` : ''}
           <div class="sr-soak-action"><button class="sr-trace-done-btn" data-payload='${pay}'>📍 Trace completes</button></div>`;
       }
     } else if (ctx.cripple) {
@@ -8380,8 +8522,9 @@ _prepareCharacter(sys, attr) {
   async rollOrthodoxICEffect() {
     const sys    = this.system;
     const host   = sys.activeHostId ? game.actors.get(sys.activeHostId) : null;
-    const type   = orthoICType(sys.orthodoxIcType)?.name ?? sys.orthodoxIcType ?? '';
-    const rating = sys.rating ?? 1;
+    const act    = this.orthoICActive();
+    const type   = orthoICType(act.type)?.name ?? act.type ?? '';
+    const rating = act.rating;
     const kind   = /^tar/i.test(type) ? 'tar' : /^scramble/i.test(type) ? 'scramble' : /data bomb|pavlov/i.test(type) ? 'bomb' : null;
     if (!kind) return void ui.notifications.warn(`${type || 'This IC'} has no special effect to roll here.`);
     const live = game.actors.filter(a => a.type === 'character' && (game.sr3e?.isLiveActor?.(a) ?? true));
@@ -8606,6 +8749,26 @@ _prepareCharacter(sys, attr) {
     const deckerActor = game.actors.get(ctx.deckerActorId);
     if (!deckerActor) { ui.notifications.warn('Target decker not found.'); return; }
 
+    // A frame or agent: one 10-box Condition Monitor; full = it crashes. No dumpshock, no
+    // simsense overload: there's no one jacked into it (SR3 p.226; MTX 88).
+    if (deckerActor.type === 'agent') {
+      const fCur = deckerActor.system.woundValue ?? 0;
+      const fNew = Math.min(10, fCur + (ctx.boxes ?? 0));
+      await deckerActor.update({ 'system.woundValue': fNew });
+      if (fNew >= 10 && fCur < 10) {
+        await ChatMessage.create({
+          speaker: { alias: 'Cybercombat' },
+          content: `<div class="sr-roll-card sr-miji-card">
+            <div class="sr-roll-header">💥 ${ctx.deckerName} crashes</div>
+            <div class="sr-staging-result">All 10 boxes of its Condition Monitor are filled (SR3 p.226).</div>
+          </div>`,
+        });
+      } else if (fNew > fCur) {
+        ui.notifications.info(`${ctx.deckerName}: Condition Monitor ${fCur} → ${fNew}/10 (${ctx.dmgCode})`);
+      }
+      return;
+    }
+
     const cur    = deckerActor.system.orthodoxMatrixCM?.value ?? 0;
     const newVal = Math.min(10, cur + ctx.boxes);
     await deckerActor.update({ 'system.orthodoxMatrixCM.value': newVal });
@@ -8662,9 +8825,9 @@ _prepareCharacter(sys, attr) {
     btn.disabled = true;
     const decker = game.actors.get(c.deckerActorId);
     if (!decker) return;
-    const cur  = decker.system.orthodoxDeck?.[c.attr] ?? 0;
+    const cur  = decker.orthoPersonaAttr(c.attr);
     const next = Math.max(c.ripper ? 0 : 1, cur - c.points);
-    await decker.update({ [`system.orthodoxDeck.${c.attr}`]: next });
+    await decker.update({ [decker.type === 'agent' ? `system.orthoPersona.${c.attr}` : `system.orthodoxDeck.${c.attr}`]: next });
     ui.notifications.info(`${decker.name}: ${c.attrName} ${cur} → ${next} (${c.icName}).`);
     if (c.ripper && next === 0 && cur > 0) {
       await SR3EActor._postMpcpAttack(decker, { icActorId: c.icActorId, icName: c.icName, dice: c.rating ?? 0,
@@ -8675,8 +8838,8 @@ _prepareCharacter(sys, attr) {
 
   /** A blaster-style MPCP attack: dice vs TN = MPCP + Hardening, −1 MPCP per 2 successes (SR3 p.229). */
   static async _postMpcpAttack(decker, { icActorId, icName, dice, why, ref }) {
-    const mpcp = decker.system.orthodoxDeck?.mccp ?? 0;
-    const hard = decker.system.orthodoxDeck?.hardening ?? 0;
+    const mpcp = decker.orthoMpcp();
+    const hard = decker.orthoHardening();
     const tn   = Math.max(2, mpcp + hard);
     const payload = JSON.stringify({ deckerActorId: decker.id, icActorId, icName, dice, tn }).replace(/'/g, '&#39;');
     await ChatMessage.create({
@@ -8717,9 +8880,13 @@ _prepareCharacter(sys, attr) {
     if (!decker) return;
     const r    = await SR3EActor._resolveOrthoRoll(ic, c.dice, c.tn, `${c.icName}: MPCP attack`);
     const lost = Math.floor(r.successes / 2);
-    const cur  = decker.system.orthodoxDeck?.mccp ?? 0;
+    const cur  = decker.orthoMpcp();
     const next = Math.max(0, cur - lost);
-    if (lost > 0) await decker.update({ 'system.orthodoxDeck.mccp': next });
+    // A frame's core rating stands in for the MPCP (MTX 88); at 0 the frame crashes.
+    if (lost > 0) {
+      if (decker.type === 'agent') await decker.update(next > 0 ? { 'system.rating': next } : { 'system.woundValue': 10 });
+      else await decker.update({ 'system.orthodoxDeck.mccp': next });
+    }
     const wiped = c.black && lost > 0 && next === 0;
     await ChatMessage.create({
       speaker: { alias: 'Cybercombat' },

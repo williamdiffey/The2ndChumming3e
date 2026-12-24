@@ -215,6 +215,23 @@ export class AgentData extends foundry.abstract.TypeDataModel {
       specialAbilities: new ArrayField(new ObjectField(), { initial: [] }),
       woundValue:       new NumberField({ integer: true, initial: 0, min: 0 }),
       notes:            new HTMLField({ initial: '', required: false }),
+      // Orthodox SR3 frames and agents (Shadowrun Matrix p.88–91). `rating` is the frame core
+      // rating, `woundValue` the 10-box Condition Monitor, `activeHostId` the host it runs on and
+      // `operatorActorId` its controlling decker.
+      frameKind:        new StringField({ initial: 'smart' }),   // 'dumb' | 'smart' | 'agent'
+      orthoPersona:     new SchemaField({
+        bod:     new NumberField({ integer: true, initial: 0, min: 0 }),
+        evasion: new NumberField({ integer: true, initial: 0, min: 0 }),
+        masking: new NumberField({ integer: true, initial: 0, min: 0 }),
+        sensor:  new NumberField({ integer: true, initial: 0, min: 0 }),
+      }),
+      pilot:            new NumberField({ integer: true, initial: 1, min: 0 }),
+      extraInitDice:    new NumberField({ integer: true, initial: 0, min: 0 }),
+      utilityPayload:   new NumberField({ integer: true, initial: 0, min: 0 }),
+      designerSkill:    new NumberField({ integer: true, initial: 0, min: 0 }),  // programmer's Computer (Programming)
+      orthoUtilities:   new ArrayField(new ObjectField(), { initial: [] }),     // [{ name, rating }]
+      hackingPoolSpent: new NumberField({ integer: true, initial: 0, min: 0 }),
+      securityTally:    new NumberField({ integer: true, initial: 0, min: 0 }),
     };
   }
 }

@@ -659,6 +659,8 @@ export const ORTHO_IC_TYPES = [
   { name: 'Non-Lethal Black IC', grade: 'Black', damage: true },
   { name: 'Cerebropathic Black IC', grade: 'Black', damage: true, src: 'MTX 107' },
   { name: 'Psychotropic Black IC',  grade: 'Black', damage: true, src: 'MTX 108' },
+  // An IC construct carries IC programs and uses one at a time (MTX 91–92).
+  { name: 'IC Construct',       grade: 'Construct', construct: true, src: 'MTX 91' },
 ];
 
 /**
@@ -1297,3 +1299,78 @@ export const SR3E = {
     { name: 'Respawn',                  multiplier: 8 },
   ],
 };
+
+/**
+ * Frames and agents (Shadowrun Matrix p.88–90). Per kind: size multiplier, Persona Points and Frame
+ * Points per point of core rating, the most a programmer's Computer (Programming) skill allows for
+ * the core, and the most Initiative dice in total.
+ */
+export const ORTHO_FRAME_KINDS = {
+  dumb:  { label: 'Dumb frame',  mult: 3,  personaPer: 1, framePer: 2, coreCap: s => s * 2,              maxDice: 0, pilot: false, hackPool: false },
+  smart: { label: 'Smart frame', mult: 6,  personaPer: 1, framePer: 4, coreCap: s => Math.floor(s * 1.5), maxDice: 4, pilot: true,  hackPool: false },
+  agent: { label: 'Agent',       mult: 10, personaPer: 2, framePer: 6, coreCap: s => s,                  maxDice: 5, pilot: true,  hackPool: true },
+};
+
+/**
+ * Check a frame or agent's design against Designing Frames and Agents (MTX 89–90) and work out what
+ * it runs with. Returns the point budgets, Reaction (= core rating; dumb frames use their
+ * controller's), Initiative dice (1 + extra), Hacking Pool (agents only, = core rating), the frame
+ * core's size (core² × multiplier, Program Size Table MTX 78), the Utility Payload used, the
+ * Programming Test to load the utilities (TN = average rating rounded up, base time average² × 2
+ * days, MTX 90) and a list of warnings. Nothing here blocks: the GM decides.
+ */
+export function orthoFrameCheck({ kind = 'smart', core = 1, persona = {}, pilot = 0, extraInitDice = 0,
+                                   payload = 0, designerSkill = 0, utilities = [] } = {}) {
+  const k = ORTHO_FRAME_KINDS[kind] ?? ORTHO_FRAME_KINDS.smart;
+  const w = [];
+  const attrs = ['bod', 'evasion', 'masking', 'sensor'].map(a => [a, Math.max(0, parseInt(persona[a]) || 0)]);
+  const personaPts  = core * k.personaPer;
+  const personaUsed = attrs.reduce((s, [, v]) => s + v, 0);
+  const framePts    = core * k.framePer;
+  const frameUsed   = (k.pilot ? pilot * 2 : 0) + (k.maxDice ? extraInitDice * 3 : 0) + payload;
+  const initDice    = k.maxDice ? 1 + extraInitDice : 0;
+  const ratings     = utilities.map(u => Math.max(0, parseInt(u.rating) || 0));
+  const payloadUsed = ratings.reduce((s, r) => s + r, 0);
+  const avg         = ratings.length ? Math.ceil(payloadUsed / ratings.length) : 0;
+
+  if (designerSkill > 0 && core > k.coreCap(designerSkill))
+    w.push(`Core rating ${core} is over the ${k.coreCap(designerSkill)} a Computer (Programming) ${designerSkill} allows for a ${k.label.toLowerCase()} (MTX 89).`);
+  if (personaUsed > personaPts) w.push(`Persona attributes total ${personaUsed}: only ${personaPts} Persona Points (MTX 89).`);
+  for (const [a, v] of attrs) if (v > core) w.push(`${a[0].toUpperCase()}${a.slice(1)} ${v} is over the core rating ${core} (MTX 89).`);
+  if (frameUsed > framePts) w.push(`Frame Points spent ${frameUsed}: only ${framePts} (MTX 89–90).`);
+  if (!k.pilot && pilot > 0) w.push('Dumb frames have no Pilot rating (MTX 88, 90).');
+  if (k.pilot && pilot < 1) w.push('Smart frames and agents need a Pilot rating of at least 1 (MTX 90).');
+  if (k.pilot && pilot > core) w.push(`Pilot ${pilot} is over the core rating ${core} (MTX 90).`);
+  if (k.pilot && designerSkill > 0 && pilot > designerSkill) w.push(`Pilot ${pilot} is over the programmer's Computer (Programming) ${designerSkill} (MTX 90).`);
+  if (!k.maxDice && extraInitDice > 0) w.push('Dumb frames use their controller\'s Initiative: no extra dice (MTX 88).');
+  if (k.maxDice && initDice > k.maxDice) w.push(`${initDice}D6 Initiative is over the ${k.maxDice}D6 a${kind === 'agent' ? 'n agent' : ' smart frame'} may have (MTX 90).`);
+  if (payloadUsed > payload) w.push(`Utilities total rating ${payloadUsed}: Utility Payload is ${payload} (MTX 88).`);
+  if (ratings.some(r => r > core)) w.push(`No utility may be rated higher than the core rating ${core} (MTX 88).`);
+
+  return {
+    kind, label: k.label, personaPts, personaUsed, framePts, frameUsed,
+    reaction: k.maxDice ? core : null, initDice, hackPool: k.hackPool ? core : 0,
+    size: core * core * k.mult, mult: k.mult, payloadUsed,
+    loadTN: avg, loadDays: avg * avg * 2, warnings: w,
+  };
+}
+
+/**
+ * IC constructs (Shadowrun Matrix p.91–92): the core follows the frame-core rules except that its
+ * rating may not exceed the host's Security Value, its size multiplier is 3, its IC Payload is
+ * core × 2 (the IC programs' ratings added up), and its Hacking Pool is set by the security code
+ * (Blue 0, Green 1, Orange 2, Red 3). The programs it carries can't have options of their own, and
+ * a construct can't carry another construct.
+ */
+export function orthoConstructCheck({ core = 1, sv = 0, code = 'Green', programs = [] } = {}) {
+  const list    = programs.filter(p => p?.name);
+  const payload = core * 2;
+  const used    = list.reduce((n, p) => n + Math.max(0, parseInt(p.rating) || 0), 0);
+  const w = [];
+  if (sv > 0 && core > sv) w.push(`Core rating ${core} is over the host's Security Value ${sv} (MTX 91).`);
+  if (used > payload) w.push(`IC programs total rating ${used}: IC Payload is ${payload} (core × 2, MTX 91).`);
+  if (list.some(p => /construct/i.test(p.name))) w.push('A construct carries IC programs, not other constructs (MTX 91).');
+  if (!list.length) w.push('No IC programs loaded (MTX 91).');
+  return { payload, used, hackPool: { Blue: 0, Green: 1, Orange: 2, Red: 3 }[code] ?? 0,
+           size: core * core * 3, warnings: w };
+}

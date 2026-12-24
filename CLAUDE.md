@@ -996,6 +996,15 @@ The character sheet (`SR3EActorSheet`) renders its Matrix tab differently depend
 - UV hosts (MTX 48–49): the host's flag `orthoUV`; `SR3EHostSheetOrthodox.uvPanel(sys)` lists the
   rules, `actor.rollOrthodoxUVJackOut()` is the jack-out test. Paydata (MTX 50):
   `orthoPaydata({code, sv, d6})` in config.js; the book prints no Blue 4 (read as no defense).
+- Frames and agents (MTX 88–91): the `agent` actor gets `SR3EAgentSheetOrthodox` in Orthodox worlds
+  (fields `frameKind`, `orthoPersona`, `pilot`, `extraInitDice`, `utilityPayload`, `designerSkill`,
+  `orthoUtilities`, `hackingPoolSpent`, `securityTally`; `rating` = core). `orthoFrameCheck()` in
+  config.js checks a design. Orthodox code reads icons through `orthoHostId()`, `orthoPersonaAttr()`,
+  `orthoCMValue()`, `orthoHackPoolAvail()`, `orthoMpcp()`, `orthoHardening()` so a frame can attack
+  (`rollOrthodoxCybercombat`) and be attacked by IC like a decker; `rollOrthodoxComprehension()`.
+- IC constructs (MTX 91–92): IC type `IC Construct`; its programs are the IC's flag `orthoConstruct`
+  {programs: [{name, rating}], active}. `ic.orthoICActive()` gives the program in use (type, rating),
+  used by the IC attack, ✴ effects and Probe Tests. `orthoConstructCheck()` in config.js.
 - Orthodox program compendium: `scripts/macros/populate-odm-programs.js` is the source (book text
   paraphrased with a page per entry, ids `sr3eodmprog000NN`); rebuild it in the test Foundry and copy
   `packs/sr3e-odm-programs` back with an empty LOCK.

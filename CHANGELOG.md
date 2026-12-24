@@ -375,3 +375,21 @@ bump, new world setting, data-model change).
     Quickness = Evasion) and a ⏏ Jack out button: Willpower (Security Value + 4), −2 with ICCM, then
     a (Security Value + 4)D Stun dumpshock, or (Security Value + 2)S with ICCM. A 💾 Paydata button
     rolls the host's Paydata Points, each file's size and its defense, and whispers them to the GM.
+111. **Frames and agents (MTX 88–91):** in an Orthodox world the Agent actor opens a new Frame /
+    Agent sheet. Pick a dumb frame, smart frame or agent and design its core: rating, persona
+    attributes, Pilot, extra Initiative dice and Utility Payload. The sheet works out the Persona and
+    Frame Points, Reaction, Initiative, Hacking Pool (agents only) and the core's size, and warns when
+    the design breaks a limit, including the programmer's Computer (Programming) caps. It lists the
+    utilities it carries and the Programming Test to load them. Running on a host, it can ⚔ attack IC
+    with its own utilities, roll a 🧠 Comprehension Test (Pilot + the controller's help + Hacking
+    Pool) and roll Initiative; it has its own security tally and 10-box Condition Monitor. IC can
+    attack it: it resists with its Bod and Armor utility, cripplers lower its attributes, and when its
+    monitor fills it crashes, with no dumpshock. A trace on it notes that it follows its user's
+    datatrail.
+112. **IC constructs (MTX 91–92):** the Orthodox IC sheet has a new type, IC Construct. Load it with IC
+    programs and tick the one it's using: the sheet shows the IC Payload (core × 2), its Hacking Pool
+    (Blue 0, Green 1, Orange 2, Red 3) and size, and warns when the core is over the host's Security
+    Value or the programs over the payload. It attacks and resists with the Security Value like any
+    IC; the program in use sets the effect and its rating, and its Hacking Pool can be added to the
+    attack. Using a probe program, it makes Probe Tests on System Tests. The IC options on the sheet
+    apply to the whole construct.

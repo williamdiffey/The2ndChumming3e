@@ -302,7 +302,7 @@ describe('Matrix — Orthodox (SR3 pp.207–226)', () => {
     await page.evaluate(i => game.actors.get(i).update({ 'system.orthodoxIcType': 'Marker' }), ic);
     const sheet = await H.openSheet(page, ic);
     const groups = await sheet.locator('select[name="system.orthodoxIcType"] optgroup').evaluateAll(gs => gs.map(g => g.label));
-    assert.deepEqual(groups, ['White IC', 'Gray IC', 'Black IC']);
+    assert.deepEqual(groups, ['White IC', 'Gray IC', 'Black IC', 'Constructs']);
     assert.equal(await sheet.locator('select[name="system.orthodoxIcType"]').inputValue(), 'Crippler (Marker)');
     const opts = await sheet.locator('select[name="system.orthodoxIcType"] option').allTextContents();
     for (const t of ['Tar Pit', 'Lethal Black IC', 'Non-Lethal Black IC', 'Ripper (Jam-Rip)']) assert.ok(opts.includes(t), t);
@@ -821,6 +821,130 @@ describe('Matrix — Orthodox (SR3 pp.207–226)', () => {
     await page.evaluate(id => game.actors.get(id).rollOrthodoxUVJackOut(), decker);
     await H.waitForMessage(page, /Willpower 4 vs TN 4 \(ICCM −2\): 1 success[\s\S]*a 4S Stun dumpshock/, { after: before });
     await H.waitForMessage(page, /UV dumpshock[\s\S]*4S Stun/, { after: before });
+  });
+
+  test('28ag: frames and agents — design check, attacking IC, being attacked by IC, Comprehension Test (MTX 88–91)', async () => {
+    await fresh();
+    // Agent, core 6: 12 Persona Points; 36 Frame Points = Pilot 4 (8) + 1 extra die (3) + payload 25.
+    const agent = await H.createActor(page, { name: 'Agent', type: 'agent', system: {
+      frameKind: 'agent', rating: 6, designerSkill: 6, orthoPersona: { bod: 4, evasion: 3, masking: 3, sensor: 2 },
+      pilot: 4, extraInitDice: 1, utilityPayload: 25, activeHostId: host, operatorActorId: decker,
+      orthoUtilities: [{ name: 'Attack-M', rating: 5 }, { name: 'Armor', rating: 3 }] } });
+    const sheet = await H.openSheet(page, agent);
+    let text = await sheet.textContent();
+    assert.match(text, /Reaction 6 · Initiative 6 \+ 2D6/);
+    assert.match(text, /Hacking Pool 6/);
+    assert.match(text, /Core size 360 Mp/);
+    assert.match(text, /Frame Points 36\/36/);
+    assert.doesNotMatch(text, /⚠/);
+    await page.evaluate(id => game.actors.get(id).update({ 'system.pilot': 7 }), agent);
+    await page.waitForFunction(id => /Pilot 7 is over the core rating 6/.test(game.actors.get(id).sheet.element.textContent), agent);
+    text = await sheet.textContent();
+    assert.match(text, /Frame Points spent 42: only 36/);
+    await page.evaluate(id => game.actors.get(id).update({ 'system.pilot': 4 }), agent);
+    await page.evaluate(id => game.actors.get(id).sheet.close(), agent);
+
+    // The agent attacks the IC with its own utility and Hacking Pool.
+    let before = await H.messageCount(page);
+    await H.start(page, id => game.actors.get(id).rollOrthodoxCybercombat(), agent);
+    let d = await H.dialog(page, 'Cybercombat Attack');
+    assert.match(await d.textContent(), /Hacking Pool available: 6/);
+    assert.equal(await d.locator('#occ-dice').inputValue(), '5');
+    assert.equal(await d.locator('#occ-level').inputValue(), 'M');
+    await d.locator('#occ-hp').fill('2');
+    await H.press(d, 'Attack');
+    const card = await H.nextMessage(page, before);
+    assert.match(card.text, /Agent attacks Killer/);
+    const dice = await page.evaluate(id => new DOMParser().parseFromString(game.messages.get(id).content, 'text/html')
+      .querySelector('.sr-occ-atk-dice').value, card.id);
+    assert.equal(String(dice), '7');
+    assert.equal(await H.actorData(page, agent, a => a.system.hackingPoolSpent), 2);
+    const res = await rollCard(card, '.sr-occ-roll-btn', [2, 2, 2, 2, 2, 2, 2]);
+    assert.match(res.text, /No successes: the attack misses/);
+
+    // The IC goes after the agent: Bod 4 against Power − Armor 3; filling the monitor crashes it.
+    before = await H.messageCount(page);
+    await H.start(page, id => game.actors.get(id).rollOrthodoxICAttack(), ic);
+    d = await H.dialog(page, 'Attack Decker');
+    assert.match(await d.locator('#icia-target').textContent(), /Agent \(frame on Orange Host\)/);
+    await d.locator('#icia-target').selectOption(agent);
+    assert.equal(await d.locator('#icia-bod').inputValue(), '4');
+    assert.equal(await d.locator('#icia-armor').inputValue(), '3');
+    await H.press(d, 'Post Card');
+    const icCard = await H.nextMessage(page, before);
+    assert.match(icCard.text, /Killer \[Killer\] attacks Agent/);
+    assert.match(icCard.text, /Resists: Bod 4/);
+    const icRes = await rollCard(icCard, '.sr-icia-roll-btn', [5, 5, 5, 5, 5, 5, 2, 2, 2, 2]);
+    assert.match(icRes.text, /D \(10 boxes\) on Agent/);
+    before = await H.messageCount(page);
+    await H.clickInMessage(page, icRes.id, '.sr-icia-assign-btn');
+    await page.waitForFunction(id => game.actors.get(id).system.woundValue === 10, agent);
+    const crash = await H.waitForMessage(page, /Agent crashes/, { after: before });
+    assert.doesNotMatch(crash.text, /Dumpshock|dumpshock/);
+    await page.evaluate(id => game.actors.get(id).update({ 'system.woundValue': 0 }), agent);
+
+    // Comprehension Test: Pilot 4 + 2 controller dice + 1 Hacking Pool.
+    before = await H.messageCount(page);
+    await H.start(page, id => game.actors.get(id).rollOrthodoxComprehension(), agent);
+    d = await H.dialog(page, 'Comprehension Test');
+    await d.locator('#cmp-tn').fill('5');
+    await d.locator('#cmp-help').fill('2');
+    await d.locator('#cmp-hp').fill('1');
+    await H.rig(page, [5, 5, 2, 2, 2, 2, 2]);
+    await H.press(d, 'Roll');
+    const cmp = await H.waitForMessage(page, /Comprehension Test/, { after: before });
+    assert.match(cmp.text, /Pilot 4 \+ 2 controller \+ 1 Hacking Pool vs TN 5: 2 successes/);
+    assert.match(cmp.text, /2 successes of leeway/);
+    assert.equal(await H.actorData(page, agent, a => a.system.hackingPoolSpent), 3);
+
+    // Dumb frames have no Pilot: no Comprehension Test.
+    await page.evaluate(id => game.actors.get(id).update({ 'system.frameKind': 'dumb' }), agent);
+    await H.clearNotes(page);
+    await page.evaluate(id => game.actors.get(id).rollOrthodoxComprehension(), agent);
+    assert.ok((await H.notes(page)).some(n => /Dumb frames have no Pilot/.test(n.msg)));
+  });
+
+  test('28ah: IC constructs — programs, payload and Hacking Pool; the program in use sets the effect and probes (MTX 91–92)', async () => {
+    await fresh();
+    const cons = await H.createActor(page, { name: 'Construct', type: 'ic',
+      system: { rating: 6, orthodoxIcType: 'IC Construct', activeHostId: host },
+      flags: { The2ndChumming3e: { orthoConstruct: { programs: [{ name: 'Probe', rating: 4 }, { name: 'Blaster', rating: 8 }], active: 1 } } } });
+    await page.evaluate(([h, c]) => game.actors.get(h).update({
+      'system.orthodoxActiveIC': [{ actorId: c, name: 'Construct', icType: 'IC Construct', rating: 6, alertRequired: 'any' }],
+    }), [host, cons]);
+    const sheet = await H.openSheet(page, cons);
+    const text = await sheet.textContent();
+    assert.match(text, /IC Payload 12\/12/);
+    assert.match(text, /Hacking Pool 2 \(Orange\)/);
+    assert.match(text, /Size 108 Mp/);
+    assert.doesNotMatch(text, /⚠/);
+    await page.evaluate(id => game.actors.get(id).sheet.close(), cons);
+
+    // Using its Blaster-8: Power 8; it attacks with Security Value 6 + 2 Hacking Pool.
+    let before = await H.messageCount(page);
+    await H.start(page, id => game.actors.get(id).rollOrthodoxICAttack(), cons);
+    const d = await H.dialog(page, 'Attack Decker');
+    assert.match(await d.textContent(), /construct using its Blaster-8/);
+    assert.equal(await d.locator('#icia-pwr').inputValue(), '8');
+    await d.locator('#icia-chp').fill('2');
+    await H.press(d, 'Post Card');
+    const card = await H.nextMessage(page, before);
+    assert.match(card.text, /Construct \[Blaster\] attacks Decker/);
+    const dice = await page.evaluate(id => new DOMParser().parseFromString(game.messages.get(id).content, 'text/html')
+      .querySelector('.sr-icia-atk-dice').value, card.id);
+    assert.equal(String(dice), '8');
+
+    // Switched to its Probe-4, it makes Probe Tests on System Tests.
+    await page.evaluate(id => game.actors.get(id).setFlag('The2ndChumming3e', 'orthoConstruct.active', 0), cons);
+    before = await H.messageCount(page);
+    await H.start(page, id => game.actors.get(id).rollOrthodoxSystemTest(), decker);
+    await H.press(await H.dialog(page, 'System Test'), 'Roll');
+    const st = await H.nextMessage(page, before);
+    await H.rig(page, [5, 5, 1, 1, 1, 3, 3, 1, 1, 1, 1, 3, 3, 1, 1]);
+    before = await H.messageCount(page);
+    await H.clickInMessage(page, st.id, '.sr-ost-roll-btn');
+    const res = await H.waitForMessage(page, /Result/, { after: before });
+    assert.match(res.text, /Construct \(Probe 4 vs TN 2\): 2 successes/);
   });
 
   test('28s: the Orthodox program compendium follows the books, with a page on every entry (SR3 p.220–222, MTX 70–75)', async () => {

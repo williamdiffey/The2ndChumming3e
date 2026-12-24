@@ -114,3 +114,60 @@ test('MTX 116: Nasty Surprises — worms roll type on the Worm Table and 1D6 + 3
   assert.equal(orthoNastySurprise(seq([3, 4, 6, 3])), 'Scramble IC guarding the Slave subsystem (SR3 p.228)');
   assert.equal(orthoNastySurprise(seq([6, 6])), 'Virtual host (MTX 121)');
 });
+
+test('MTX 89–90: frame and agent design — the book\'s Smiling Bandit agent checks out', () => {
+  const { orthoFrameCheck } = config;
+  // Computer (Programming) 8 → agent core 8 (×10 = 640 Mp), 16 Persona Points, 48 Frame Points:
+  // 4 extra Initiative dice (12) + Pilot 8 (16) + Utility Payload 20; four rating-5 utilities.
+  const bandit = orthoFrameCheck({ kind: 'agent', core: 8, designerSkill: 8,
+    persona: { bod: 4, evasion: 4, masking: 5, sensor: 3 }, pilot: 8, extraInitDice: 4, payload: 20,
+    utilities: [{ rating: 5 }, { rating: 5 }, { rating: 5 }, { rating: 5 }] });
+  assert.equal(bandit.size, 640, 'core² × 10');
+  assert.equal(bandit.personaPts, 16);
+  assert.equal(bandit.framePts, 48);
+  assert.equal(bandit.frameUsed, 48);
+  assert.equal(bandit.reaction, 8, 'Reaction = core rating');
+  assert.equal(bandit.initDice, 5, '+5D6 Initiative');
+  assert.equal(bandit.hackPool, 8, 'agents: Hacking Pool = core rating');
+  assert.equal(bandit.loadTN, 5, 'loading: TN = average rating');
+  assert.equal(bandit.loadDays, 50, 'base time 5 × 5 × 2 days');
+  assert.deepEqual(bandit.warnings, []);
+});
+
+test('MTX 88–90: frame design limits warn — core caps, persona and Frame Points, Pilot, dice, payload', () => {
+  const { orthoFrameCheck } = config;
+  const dumb = orthoFrameCheck({ kind: 'dumb', core: 6, designerSkill: 3, persona: { bod: 6 }, pilot: 0, payload: 12 });
+  assert.equal(dumb.size, 108, 'dumb: core² × 3');
+  assert.equal(dumb.framePts, 12, 'dumb: core × 2 Frame Points');
+  assert.equal(dumb.reaction, null, 'dumb frames use the controller\'s Reaction');
+  assert.equal(dumb.hackPool, 0);
+  assert.deepEqual(dumb.warnings, [], 'core 6 is within Programming 3 × 2');
+  const smart = orthoFrameCheck({ kind: 'smart', core: 5, designerSkill: 3, persona: { bod: 6 }, pilot: 0,
+    extraInitDice: 4, payload: 10, utilities: [{ rating: 6 }, { rating: 5 }] });
+  const w = smart.warnings.join(' | ');
+  assert.match(w, /over the 4 a Computer \(Programming\) 3 allows/, 'smart: ⌊3 × 1.5⌋ = 4');
+  assert.match(w, /Persona attributes total 6: only 5/);
+  assert.match(w, /Bod 6 is over the core rating 5/);
+  assert.match(w, /Frame Points spent 22: only 20/, 'smart: core × 4; dice 3 each + payload');
+  assert.match(w, /Pilot rating of at least 1/);
+  assert.match(w, /5D6 Initiative is over the 4D6/);
+  assert.match(w, /Utilities total rating 11: Utility Payload is 10/);
+  assert.match(w, /No utility may be rated higher than the core rating 5/);
+});
+
+test('MTX 91: IC constructs — payload core × 2, Hacking Pool by security code, core capped by Security Value', () => {
+  const { orthoConstructCheck } = config;
+  const ok = orthoConstructCheck({ core: 6, sv: 6, code: 'Orange', programs: [{ name: 'Probe', rating: 4 }, { name: 'Blaster', rating: 8 }] });
+  assert.equal(ok.payload, 12);
+  assert.equal(ok.used, 12);
+  assert.equal(ok.hackPool, 2, 'Orange: 2');
+  assert.equal(ok.size, 108, 'core² × 3');
+  assert.deepEqual(ok.warnings, []);
+  assert.equal(orthoConstructCheck({ code: 'Blue' }).hackPool, 0);
+  assert.equal(orthoConstructCheck({ code: 'Red' }).hackPool, 3);
+  const bad = orthoConstructCheck({ core: 8, sv: 6, code: 'Green', programs: [{ name: 'Killer', rating: 10 }, { name: 'IC Construct', rating: 8 }] });
+  const w = bad.warnings.join(' | ');
+  assert.match(w, /Core rating 8 is over the host's Security Value 6/);
+  assert.match(w, /IC programs total rating 18: IC Payload is 16/);
+  assert.match(w, /not other constructs/);
+});
