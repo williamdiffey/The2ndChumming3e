@@ -1771,7 +1771,9 @@ _prepareCharacter(sys, attr) {
     : null;
   // Orthodox SR3 hacking pool: derived from actor-stored deck stats (same formula, different source)
   const orthodoxMccp         = sys.orthodoxDeck?.mccp ?? 0;
-  const orthodoxHackingPool  = orthodoxMccp > 0
+  // Matrix (MTX 26): only a hot ASIST interface gives a Hacking Pool.
+  const orthoCold            = this.flags?.The2ndChumming3e?.orthoInterface?.asist === 'cold';
+  const orthodoxHackingPool  = orthodoxMccp > 0 && !orthoCold
     ? Math.max(0, Math.floor(((attr.intelligence?.value ?? 0) + orthodoxMccp) / 3))
     : 0;
 
@@ -5698,12 +5700,11 @@ _prepareCharacter(sys, attr) {
               && (this.system.orthodoxRunState?.currentHostId ?? '') !== '') {
       // Orthodox SR3: decker jacked in uses reaction BASE + ResponseIncrease×2 + (1+Response)d6
       // Wired reflexes excluded while jacked in.
-      const wm           = this.system.woundMod ?? 0;
-      const reactionBase = this.system.attributes?.reaction?.base ?? 0;
-      const resp         = this.system.orthodoxDeck?.responseIncrease ?? 0;
-      base = reactionBase + wm + (resp * 2);
-      dice = 1 + resp;
-      modeNote = `<div class="sr-roll-meta" style="color:var(--sr-accent)">💻 Orthodox Matrix Init — REA base ${reactionBase}${resp ? ` + Response ${resp}×2` : ''}</div>`;
+      const wm = this.system.woundMod ?? 0;
+      const mi = this.orthoMatrixInit();
+      base = mi.reaction + wm;
+      dice = mi.dice;
+      modeNote = `<div class="sr-roll-meta" style="color:var(--sr-accent)">💻 Orthodox Matrix Init — ${mi.srcName} ${mi.src}${mi.resp ? ` + Response ${mi.resp}×2` : ''}${mi.dni ? ' + 2 (hot ASIST, pure DNI)' : ''} (SR3 p.223; MTX 18)</div>`;
     } else if (useMatrixHot) {
       // VR-Hot: (base Reaction + woundMod + Response×2) + (1+Response)d6
       // Wired reflexes excluded — use reaction.base, not reaction.value
@@ -7137,6 +7138,36 @@ _prepareCharacter(sys, attr) {
   }
 
   /**
+   * The decker's interface (Matrix, MTX 18–21): hot or cold ASIST, pure DNI and an ICCM filter.
+   * Without a choice it's hot ASIST, which is what the core rules assume.
+   */
+  orthoInterface() {
+    const f = this.getFlag('The2ndChumming3e', 'orthoInterface') ?? {};
+    return { asist: f.asist === 'cold' ? 'cold' : 'hot', dni: !!f.dni, iccm: !!f.iccm };
+  }
+
+  /**
+   * Matrix Reaction and Initiative (SR3 p.223; MTX 18): base Reaction (pure DNI: Intelligence),
+   * + Response Increase × 2 and +1D6 per point with hot ASIST, and hot ASIST + pure DNI adds +2
+   * Reaction and +1D6. A cold ASIST gets no Response Increase. Physical enhancements don't apply.
+   */
+  orthoMatrixInit() {
+    const sys  = this.system;
+    const ui_  = this.orthoInterface();
+    const hot  = ui_.asist === 'hot';
+    const src  = ui_.dni ? (sys.attributes?.intelligence?.value ?? 0) : (sys.attributes?.reaction?.base ?? 0);
+    const resp = hot ? (sys.orthodoxDeck?.responseIncrease ?? 0) : 0;
+    const dni  = hot && ui_.dni ? 1 : 0;
+    return { src, srcName: ui_.dni ? 'INT' : 'REA base', resp, dni,
+             reaction: src + resp * 2 + dni * 2, dice: 1 + resp + dni };
+  }
+
+  /** Hacking Pool dice on one test can't exceed its base skill or attribute dice (MTX 26). */
+  static _orthoPoolCap(hp, base, what) {
+    if (hp > base) ui.notifications.warn(`Hacking Pool ${hp} is more than the ${base} ${what} dice: no more than the base dice may be added to one test (MTX 26).`);
+  }
+
+  /**
    * Add to the decker's security tally and tell the GM about every trigger step it reaches
    * on the current host (SR3 p.210–211: all steps reached at once go off together).
    */
@@ -7249,6 +7280,7 @@ _prepareCharacter(sys, attr) {
     const oppName = opp?.name ?? 'Opposing icon';
     const oppR  = opp ? sv : res.other;           // IC: Security Value for Evasion and Sensor
     const hp    = Math.min(res.hp, hpAvail);
+    SR3EActor._orthoPoolCap(hp, res.who === 'decker' ? (deck.evasion ?? 0) : (deck.sensor ?? 0), res.who === 'decker' ? 'Evasion' : 'Sensor');
     if (hp > 0) await this.update({ 'system.hackingPoolSpent': (sys.hackingPoolSpent ?? 0) + hp });
 
     const dMan  = res.who === 'decker';
@@ -7425,6 +7457,7 @@ _prepareCharacter(sys, attr) {
     });
     if (!confirmed) return;
 
+    SR3EActor._orthoPoolCap(hpAlloc, compRating, 'Computer');
     if (hpAlloc > 0) await this.update({ 'system.hackingPoolSpent': (sys.hackingPoolSpent ?? 0) + hpAlloc });
 
     const ctx = {
@@ -7721,6 +7754,7 @@ _prepareCharacter(sys, attr) {
     Hooks.off('renderDialogV2', hookId);
     if (!confirmed || !targetId) return;
 
+    SR3EActor._orthoPoolCap(hpAlloc, atkDice, 'utility');
     if (hpAlloc > 0) await this.update({ 'system.hackingPoolSpent': (sys.hackingPoolSpent ?? 0) + hpAlloc });
     const totalAtkDice = atkDice + hpAlloc;
 
@@ -7824,10 +7858,12 @@ _prepareCharacter(sys, attr) {
       const hp    = a.system.derived?.availableOrthodoxHackingPool ?? 0;
       const armor = (a.orthoLoadedPrograms?.() ?? []).find(i => /^armor/i.test(i.name))?.system?.rating ?? 0;
       const hard  = a.system.orthodoxDeck?.hardening ?? 0;
-      const meat  = nonLethal ? (a.system.attributes?.willpower?.value ?? 0) : (a.system.attributes?.body?.value ?? 0);
+      // Cold ASIST: lethal black IC counts as non-lethal (MTX 18).
+      const nl    = nonLethal || (isBlack && a.orthoInterface?.().asist === 'cold');
+      const meat  = nl ? (a.system.attributes?.willpower?.value ?? 0) : (a.system.attributes?.body?.value ?? 0);
       const down  = isBlack && (a.system.orthodoxMatrixCM?.value ?? 0) >= 10 ? 1 : 0;
       const cAttr = cripples ? (a.system.orthodoxDeck?.[cripples] ?? 0) : bod;
-      return `<option value="${a.id}" data-bod="${cAttr}" data-hp="${hp}" data-armor="${armor}" data-hard="${hard}" data-meat="${meat}" data-down="${down}">${a.name}${onHost(a) ? ` (on ${host.name})` : ''}${down ? ' — icon down' : ''}</option>`;
+      return `<option value="${a.id}" data-bod="${cAttr}" data-hp="${hp}" data-armor="${armor}" data-hard="${hard}" data-meat="${meat}" data-nl="${nl ? 1 : 0}" data-down="${down}">${a.name}${onHost(a) ? ` (on ${host.name})` : ''}${down ? ' — icon down' : ''}</option>`;
     }).join('');
 
     let hookId = Hooks.on('renderDialogV2', (_app, html) => {
@@ -7843,6 +7879,7 @@ _prepareCharacter(sys, attr) {
         q('#icia-def-hp').max        = o.dataset.hp ?? 0;
         if (q('#icia-hard')) q('#icia-hard').value = o.dataset.hard ?? 0;
         if (q('#icia-meat')) q('#icia-meat').value = o.dataset.meat ?? 0;
+        if (q('#icia-meat-lbl')) q('#icia-meat-lbl').textContent = o.dataset.nl === '1' ? 'Willpower' : 'Body';
         // Black IC with the icon down is +2 rating against the decker (SR3 p.230).
         const down = o.dataset.down === '1';
         q('#icia-pwr').value = rating + (down ? 2 : 0);
@@ -7902,7 +7939,7 @@ _prepareCharacter(sys, attr) {
         </div>
         ${isBlack ? `<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--sr-border);padding-top:6px">
           <span style="font-size:12px"><strong>${nonLethal ? 'Non-lethal' : 'Lethal'} black IC</strong> also hits the decker:</span>
-          <label>${nonLethal ? 'Willpower' : 'Body'}:
+          <label><span id="icia-meat-lbl">${nonLethal ? 'Willpower' : 'Body'}</span>:
             <input type="number" id="icia-meat" value="0" min="0" max="30" style="width:50px;margin-left:4px">
           </label>
           <label>Hardening:
@@ -7958,11 +7995,17 @@ _prepareCharacter(sys, attr) {
       ui.notifications.warn(`${deckerActor.name} has only ${hpAvail} Hacking Pool dice left.`);
       defHp = hpAvail;
     }
+    SR3EActor._orthoPoolCap(defHp, bod, 'persona');
     if (defHp > 0) {
       await deckerActor.update({ 'system.hackingPoolSpent': (deckerActor.system.hackingPoolSpent ?? 0) + defHp });
     }
 
     const iconDown = isBlack && (deckerActor.system.orthodoxMatrixCM?.value ?? 0) >= 10;
+    const dIface   = deckerActor.orthoInterface?.() ?? { asist: 'hot', iccm: false };
+    const nlFor    = nonLethal || (isBlack && dIface.asist === 'cold');
+    // ICCM filter (MTX 21): resist with Body and with Willpower and keep the better result.
+    const iccm     = isBlack && dIface.iccm;
+    const altDice  = nlFor ? (deckerActor.system.attributes?.body?.value ?? 0) : (deckerActor.system.attributes?.willpower?.value ?? 0);
     const resDice = iconDown ? 0 : bod + defHp;
     // Hardening lowers the Power of black IC damage to the icon and to the decker (SR3 p.206).
     const hardMod = isBlack ? hardening : 0;
@@ -7986,7 +8029,7 @@ _prepareCharacter(sys, attr) {
       atkTN,
       resDice,
       resTN,
-      black:     isBlack ? { nonLethal, meatDice, meatTN, hardening, rating, iconDown } : null,
+      black:     isBlack ? { nonLethal: nlFor, cold: dIface.asist === 'cold' && !nonLethal, meatDice, meatTN, hardening, rating, iconDown, iccm, altDice } : null,
       cripple:   cripples ? { attr: cripples, attrName, ripper: isRipper, rating } : null,
     };
     const payload = JSON.stringify(ctx).replace(/'/g, '&#39;');
@@ -8008,11 +8051,12 @@ _prepareCharacter(sys, attr) {
                     resDice, resTN, cripples ? 'TN (IC rating)' : `TN (Power${armor > 0 ? ' − Armor' : ''}${hardMod > 0 ? ' − Hardening' : ''})`, 'sr-icia-def-dice', 'sr-icia-def-tn')}
         </div>
         ${isBlack ? `<div style="font-size:11px;text-align:center;margin:4px 0">
-          ${deckerActor.name}'s meatbody resists ${nonLethal ? 'Stun' : 'Physical'} damage:
+          ${deckerActor.name}'s meatbody resists ${nlFor ? 'Stun' : 'Physical'} damage:
           <input type="number" class="sr-icia-meat-dice" value="${meatDice}" min="0" style="width:40px"> dice
-          (${nonLethal ? 'Willpower' : 'Body'}) vs TN
+          (${nlFor ? 'Willpower' : 'Body'}${iccm ? `; ICCM: also ${altDice} ${nlFor ? 'Body' : 'Willpower'} dice, best result counts` : ''}) vs TN
           <input type="number" class="sr-icia-meat-tn" value="${meatTN}" min="2" style="width:40px">
           (Power${hardMod > 0 ? ' − Hardening' : ''}, SR3 p.230)
+          ${dIface.asist === 'cold' && !nonLethal ? '<br>Cold ASIST: the lethal black IC does Stun instead (MTX 18).' : ''}
         </div>` : ''}
         <div class="sr-soak-action">
           <button class="sr-icia-roll-btn" data-payload='${payload}'>⚔ Roll IC Attack</button>
@@ -8056,10 +8100,14 @@ _prepareCharacter(sys, attr) {
       mRes = mDice > 0
         ? await SR3EActor._resolveOrthoRoll(deckerActor, mDice, mTN, `${deckerActor.name}: ${b.nonLethal ? 'Willpower' : 'Body'} vs black IC`)
         : { successes: 0, dice: [] };
+      if (b.iccm && (b.altDice ?? 0) > 0) {
+        const alt = await SR3EActor._resolveOrthoRoll(deckerActor, b.altDice, mTN, `${deckerActor.name}: ${b.nonLethal ? 'Body' : 'Willpower'} vs black IC (ICCM)`);
+        if (alt.successes > mRes.successes) mRes = alt;
+      }
       const mHit  = SR3EActor._orthoResolveHit(ctx.power, ctx.level, aHits, mRes.successes);
       const track = b.nonLethal ? 'stun' : 'physical';
       const jack  = `<div style="font-size:11px;color:var(--sr-amber);margin-top:4px">⚠ The black IC has hit: jacking out now takes a Complex Action and a
-        Willpower (${b.rating}) Test, and the IC gets one more attack before the link drops (SR3 p.230).
+        Willpower (${b.rating}) Test${b.iccm ? ' (−2 TN with the ICCM filter, MTX 21)' : ''}, and the IC gets one more attack before the link drops (SR3 p.230).
         If the icon is crashed, the IC is +2 rating against the decker.</div>`;
       if (!mHit.staged) {
         blackHtml = `<div class="sr-staging-result" style="color:var(--sr-green)">✓ ${ctx.deckerName}'s ${b.nonLethal ? 'mind' : 'body'} resists the biofeedback (${aHits} vs ${mRes.successes})</div>${jack}`;

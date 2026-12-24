@@ -569,6 +569,58 @@ describe('Matrix — Orthodox (SR3 pp.207–226)', () => {
     await page.evaluate(id => game.actors.get(id).sheet.close(), host);
   });
 
+  test('28ab: cold ASIST has no Hacking Pool or Response Increase and turns lethal black IC into Stun; pure DNI and ICCM (MTX 18–21, 26)', async () => {
+    await fresh();
+    const setIface = f => page.evaluate(([d, f]) => game.actors.get(d).setFlag('The2ndChumming3e', 'orthoInterface', f), [decker, f]);
+    await page.evaluate(d => game.actors.get(d).update({ 'system.orthodoxDeck.responseIncrease': 1, 'system.attributes.reaction.base': 5 }), decker);
+    const mi = () => page.evaluate(d => game.actors.get(d).orthoMatrixInit(), decker);
+    // Hot (default): Reaction 5 + Response 2 = 7, 2D6; Hacking Pool 4.
+    assert.deepEqual(await mi().then(m => [m.reaction, m.dice]), [7, 2]);
+    assert.equal(await H.actorData(page, decker, a => a.system.derived.orthodoxHackingPool), 4);
+    // Hot + pure DNI: Intelligence 6 + 2 + 2 = 10, 3D6.
+    await setIface({ asist: 'hot', dni: true });
+    assert.deepEqual(await mi().then(m => [m.reaction, m.dice]), [10, 3]);
+    // Cold + pure DNI: Intelligence only, 1D6, no Hacking Pool.
+    await setIface({ asist: 'cold', dni: true });
+    assert.deepEqual(await mi().then(m => [m.reaction, m.dice]), [6, 1]);
+    assert.equal(await H.actorData(page, decker, a => a.system.derived.orthodoxHackingPool), 0);
+    // Cold ASIST + ICCM against lethal black IC: Willpower and Stun, Body as the ICCM second test.
+    await setIface({ asist: 'cold', iccm: true });
+    await page.evaluate(i => game.actors.get(i).update({ 'system.orthodoxIcType': 'Lethal Black IC' }), ic);
+    const before = await H.messageCount(page);
+    await H.start(page, id => game.actors.get(id).rollOrthodoxICAttack(), ic);
+    const d = await H.dialog(page, 'Attack Decker');
+    assert.equal(await d.locator('#icia-meat-lbl').textContent(), 'Willpower');
+    await H.press(d, 'Post Card');
+    const card = await H.nextMessage(page, before);
+    assert.match(card.text, /resists Stun damage/);
+    assert.match(card.text, /ICCM: also 4 Body dice/);
+    assert.match(card.text, /Cold ASIST: the lethal black IC does Stun instead/);
+    // IC 4 hits; icon Bod 4 at TN 4 none; Willpower none; ICCM Body: 2 → the better (2) counts.
+    // The biofeedback TN is set to 5 on the card so the 5s count.
+    await page.evaluate(id => document.querySelectorAll(`[data-message-id="${id}"] .sr-icia-meat-tn`).forEach(i => { i.value = 5; }), card.id);
+    const res = await rollCard(card, '.sr-icia-roll-btn', [5, 5, 5, 5, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 5, 5, 1, 1]);
+    assert.match(res.text, /Biofeedback: 4 vs 2 → \d+[LMSD] Stun/);
+    assert.match(res.text, /−2 TN with the ICCM filter/);
+  });
+
+  test('28ac: Hacking Pool dice over a test\'s base dice bring a warning (MTX 26)', async () => {
+    await fresh();
+    await H.clearNotes(page);
+    await deckerAttack(async d => d.locator('#occ-hp').fill('4'));   // Attack-S 4: exactly at the cap, no warning
+    assert.ok(!(await H.notes(page)).some(n => /MTX 26/.test(JSON.stringify(n))));
+    await page.evaluate(d => game.actors.get(d).update({ 'system.hackingPoolSpent': 0 }), decker);
+    await page.evaluate(d => game.actors.get(d).items.getName('Computer').update({ 'system.rating': 3 }), decker);
+    await H.start(page, id => game.actors.get(id).rollOrthodoxSystemTest(), decker);
+    const s = await H.dialog(page, 'System Test');
+    await s.locator('#ost-hp').fill('4');
+    await H.rig(page, [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]);
+    const before = await H.messageCount(page);
+    await H.press(s, 'Roll');
+    await H.nextMessage(page, before);
+    assert.ok((await H.notes(page)).some(n => /MTX 26/.test(JSON.stringify(n))), 'warned');
+  });
+
   test('28s: the Orthodox program compendium follows the books, with a page on every entry (SR3 p.220–222, MTX 70–75)', async () => {
     const r = await page.evaluate(async () => {
       const docs = await game.packs.get('The2ndChumming3e.sr3e-odm-programs').getDocuments();

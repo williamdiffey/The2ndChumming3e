@@ -976,6 +976,10 @@ The character sheet (`SR3EActorSheet`) renders its Matrix tab differently depend
 - Tally changes go through `actor.orthoAddTally(n, reason)`, which whispers the GM every host
   trigger step reached (CR 211). Probe IC rolls in `handleOrthodoxSystemTestRoll` (CR 228).
   `orthoTriggerSteps(code, n, d6)` in config.js rolls a sheaf (CR 211).
+- MTX interface: the decker's flag `orthoInterface` {asist 'hot'|'cold', dni, iccm} (sheet row,
+  `actor.orthoInterface()`). `actor.orthoMatrixInit()` gives Matrix Reaction and dice for the sheet
+  and `rollInitiative`. Cold ASIST zeroes `orthodoxHackingPool` in prepareDerivedData.
+  `SR3EActor._orthoPoolCap(hp, base, what)` warns past the base dice (MTX 26).
 - Orthodox program compendium: `scripts/macros/populate-odm-programs.js` is the source (book text
   paraphrased with a page per entry, ids `sr3eodmprog000NN`); rebuild it in the test Foundry and copy
   `packs/sr3e-odm-programs` back with an empty LOCK.

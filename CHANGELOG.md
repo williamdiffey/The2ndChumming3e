@@ -344,3 +344,9 @@ bump, new world setting, data-model change).
     Trigger Step Table (🎲 Generate) and the host's reset time (⟲ Reset). Whenever a decker's tally
     rises, every trigger step it reaches is whispered to the GM with its events. Probe IC on the host
     now rolls its rating against the Detection Factor on every System Test, adding to the tally.
+106. **Matrix interface (MTX 18–21, 26):** the Orthodox Matrix tab has an interface row: hot or cold
+    ASIST, pure DNI and an ICCM filter. Cold ASIST gives no Hacking Pool and no Response Increase,
+    and lethal black IC does Stun to that decker instead. Pure DNI uses Intelligence for Matrix
+    Reaction and, with hot ASIST, adds +2 and +1D6. ICCM gives a second biofeedback test (Body or
+    Willpower), the better counting, and −2 TN to jack out. Putting more Hacking Pool dice on a test
+    than its base dice now warns.

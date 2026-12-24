@@ -146,6 +146,19 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
     this._enrichBioFields();
     this._syncDuplicateInputs();
     this._wireOrthodoxProgramRatings();
+    this._wireOrthodoxInterface();
+  }
+
+  /** Hot/cold ASIST, pure DNI and ICCM live in a flag (MTX 18–21), outside the form data. */
+  _wireOrthodoxInterface() {
+    this.element?.querySelectorAll('[data-action-change="orthoInterface"]').forEach(el => {
+      el.addEventListener('change', async ev => {
+        ev.stopPropagation();
+        const cur = { ...(this.actor.getFlag('The2ndChumming3e', 'orthoInterface') ?? {}) };
+        cur[el.dataset.key] = el.type === 'checkbox' ? el.checked : el.value;
+        await this.actor.setFlag('The2ndChumming3e', 'orthoInterface', cur);
+      });
+    });
   }
 
   _wireOrthodoxProgramRatings() {
@@ -1802,8 +1815,11 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
     const hackingPool    = mccp > 0 ? Math.floor((intl + mccp) / 3) : 0;
     const detectFactor   = actor.orthoDetectionFactor?.()
       ?? (sleaze > 0 ? Math.ceil((masking + sleaze) / 2) : Math.ceil(masking / 2));
-    const matrixReaction = reaction + resp * 2;
-    const initDice       = 1 + resp;
+    // Interface (MTX 18–21) and Matrix Initiative (SR3 p.223).
+    const iface          = actor.orthoInterface?.() ?? { asist: 'hot', dni: false, iccm: false };
+    const mi             = actor.orthoMatrixInit?.() ?? { reaction: reaction + resp * 2, dice: 1 + resp, src: reaction, srcName: 'REA base', resp, dni: 0 };
+    const matrixReaction = mi.reaction;
+    const initDice       = mi.dice;
 
     // Validation hints
     const personaTotal  = (deck.bod ?? 0) + (deck.evasion ?? 0) + (deck.masking ?? 0) + (deck.sensor ?? 0);
@@ -1905,8 +1921,20 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
           <span class="derived-value">${matrixReaction} + ${initDice}d6</span>
         </div>
       </div>
-      ${resp > 0 ? `<div style="font-size:11px;color:var(--sr-muted);margin-bottom:8px">
-        Response Increase ${resp}: Reaction ${reaction} + ${resp * 2} = ${matrixReaction}; ${initDice}d6 initiative dice${respWarn}
+      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;font-size:12px;margin-bottom:6px">
+        <label data-tooltip="Hot ASIST gives Hacking Pool and Response Increase but lets lethal black IC kill; cold ASIST is legal and turns lethal black IC into Stun (MTX 18–19)">ASIST:
+          <select data-action-change="orthoInterface" data-key="asist" style="margin-left:4px">
+            <option value="hot" ${iface.asist === 'hot' ? 'selected' : ''}>Hot</option>
+            <option value="cold" ${iface.asist === 'cold' ? 'selected' : ''}>Cold</option>
+          </select></label>
+        <label data-tooltip="Pure DNI: Intelligence becomes Matrix Reaction; with hot ASIST +2 Reaction and +1D6 Initiative (MTX 18)">
+          <input type="checkbox" data-action-change="orthoInterface" data-key="dni" ${iface.dni ? 'checked' : ''}> Pure DNI</label>
+        <label data-tooltip="ICCM biofeedback filter: −2 TN to jack out under black IC; resist black IC with Body or Willpower, whichever does better (MTX 21)">
+          <input type="checkbox" data-action-change="orthoInterface" data-key="iccm" ${iface.iccm ? 'checked' : ''}> ICCM filter</label>
+      </div>
+      ${(mi.resp > 0 || mi.dni || iface.dni || (iface.asist === 'cold' && resp > 0)) ? `<div style="font-size:11px;color:var(--sr-muted);margin-bottom:8px">
+        Matrix Reaction: ${mi.srcName} ${mi.src}${mi.resp ? ` + Response ${mi.resp}×2` : ''}${mi.dni ? ' + 2 (hot ASIST, pure DNI)' : ''} = ${matrixReaction}; ${initDice}d6 initiative dice${respWarn}
+        ${iface.asist === 'cold' && resp > 0 ? '<br>Cold ASIST: Response Increase and Hacking Pool don\'t apply (MTX 18, 26).' : ''}
       </div>` : ''}
 
       <h3 class="section-hdr">Current Run</h3>
