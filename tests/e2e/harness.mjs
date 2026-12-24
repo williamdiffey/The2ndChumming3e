@@ -119,6 +119,11 @@ function installPageHelpers() {
     const orig = Sp._d6.bind(Sp);
     Sp._d6 = () => { if (!T.dice.length) return orig(); T.rolled++; return T.dice.shift(); };
   }
+  // Orthodox one-off d6s (a dataworm's logon roll) come from SR3EActor._orthoD6.
+  if (A._orthoD6) {
+    const origD6 = A._orthoD6.bind(A);
+    A._orthoD6 = () => { if (!T.dice.length) return origD6(); T.rolled++; return T.dice.shift(); };
+  }
   T.rig = faces => { T.dice.push(...faces); };
   // Record notifications (warnings carry the rule page references).
   T.notes = [];

@@ -84,6 +84,8 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
         markAsLive:        SR3EActorSheet._onMarkAsLive,
         setOrthoAlertLevel:        SR3EActorSheet._onSetOrthoAlertLevel,
         setOrthoHost:              SR3EActorSheet._onSetOrthoHost,
+        orthoWormInfect:           SR3EActorSheet._onOrthoWormInfect,
+        orthoWormEffect:           SR3EActorSheet._onOrthoWormEffect,
         clearOrthoHost:            SR3EActorSheet._onClearOrthoHost,
         rollOrthodoxSystemTest:    SR3EActorSheet._onRollOrthodoxSystemTest,
         rollOrthodoxCybercombat:   SR3EActorSheet._onRollOrthodoxCybercombat,
@@ -1966,6 +1968,22 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
         The security tally accumulates as the host scores successes on Security Tests. Trigger steps (set by the GM on the Host sheet) activate IC and alerts. ${currentHost ? `Alert status is the host's: passive and active alerts raise every subsystem rating by 2 (SR3 p.211).` : 'Log on to a host to see its alert status.'}
       </div>
 
+      ${(() => {
+        // Worms in the MPCP (MTX 92–94): each with its effect and the roll it calls for.
+        const worms = actor.orthoWorms?.() ?? [];
+        const btn = (i, kind, label, tip) => `<button type="button" class="btn-xs" data-action="orthoWormEffect" data-idx="${i}" data-kind="${kind}" data-tooltip="${tip}">${label}</button>`;
+        const per = { Crashworm: ['crash', '🎲 Utility run', 'A utility is activated: worm rating vs its rating (MTX 93)'],
+                      Dataworm:  ['data', '🎲 Grid logon', 'Logging on to a grid: 1D6, a 1 sends a report (MTX 93)'],
+                      Spawnworm: ['spawn', '⏬ Turn end', 'End of a Combat Turn: drains the highest-rated running utility (MTX 93)'],
+                      Tapeworm:  ['tape', '🎲 Download', 'A download finished: worm rating vs MPCP (MTX 94)'] };
+        const rows = worms.map((w, i) => `<div style="font-size:12px;margin:2px 0">🪱 <strong>${w.type}-${w.rating}</strong>
+            ${w.type === 'Deathworm' ? `<span style="color:var(--sr-amber)">+${Math.floor(w.rating / 2)} TN to persona tests</span>` : ''}
+            ${w.type === 'Spawnworm' ? `<span style="color:var(--sr-muted)">drains ${w.drain ?? 0} a turn</span>` : ''}
+            ${per[w.type] ? btn(i, ...per[w.type]) : ''}
+            ${btn(i, 'disinfect', '🧹 Disinfect', 'Computer vs MPCP + worm rating − Disinfect utility (MTX 92)')}</div>`).join('');
+        return `<div style="margin-bottom:8px">${rows}
+          <button type="button" class="btn-xs" data-action="orthoWormInfect" data-tooltip="A worm tries to get into the MPCP: its rating vs MPCP, more successes than Hardening (MTX 92)">🪱 Worm infection test</button></div>`;
+      })()}
       <h3 class="section-hdr">Matrix Actions</h3>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
         <button type="button" class="btn-roll" data-action="rollOrthodoxSystemTest"
@@ -3221,6 +3239,11 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
     await actor.update({ 'system.orthodoxRunState.currentHostId': chosen, 'system.orthodoxRunState.securityTally': 0, 'system.orthodoxRunState.alertLevel': 'none' });
     // Suppressed IC can't be held in a system the decker has left (SR3 p.212).
     await actor.unsetFlag('The2ndChumming3e', 'suppressedIC');
+  }
+
+  static async _onOrthoWormInfect() { await this.actor.rollOrthodoxWormInfection(); }
+  static async _onOrthoWormEffect(_ev, target) {
+    await this.actor.rollOrthodoxWormEffect(parseInt(target.dataset.idx), target.dataset.kind);
   }
 
   static async _onClearOrthoHost(_ev, _target) {

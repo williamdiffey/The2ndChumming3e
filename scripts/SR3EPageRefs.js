@@ -154,6 +154,8 @@ export const PAGE_REFS = [
   { sel: A('frameCMBox'),           ref: 'CR 226' },
   { sel: A('frameAddUtil'),         ref: 'MTX 88, 90' },
   { sel: A('consAdd'),              ref: 'MTX 91' },
+  { sel: A('orthoWormInfect'),      ref: 'MTX 92' },
+  { sel: A('orthoWormEffect'),      ref: 'MTX 92–94' },
   { sel: A('toggleUV'),             ref: 'MTX 48–49' },
   { sel: A('rollPaydata'),          ref: 'MTX 50' },
   { sel: A('rollOrthodoxUVJackOut'), ref: 'MTX 49' },

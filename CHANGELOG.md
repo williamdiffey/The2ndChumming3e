@@ -393,3 +393,11 @@ bump, new world setting, data-model change).
     IC; the program in use sets the effect and its rating, and its Hacking Pool can be added to the
     attack. Using a probe program, it makes Probe Tests on System Tests. The IC options on the sheet
     apply to the whole construct.
+113. **Worms (MTX 92–94):** the Orthodox Matrix tab has a 🪱 Worm infection test: the worm's rating
+    against the MPCP, needing more successes than the deck's Hardening. Worms that get in are listed
+    with what they do and the roll they call for: a crashworm against each utility run (Glitch Table
+    on a success), a dataworm's 1D6 on each grid logon (a 1 sends a report, which the decker may
+    spot with Sensor against 4 + rating), a spawnworm's drain on the highest-rated running utility
+    at the end of each Combat Turn until it crashes, a tapeworm against each finished download, and a
+    ringworm's change to the icon. Deathworms add half their rating to every persona test, attacks
+    and resistance included. 🧹 Disinfect rolls Computer against MPCP + worm rating − Disinfect.

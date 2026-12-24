@@ -1,5 +1,5 @@
 import { SR3EItem } from './SR3EItem.js';
-import { isActiveSkillItem, isMartialArtSkill, isVCRItem, vcrItemRating, orthoICType, orthoFrameCheck, orthoConstructCheck } from '../config.js';
+import { isActiveSkillItem, isMartialArtSkill, isVCRItem, vcrItemRating, orthoICType, orthoFrameCheck, orthoConstructCheck, ORTHO_WORMS, orthoDeathwormMod } from '../config.js';
 
 export class SR3EActor extends Actor {
 
@@ -7309,6 +7309,181 @@ _prepareCharacter(sys, attr) {
     return n;
   }
 
+  // ── Worms (Shadowrun Matrix p.92–94) ────────────────────────────────────────
+  static _orthoD6() { return Math.ceil(CONFIG.Dice.randomUniform() * 6) || 6; }
+
+  /** Worms in this cyberterminal's MPCP: [{ type, rating, drain }]. */
+  orthoWorms() { return this.getFlag('The2ndChumming3e', 'orthoWorms') ?? []; }
+
+  /** Deathworms make every persona test harder: + rating ÷ 2, rounded down (MTX 93). */
+  orthoWormTN() { return this.type === 'agent' ? 0 : orthoDeathwormMod(this.orthoWorms()); }
+
+  async _orthoSetWorms(list) {
+    await this.unsetFlag('The2ndChumming3e', 'orthoWorms');
+    if (list.length) await this.setFlag('The2ndChumming3e', 'orthoWorms', list);
+  }
+
+  static _wormCard(title, body) {
+    return ChatMessage.create({
+      speaker: { alias: 'Matrix' },
+      content: `<div class="sr-roll-card sr-miji-card"><div class="sr-roll-header">🪱 ${title}</div>${body}</div>`,
+      style: CONST.CHAT_MESSAGE_STYLES.ROLL,
+    });
+  }
+
+  /**
+   * A worm tries to infect this cyberterminal (MTX 92): a test of the worm's rating against the
+   * MPCP, which must score more successes than the deck's Hardening. A spawnworm then rolls its
+   * rating against the MPCP for how fast it drains (MTX 93); a ringworm against the icon rating for
+   * how much it changes the icon (MTX 94).
+   */
+  async rollOrthodoxWormInfection() {
+    const types = Object.keys(ORTHO_WORMS);
+    let res = null;
+    await foundry.applications.api.DialogV2.wait({
+      window: { title: `${this.name}: Worm infection` },
+      content: `<div style="padding:8px 0;display:flex;flex-direction:column;gap:8px">
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <label>Worm: <select id="worm-type">${types.map(t => `<option value="${t}">${t}</option>`).join('')}</select></label>
+          <label>Rating: <input type="number" id="worm-rating" value="5" min="1" max="20" style="width:50px"></label>
+        </div>
+        <p style="margin:0;font-size:11px;color:var(--sr-muted)">Accessing a worm-laced file, program or subsystem: the worm's rating against
+          TN = MPCP ${this.orthoMpcp()}, and it needs more successes than the Hardening (${this.orthoHardening()}) (MTX 92).</p>
+      </div>`,
+      buttons: [
+        { label: 'Roll', action: 'ok', default: true, callback: (_e, _b, d) => {
+          res = { type: d.element.querySelector('#worm-type')?.value, rating: Math.max(1, parseInt(d.element.querySelector('#worm-rating')?.value) || 1) };
+        } },
+        { label: 'Cancel', action: 'cancel' },
+      ],
+    });
+    if (!res?.type) return;
+    const mpcp = Math.max(2, this.orthoMpcp()), hard = this.orthoHardening();
+    const r = await SR3EActor.rollInteractive(this, res.rating, mpcp, `${res.type}-${res.rating}: infection`);
+    const infected = r.successes >= 1 && r.successes > hard;
+    let extra = '', drain = 0;
+    if (infected && res.type === 'Spawnworm') {
+      const d = await SR3EActor.rollInteractive(this, res.rating, mpcp, `${res.type}-${res.rating}: drain`);
+      drain = d.successes;
+      extra = `<div style="font-size:12px">Drain test (rating vs MPCP): ${drain} success${drain !== 1 ? 'es' : ''} ${SR3EActor._orthoDiceHtml(d)} →
+        the highest-rated running utility loses <strong>${drain}</strong> point${drain !== 1 ? 's' : ''} now and at the end of every Combat Turn (MTX 93).</div>`;
+    } else if (infected && res.type === 'Ringworm') {
+      const d = await SR3EActor.rollInteractive(this, res.rating, mpcp, `${res.type}-${res.rating}: icon`);
+      extra = `<div style="font-size:12px">Against the icon rating: ${d.successes} success${d.successes !== 1 ? 'es' : ''} ${SR3EActor._orthoDiceHtml(d)}
+        ${d.successes ? '— the icon is altered as programmed; the successes set how much (MTX 94).' : '— the icon is unchanged.'}</div>`;
+    }
+    if (infected) await this._orthoSetWorms([...this.orthoWorms(), { type: res.type, rating: res.rating, drain }]);
+    if (infected && res.type === 'Spawnworm' && drain > 0) await this._orthoSpawnDrain(drain, `${res.type}-${res.rating}`);
+    await SR3EActor._wormCard(`${res.type}-${res.rating} vs ${this.name}`, `
+      <div class="sr-miji-result-grid"><div>${res.rating} dice vs TN ${mpcp} (MPCP): ${r.successes} success${r.successes !== 1 ? 'es' : ''}${hard ? `, needs more than Hardening ${hard}` : ''}<br>${SR3EActor._orthoDiceHtml(r)}</div></div>
+      <div class="sr-staging-result" style="color:${infected ? 'var(--sr-red)' : 'var(--sr-green)'}">${infected ? `✗ Infected: ${ORTHO_WORMS[res.type].effect}` : '✓ The worm fails to get into the MPCP (MTX 92).'}</div>
+      ${extra}`);
+    return infected;
+  }
+
+  /** A spawnworm lowers the highest-rated running utility; at 0 the running copy crashes (MTX 93–94). */
+  async _orthoSpawnDrain(points, wormName) {
+    const progs = this.items.filter(i => i.type === 'program' && !i.getFlag('The2ndChumming3e', 'stored') && (i.system.rating ?? 0) > 0);
+    if (!progs.length) return void ui.notifications.info(`${wormName}: no running utility left to drain.`);
+    const top  = progs.reduce((m, i) => ((i.system.rating ?? 0) > (m.system.rating ?? 0) ? i : m));
+    const cur  = top.system.rating ?? 0;
+    const orig = top.getFlag('The2ndChumming3e', 'spawnOrig') ?? cur;
+    const next = cur - points;
+    if (next <= 0) {
+      // The running copy crashes; the copy in storage is untouched and has to be loaded again.
+      await top.update({ 'system.rating': orig, 'flags.The2ndChumming3e.stored': true, 'flags.The2ndChumming3e.-=spawnOrig': null });
+      await SR3EActor._wormCard(`${wormName}: ${top.name} crashes`, `<div class="sr-staging-result" style="color:var(--sr-red)">${top.name} is drained to 0 and crashes out of active memory;
+        reloading it from storage brings back rating ${orig}. The worm moves on to the next highest-rated utility (MTX 93–94).</div>`);
+    } else {
+      await top.update({ 'system.rating': next, 'flags.The2ndChumming3e.spawnOrig': orig });
+      ui.notifications.info(`${wormName}: ${top.name} ${cur} → ${next}.`);
+    }
+  }
+
+  /**
+   * One worm's effect, or getting rid of it: crashworm against a utility being run (MTX 93),
+   * dataworm's logon roll (MTX 93), spawnworm's end-of-turn drain (MTX 93), tapeworm against a
+   * finished download (MTX 94); disinfect = Computer against MPCP + worm rating − Disinfect
+   * utility (MTX 92).
+   */
+  async rollOrthodoxWormEffect(idx, kind) {
+    const worms = this.orthoWorms();
+    const w = worms[idx];
+    if (!w) return;
+    const name = `${w.type}-${w.rating}`;
+    const mpcp = Math.max(2, this.orthoMpcp());
+    const line = (r, dice, tn, what) => `<div class="sr-miji-result-grid"><div>${dice} dice vs TN ${tn}${what ? ` (${what})` : ''}: ${r.successes} success${r.successes !== 1 ? 'es' : ''}<br>${SR3EActor._orthoDiceHtml(r)}</div></div>`;
+    if (kind === 'crash') {
+      const utils = this.orthoLoadedPrograms();
+      if (!utils.length) return void ui.notifications.warn('No utility is running.');
+      let pick = null;
+      await foundry.applications.api.DialogV2.wait({
+        window: { title: `${name}: utility run` },
+        content: `<div style="padding:8px 0;display:flex;gap:10px;flex-wrap:wrap">
+          <label>Utility: <select id="cw-util">${utils.map(u => `<option value="${u.id}">${u.name} (${u.system.rating ?? 0})</option>`).join('')}</select></label>
+          <label>Crashguard: <input type="number" id="cw-guard" value="0" min="0" max="20" style="width:50px"></label></div>`,
+        buttons: [
+          { label: 'Roll', action: 'ok', default: true, callback: (_e, _b, d) => {
+            pick = { id: d.element.querySelector('#cw-util')?.value, guard: Math.max(0, parseInt(d.element.querySelector('#cw-guard')?.value) || 0) };
+          } },
+          { label: 'Cancel', action: 'cancel' },
+        ],
+      });
+      if (!pick) return;
+      const u  = utils.find(x => x.id === pick.id);
+      const tn = Math.max(2, (u?.system?.rating ?? 0) + pick.guard);
+      const r  = await SR3EActor.rollInteractive(this, w.rating, tn, `${name}: ${u?.name}`);
+      return SR3EActor._wormCard(`${name} vs ${u?.name}`, line(r, w.rating, tn, `${u?.name}${pick.guard ? ` + crashguard ${pick.guard}` : ''}`)
+        + `<div class="sr-staging-result" style="color:${r.successes ? 'var(--sr-red)' : 'var(--sr-green)'}">${r.successes ? `✗ ${u?.name} suffers errors: roll on the Glitch Table (MTX 82).` : '✓ The utility runs clean.'}</div>`);
+    }
+    if (kind === 'tape') {
+      const r = await SR3EActor.rollInteractive(this, w.rating, mpcp, `${name}: download`);
+      return SR3EActor._wormCard(`${name}: download finished`, line(r, w.rating, mpcp, 'MPCP')
+        + `<div class="sr-staging-result" style="color:${r.successes ? 'var(--sr-red)' : 'var(--sr-green)'}">${r.successes ? '✗ The file is corrupted beyond recovery (MTX 94).' : '✓ The download is intact.'}</div>`);
+    }
+    if (kind === 'data') return this.orthoDatawormLogon([idx]);
+    if (kind === 'spawn') return this._orthoSpawnDrain(w.drain ?? 0, name);
+    if (kind === 'disinfect') {
+      const comp = this.items.find(i => i.type === 'skill' && /^computer/i.test(i.name) && isActiveSkillItem(i));
+      const dis  = this.orthoLoadedPrograms().filter(p => /^disinfect/i.test(p.name)).reduce((m, p) => Math.max(m, p.system.rating ?? 0), 0);
+      const tn   = Math.max(2, this.orthoMpcp() + w.rating - dis);
+      const dice = comp?.system?.rating ?? 0;
+      const r    = await SR3EActor.rollInteractive(this, dice, tn, `${this.name}: disinfect ${name}`);
+      if (r.successes > 0) await this._orthoSetWorms(worms.filter((_, i) => i !== idx));
+      return SR3EActor._wormCard(`${this.name} disinfects ${name}`, line(r, dice, tn, `MPCP ${this.orthoMpcp()} + ${w.rating}${dis ? ` − Disinfect ${dis}` : ''}`)
+        + `<div class="sr-staging-result" style="color:${r.successes ? 'var(--sr-green)' : 'var(--sr-red)'}">${r.successes ? '✓ The worm is removed (MTX 92).' : '✗ The worm is still there.'}</div>`);
+    }
+  }
+
+  /**
+   * Dataworms on a grid logon (MTX 93): 1D6 each; on a 1 the worm sends a report, and the user
+   * rolls persona Sensor against 4 + worm rating to notice it. A noticed report is an icon with
+   * rating + 3D6 Initiative and Evasion = worm rating, always illegitimate, that tries to evade him.
+   */
+  async orthoDatawormLogon(only = null) {
+    const worms = this.orthoWorms();
+    for (const [i, w] of worms.entries()) {
+      if (w.type !== 'Dataworm' || (only && !only.includes(i))) continue;
+      const roll = SR3EActor._orthoD6();
+      const name = `${w.type}-${w.rating}`;
+      if (roll !== 1) {
+        await ChatMessage.create({ speaker: { alias: 'Matrix' }, whisper: ChatMessage.getWhisperRecipients('GM').map(u => u.id),
+          content: `<div class="sr-roll-card sr-miji-card"><div class="sr-roll-header">🪱 ${name} in ${this.name}'s deck</div>
+            <div style="font-size:12px">Logon roll ${roll}: no report this time (a 1 sends one, MTX 93).</div></div>` });
+        continue;
+      }
+      const sensor = this.orthoPersonaAttr('sensor');
+      const tn = 4 + w.rating;
+      const r  = await SR3EActor.rollInteractive(this, sensor, tn, `${this.name}: Sensor vs ${name} report`);
+      await SR3EActor._wormCard(`${name}: report sent from ${this.name}'s deck`, `
+        <div style="font-size:12px">Logon roll 1: the dataworm sends its log (MTX 93).</div>
+        <div class="sr-miji-result-grid"><div>Sensor ${sensor} vs TN ${tn}: ${r.successes} success${r.successes !== 1 ? 'es' : ''}<br>${SR3EActor._orthoDiceHtml(r)}</div></div>
+        <div class="sr-staging-result" style="color:${r.successes ? 'var(--sr-amber)' : 'var(--sr-red)'}">${r.successes
+          ? `${this.name} spots the report: an icon with ${w.rating} + 3D6 Initiative and Evasion ${w.rating}, illegitimate, with no attacks. It evades detection; if it has evaded him at the end of any Combat Turn, it escapes.`
+          : 'The report goes out unnoticed.'}</div>`);
+    }
+  }
+
   /** Hacking Pool dice on one test can't exceed its base skill or attribute dice (MTX 26). */
   static _orthoPoolCap(hp, base, what) {
     if (hp > base) ui.notifications.warn(`Hacking Pool ${hp} is more than the ${base} ${what} dice: no more than the base dice may be added to one test (MTX 26).`);
@@ -7386,7 +7561,8 @@ _prepareCharacter(sys, attr) {
     const prog  = re => this.orthoLoadedPrograms().filter(i => re.test(i.name))
       .reduce((m, i) => Math.max(m, i.system.rating ?? 0), 0);
     const cloak = prog(/^cloak/i), lockOn = prog(/^lock-?on/i);
-    const cmMod = SR3EActor.orthoCMMod(sys.orthodoxMatrixCM?.value ?? 0);
+    // Persona damage and deathworms raise the persona's TNs (SR3 p.125, 226; MTX 93).
+    const cmMod = SR3EActor.orthoCMMod(sys.orthodoxMatrixCM?.value ?? 0) + this.orthoWormTN();
     const hpAvail = sys.derived?.availableOrthodoxHackingPool ?? 0;
     const ics  = SR3EActor.orthoRunningIC(host);
     const icOpts = ics.map(a => `<option value="${a.id}">${a.name}</option>`).join('');
@@ -7415,7 +7591,7 @@ _prepareCharacter(sys, attr) {
             <input type="number" id="mv-hp" value="0" min="0" max="${hpAvail}" style="width:50px"></label>
         </div>
         <p style="margin:0;font-size:11px;color:var(--sr-muted)">Evasion ${deck.evasion ?? 0} · Sensor ${deck.sensor ?? 0} ·
-          Cloak ${cloak} · Lock-On ${lockOn}${cmMod ? ` · Condition Monitor +${cmMod} TN` : ''}. IC use the host's Security Value (${sv}).
+          Cloak ${cloak} · Lock-On ${lockOn}${cmMod ? ` · damage/worms +${cmMod} TN` : ''}. IC use the host's Security Value (${sv}).
           A tie or worse fails (SR3 p.224).</p>
       </div>`,
       buttons: [
@@ -7490,7 +7666,7 @@ _prepareCharacter(sys, attr) {
     const rating = medic.system.rating ?? 0;
     if (rating <= 0) return void ui.notifications.warn(`${medic.name} is down to rating 0: load a fresh copy (Swap Memory).`);
     const level  = boxes >= 6 ? 'Serious' : boxes >= 3 ? 'Moderate' : 'Light';
-    const tn     = { Light: 4, Moderate: 5, Serious: 6 }[level];
+    const tn     = { Light: 4, Moderate: 5, Serious: 6 }[level] + this.orthoWormTN();
     const r      = await SR3EActor._resolveOrthoRoll(this, rating, tn, `${this.name}: Medic`);
     const fixed  = Math.min(boxes, r.successes);
     await this.update({ 'system.orthodoxMatrixCM.value': boxes - fixed });
@@ -7581,8 +7757,8 @@ _prepareCharacter(sys, attr) {
     // Hacking Pool = ⌊(INT + MPCP) ÷ 3⌋ (SR3 p.207), usable on System Tests (p.209).
     const hackPool      = d.availableOrthodoxHackingPool ?? 0;
     const detectFactor  = this.orthoDetectionFactor();
-    // Persona damage raises every Matrix test's TN (SR3 p.125, 226).
-    const cmMod         = SR3EActor.orthoCMMod(sys.orthodoxMatrixCM?.value);
+    // Persona damage raises every Matrix test's TN (SR3 p.125, 226); so do deathworms (MTX 93).
+    const cmMod         = SR3EActor.orthoCMMod(sys.orthodoxMatrixCM?.value) + this.orthoWormTN();
 
     // The host's alert status: passive or active raises every Subsystem Rating by 2 (SR3 p.211).
     const alertMod   = SR3EActor.orthoAlertMod(host);
@@ -7855,7 +8031,7 @@ _prepareCharacter(sys, attr) {
     // Any icon logged on with a valid passcode is Legitimate, so a host's own IC is
     // Legitimate; deckers without one are Intruding (SR3 p.224).
     // Persona damage raises the attack TN (SR3 p.125, 226).
-    const cmMod  = SR3EActor.orthoCMMod(this.orthoCMValue());
+    const cmMod  = SR3EActor.orthoCMMod(this.orthoCMValue()) + this.orthoWormTN();
     const tnBase = status => (SR3EActor._orthoCCTN[status]?.[secCode] ?? 4) + cmMod;
     const tnFor  = (status, mod = icTNMod(icTargets[0])) => tnBase(status) + mod;
     const lvlSel = l => ['L', 'M', 'S', 'D'].map(x =>
@@ -7932,7 +8108,7 @@ _prepareCharacter(sys, attr) {
         </div>
         <p style="margin:0;font-size:11px;color:var(--sr-muted)">
           Roll the utility's rating; Power = its rating, Damage Level = the utility's (SR3 p.221, 226).
-          The TN comes from the Cybercombat Target Numbers Table (p.224)${cmMod ? `, +${cmMod} for persona damage (p.125)` : ''}. The IC resists with
+          The TN comes from the Cybercombat Target Numbers Table (p.224)${cmMod ? `, +${cmMod} for persona damage (p.125) or deathworms (MTX 93)` : ''}. The IC resists with
           the host's Security Value (${secVal}) against the Power. Shield and shift add +2 each and a party
           cluster adds its size to the TN; armor lowers the Power by 2. A penetration utility ignores shield,
           a chaser ignores shift, an area utility ignores the party cluster (MTX 86): edit the TN to suit.
@@ -8278,7 +8454,9 @@ _prepareCharacter(sys, attr) {
     const resDice = iconDown || isScout ? 0 : bod + defHp;
     // Hardening lowers the Power of black IC damage to the icon and to the decker (SR3 p.206).
     const hardMod = isBlack ? hardening : 0;
-    const resTN   = cripples || isTrace ? Math.max(2, rating) : Math.max(2, power - armor - hardMod);
+    // Deathworms make the icon's Resistance Tests harder too (MTX 93).
+    const wormTN  = deckerActor.orthoWormTN?.() ?? 0;
+    const resTN   = (cripples || isTrace ? Math.max(2, rating) : Math.max(2, power - armor - hardMod)) + wormTN;
     // Scout dice on this decker are used up by this proactive IC's attack (MTX 104).
     const scoutUsed = !isScout && proactive ? Math.max(0, parseInt(deckerActor.getFlag('The2ndChumming3e', 'scoutDice')) || 0) : 0;
     if (scoutUsed && deckerActor.isOwner) await deckerActor.unsetFlag('The2ndChumming3e', 'scoutDice');

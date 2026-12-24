@@ -947,6 +947,69 @@ describe('Matrix — Orthodox (SR3 pp.207–226)', () => {
     assert.match(res.text, /Construct \(Probe 4 vs TN 2\): 2 successes/);
   });
 
+  test('28ai: worms — infection beats Hardening, deathworm TNs, spawnworm drain, dataworm report, disinfect (MTX 92–94)', async () => {
+    await fresh();
+    const infect = async (type, rating, faces) => {
+      const before = await H.messageCount(page);
+      await H.start(page, id => game.actors.get(id).rollOrthodoxWormInfection(), decker);
+      const d = await H.dialog(page, 'Worm infection');
+      await d.locator('#worm-type').selectOption(type);
+      await d.locator('#worm-rating').fill(String(rating));
+      await H.rig(page, faces);
+      await H.press(d, 'Roll');
+      return H.waitForMessage(page, new RegExp(`${type}-${rating} vs Decker`), { after: before });
+    };
+    const worms = () => H.actorData(page, decker, a => a.getFlag('The2ndChumming3e', 'orthoWorms') ?? []);
+
+    // Deathworm-6 vs MPCP 6: 2 successes, more than Hardening 0 → in. Persona tests +3 TN.
+    let card = await infect('Deathworm', 6, [6, 6, 1, 1, 1, 1]);
+    assert.match(card.text, /Infected/);
+    let before = await H.messageCount(page);
+    await H.start(page, id => game.actors.get(id).rollOrthodoxSystemTest(), decker);
+    await H.press(await H.dialog(page, 'System Test'), 'Roll');
+    const st = await H.nextMessage(page, before);
+    const tn = await page.evaluate(id => new DOMParser().parseFromString(game.messages.get(id).content, 'text/html')
+      .querySelector('.sr-ost-decker-tn').value, st.id);
+    assert.equal(String(tn), '8');   // Access 5 + 3 (deathworm 6 ÷ 2)
+
+    // Hardening 2: a tapeworm with 2 successes doesn't get in.
+    await page.evaluate(id => game.actors.get(id).update({ 'system.orthodoxDeck.hardening': 2 }), decker);
+    card = await infect('Tapeworm', 4, [6, 6, 1, 1]);
+    assert.match(card.text, /fails to get into the MPCP/);
+    await page.evaluate(id => game.actors.get(id).update({ 'system.orthodoxDeck.hardening': 0 }), decker);
+
+    // Spawnworm-5: in, then 4 drain successes take Attack-S 4 (the highest running utility) to 0.
+    before = await H.messageCount(page);
+    card = await infect('Spawnworm', 5, [6, 6, 1, 1, 1, 6, 6, 6, 6, 1]);
+    assert.match(card.text, /loses 4 points/);
+    await H.waitForMessage(page, /Attack-S crashes/, { after: before });
+    const atk = await H.actorData(page, decker, a => { const i = a.items.getName('Attack-S'); return [i.system.rating, !!i.getFlag('The2ndChumming3e', 'stored')]; });
+    assert.deepEqual(atk, [4, true]);
+
+    // Dataworm-4: a logon roll of 1 sends a report; Sensor 4 vs TN 8, no successes → unnoticed.
+    await infect('Dataworm', 4, [6, 6, 1, 1]);
+    let list = await worms();
+    assert.deepEqual(list.map(w => w.type), ['Deathworm', 'Spawnworm', 'Dataworm']);
+    before = await H.messageCount(page);
+    await H.rig(page, [1, 1, 1, 1, 1]);
+    await page.evaluate(id => game.actors.get(id).rollOrthodoxWormEffect(2, 'data'), decker);
+    const rep = await H.waitForMessage(page, /report sent/, { after: before });
+    assert.match(rep.text, /Sensor 4 vs TN 8: 0 successes/);
+    assert.match(rep.text, /goes out unnoticed/);
+
+    // Disinfect the deathworm: Computer 5 vs MPCP 6 + 6 − Disinfect 6 = TN 6; 1 success removes it.
+    await page.evaluate(id => game.actors.get(id).createEmbeddedDocuments('Item', [
+      { name: 'Disinfect', type: 'program', system: { rating: 6, multiplier: 3, category: 'utility' } }]), decker);
+    before = await H.messageCount(page);
+    await H.rig(page, [6, 1, 1, 1, 1]);
+    await page.evaluate(id => game.actors.get(id).rollOrthodoxWormEffect(0, 'disinfect'), decker);
+    const dis = await H.waitForMessage(page, /disinfects Deathworm-6/, { after: before });
+    assert.match(dis.text, /5 dice vs TN 6/);
+    assert.match(dis.text, /The worm is removed/);
+    list = await worms();
+    assert.deepEqual(list.map(w => w.type), ['Spawnworm', 'Dataworm']);
+  });
+
   test('28s: the Orthodox program compendium follows the books, with a page on every entry (SR3 p.220–222, MTX 70–75)', async () => {
     const r = await page.evaluate(async () => {
       const docs = await game.packs.get('The2ndChumming3e.sr3e-odm-programs').getDocuments();

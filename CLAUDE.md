@@ -1005,6 +1005,11 @@ The character sheet (`SR3EActorSheet`) renders its Matrix tab differently depend
 - IC constructs (MTX 91–92): IC type `IC Construct`; its programs are the IC's flag `orthoConstruct`
   {programs: [{name, rating}], active}. `ic.orthoICActive()` gives the program in use (type, rating),
   used by the IC attack, ✴ effects and Probe Tests. `orthoConstructCheck()` in config.js.
+- Worms (MTX 92–94): the decker's flag `orthoWorms` [{type, rating, drain}]; `ORTHO_WORMS` and
+  `orthoDeathwormMod()` in config.js. `rollOrthodoxWormInfection()`, `rollOrthodoxWormEffect(idx, kind)`
+  (crash/data/spawn/tape/disinfect), `orthoDatawormLogon()`; `orthoWormTN()` is added to the decker's
+  System Test, attack, maneuver, Medic and icon-resistance TNs. One-off d6s use `SR3EActor._orthoD6`
+  (rigged by the e2e harness).
 - Orthodox program compendium: `scripts/macros/populate-odm-programs.js` is the source (book text
   paraphrased with a page per entry, ids `sr3eodmprog000NN`); rebuild it in the test Foundry and copy
   `packs/sr3e-odm-programs` back with an empty LOCK.

@@ -1374,3 +1374,21 @@ export function orthoConstructCheck({ core = 1, sv = 0, code = 'Green', programs
   return { payload, used, hackPool: { Blue: 0, Green: 1, Orange: 2, Red: 3 }[code] ?? 0,
            size: core * core * 3, warnings: w };
 }
+
+/**
+ * Worms (Shadowrun Matrix p.92–94): reactive viruses that infect a cyberterminal's MPCP. Size
+ * multipliers and what each does once it's in.
+ */
+export const ORTHO_WORMS = {
+  Crashworm: { mult: 2, effect: 'Each time a utility runs: worm rating against the utility\'s rating (+ its crashguard); a success sends the utility to the Glitch Table (MTX 82, 93).' },
+  Dataworm:  { mult: 3, effect: 'Logs everything the persona does. On each grid logon, 1D6: on a 1 it sends a report, and the user gets a Sensor (4 + worm rating) Test to notice it (MTX 93).' },
+  Deathworm: { mult: 2, effect: 'Every test the persona makes, attacks and resistance included, is + rating ÷ 2 (round down) TN (MTX 93).' },
+  Spawnworm: { mult: 2, effect: 'Drains the highest-rated running utility by its net successes at the end of every Combat Turn until it crashes, then the next (MTX 93–94).' },
+  Ringworm:  { mult: 2, effect: 'Alters the icon\'s look; its successes against the icon rating set how much (MTX 94).' },
+  Tapeworm:  { mult: 2, effect: 'Each finished download: worm rating against the MPCP; a success corrupts the file (MTX 94).' },
+};
+
+/** Target-number modifier from deathworms: rating ÷ 2, rounded down, for each (MTX 93). */
+export function orthoDeathwormMod(worms = []) {
+  return worms.filter(w => w?.type === 'Deathworm').reduce((n, w) => n + Math.floor((parseInt(w.rating) || 0) / 2), 0);
+}

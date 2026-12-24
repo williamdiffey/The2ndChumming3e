@@ -171,3 +171,12 @@ test('MTX 91: IC constructs — payload core × 2, Hacking Pool by security code
   assert.match(w, /IC programs total rating 18: IC Payload is 16/);
   assert.match(w, /not other constructs/);
 });
+
+test('MTX 92–94: worms — size multipliers; deathworms add rating ÷ 2 (round down) to persona TNs', () => {
+  const { ORTHO_WORMS, orthoDeathwormMod } = config;
+  assert.equal(ORTHO_WORMS.Dataworm.mult, 3);
+  for (const t of ['Crashworm', 'Deathworm', 'Spawnworm', 'Ringworm', 'Tapeworm']) assert.equal(ORTHO_WORMS[t].mult, 2, t);
+  assert.equal(orthoDeathwormMod([{ type: 'Deathworm', rating: 5 }]), 2);
+  assert.equal(orthoDeathwormMod([{ type: 'Deathworm', rating: 5 }, { type: 'Deathworm', rating: 4 }, { type: 'Crashworm', rating: 6 }]), 4);
+  assert.equal(orthoDeathwormMod([]), 0);
+});
