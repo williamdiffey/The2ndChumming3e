@@ -167,6 +167,7 @@ export const PAGE_REFS = [
   { sel: '.sr-icia-roll-btn',            ref: 'CR 222, 226' },
   { sel: '.sr-icia-assign-btn, .sr-occ-assign-btn', ref: 'CR 226' },
   { sel: '.sr-overload-btn',            ref: 'CR 226–227' },
+  { sel: '.sr-black-final-btn',         ref: 'CR 229–230' },
   { sel: '.sr-matrix-decker-resist-btn, .sr-matrix-decker-resist-roll-btn, .sr-matrix-ic-resist-btn, .sr-matrix-ic-resist-roll-btn', ref: 'MD 26–27' },
   { sel: '.sheaf-activate-btn',          ref: 'MD 23' },
   { sel: '.sr-occ-roll-btn',             ref: 'CR 222' },

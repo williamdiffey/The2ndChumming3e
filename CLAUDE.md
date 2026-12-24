@@ -965,7 +965,10 @@ The character sheet (`SR3EActorSheet`) renders its Matrix tab differently depend
   overload (`_postSimsenseOverload`) follows persona damage from white or gray IC.
 - Black IC (CR 230): the IC attack card carries `ctx.black`; the roll handler also rolls the
   decker's Body (lethal, Physical) or Willpower (non-lethal, Stun) at Power − Hardening and posts a
-  normal `.sr-assign-damage-btn`. Hardening also lowers the icon's resistance TN (CR 206).
+  normal `.sr-assign-damage-btn`. Hardening also lowers the icon's resistance TN (CR 206). That
+  payload carries `blackFinal`: `handleAssignDamage` posts `_postBlackFinalShot` (MPCP attack,
+  `.sr-black-final-btn`) once the decker is dead (lethal) or out (non-lethal). A black IC icon crash
+  in `handleOrthodoxICAssign` posts "icon is down" instead of dumpshock; the next attack is +2 Power.
 - Orthodox program compendium: `scripts/macros/populate-odm-programs.js` is the source (book text
   paraphrased with a page per entry, ids `sr3eodmprog000NN`); rebuild it in the test Foundry and copy
   `packs/sr3e-odm-programs` back with an empty LOCK.

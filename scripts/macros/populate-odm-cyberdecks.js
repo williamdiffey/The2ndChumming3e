@@ -20,12 +20,6 @@ const RAW = [
   { "Name": "Transys Highlander",     "Persona": "9",  "Hardening": "4", "Memory": "1500", "Storage": "2500", "I/O Speed": "400",  "Response Increase": "2", "Availability": "14/7days", "Cost": "600000",  "Street Index": "1", "BookPage": "sr3.304"  },
   { "Name": "Novatech Slimcase-10",   "Persona": "10", "Hardening": "5", "Memory": "2000", "Storage": "2500", "I/O Speed": "480",  "Response Increase": "2", "Availability": "18/7days", "Cost": "960000",  "Street Index": "1", "BookPage": "sr3.304"  },
   { "Name": "Fairlight Excalibur",    "Persona": "12", "Hardening": "6", "Memory": "3000", "Storage": "5000", "I/O Speed": "600",  "Response Increase": "3", "Availability": "22/7days", "Cost": "1500000", "Street Index": "1", "BookPage": "sr3.304"  },
-  { "Name": "Maxed-out deck (MPCP 4)",  "Persona": "4",  "Hardening": "2", "Memory": "500",  "Storage": "1100", "I/O Speed": "400",  "Response Increase": "1", "Availability": "6/7days",  "Cost": "61409",   "Street Index": "1", "BookPage": "mat.???"  },
-  { "Name": "Maxed-out deck (MPCP 6)",  "Persona": "6",  "Hardening": "4", "Memory": "700",  "Storage": "1500", "I/O Speed": "600",  "Response Increase": "1", "Availability": "6/7days",  "Cost": "211649",  "Street Index": "1", "BookPage": "mat.???"  },
-  { "Name": "Maxed-out deck (MPCP 7)",  "Persona": "7",  "Hardening": "4", "Memory": "800",  "Storage": "1500", "I/O Speed": "700",  "Response Increase": "1", "Availability": "6/7days",  "Cost": "345211",  "Street Index": "1", "BookPage": "mat.???"  },
-  { "Name": "Maxed-out deck (MPCP 8)",  "Persona": "8",  "Hardening": "5", "Memory": "900",  "Storage": "1700", "I/O Speed": "800",  "Response Increase": "2", "Availability": "6/7days",  "Cost": "540409",  "Street Index": "1", "BookPage": "mat.???"  },
-  { "Name": "Maxed-out deck (MPCP 10)", "Persona": "10", "Hardening": "6", "Memory": "1100", "Storage": "2100", "I/O Speed": "1000", "Response Increase": "2", "Availability": "6/7days",  "Cost": "1277985", "Street Index": "1", "BookPage": "mat.???"  },
-  { "Name": "Maxed-out deck (MPCP 12)", "Persona": "12", "Hardening": "7", "Memory": "1300", "Storage": "2500", "I/O Speed": "1200", "Response Increase": "3", "Availability": "6/7days",  "Cost": "2169617", "Street Index": "1", "BookPage": "mat.???"  },
 ];
 
 // ── Field mapping ─────────────────────────────────────────────────────────────
@@ -38,7 +32,7 @@ const RAW = [
 
 function toInt(v) { return parseInt(v) || 0; }
 
-const ITEMS = RAW.map(r => {
+const ITEMS = RAW.map((r, i) => {
   const mpcp   = toInt(r['Persona']);
   const hard   = toInt(r['Hardening']);
   const mem    = toInt(r['Memory']);
@@ -50,8 +44,8 @@ const ITEMS = RAW.map(r => {
   const si     = toInt(r['Street Index']);
   const page   = String(r['BookPage'] ?? '');
 
-  // Max persona program = MPCP; max total = MPCP×3; response cap = ⌊MPCP÷4⌋
-  const respMax = Math.floor(mpcp / 4);
+  // Max persona program = MPCP; max total = MPCP×3; response cap = ⌊MPCP÷4⌋, at most 3
+  const respMax = Math.min(3, Math.floor(mpcp / 4));
 
   const notes = `<table style="font-size:12px;border-collapse:collapse;width:100%">
   <tr><th style="text-align:left;padding:2px 6px">MPCP (Persona)</th><td style="padding:2px 6px">${mpcp}</td></tr>
@@ -70,6 +64,7 @@ const ITEMS = RAW.map(r => {
 </p>`;
 
   return {
+    _id:  `sr3eodmdeck${String(i).padStart(5, '0')}`,
     name: String(r['Name']),
     type: 'cyberdeck',
     img:  IMG,
@@ -124,8 +119,8 @@ await pack.configure({ locked: false });
 let created = 0;
 for (const data of ITEMS) {
   try {
-    const tmp = await Item.create(data, { renderSheet: false });
-    await pack.importDocument(tmp);
+    const tmp = await Item.create(data, { renderSheet: false, keepId: true });
+    await pack.importDocument(tmp, { keepId: true });
     await tmp.delete();
     created++;
   } catch (err) {

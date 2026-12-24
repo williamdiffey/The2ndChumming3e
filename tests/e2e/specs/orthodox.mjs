@@ -388,6 +388,49 @@ describe('Matrix — Orthodox (SR3 pp.207–226)', () => {
     await page.waitForFunction(id => game.actors.get(id).system.wounds.physical.value === 10, decker);
   });
 
+  test('28u: black IC holds the link when the icon dies, is +2 rating against a downed icon, and takes a last shot at the MPCP (SR3 p.229–230)', async () => {
+    await fresh();
+    await page.evaluate(([i, d]) => Promise.all([
+      game.actors.get(i).update({ 'system.orthodoxIcType': 'Lethal Black IC' }),
+      game.actors.get(d).update({ 'system.orthodoxDeck.mccp': 3, 'system.orthodoxMatrixCM.value': 4 }),
+    ]), [ic, decker]);
+    // The icon dies to black IC: no dumpshock, the IC keeps the connection.
+    let before = await H.messageCount(page);
+    await page.evaluate(([d, h]) => {
+      const btn = document.createElement('button');
+      btn.dataset.payload = JSON.stringify({ deckerActorId: d, deckerName: 'Decker', hostActorId: h, dmgCode: '6S',
+        boxes: 6, icName: 'Killer', grade: 'Black' });
+      return game.sr3e.SR3EActor.handleOrthodoxICAssign(btn);
+    }, [decker, host]);
+    const held = await H.waitForMessage(page, /icon is down/, { after: before });
+    assert.match(held.text, /holds the connection/);
+    assert.ok(!(await H.messagesSince(page, before)).some(m => /Dumpshock|Crashed/i.test(m.text)));
+    // Next attack: Power 6 + 2, no icon resistance.
+    await page.evaluate(d => game.actors.get(d).update({ 'system.wounds.physical.value': 10 }), decker);
+    before = await H.messageCount(page);
+    await H.start(page, id => game.actors.get(id).rollOrthodoxICAttack(), ic);
+    const d = await H.dialog(page, 'Attack Decker');
+    assert.equal(await d.locator('#icia-pwr').inputValue(), '8');
+    assert.ok(await d.locator('#icia-down').isVisible());
+    await H.press(d, 'Post Card');
+    const card = await H.nextMessage(page, before);
+    // IC 6 dice at TN 4: 4 hits. Body 4 at TN 8: none. The decker is already at 10 Physical.
+    const res = await rollCard(card, '.sr-icia-roll-btn', [5, 5, 5, 5, 2, 2, 1, 1, 1, 1]);
+    assert.match(res.text, /icon is already down/);
+    assert.match(res.text, /Biofeedback: 4 vs 0 → 9D Physical/);
+    // The wound kills him: the IC's last shot is 12 dice vs TN 3 (MPCP 3, no Hardening).
+    before = await H.messageCount(page);
+    await H.clickInMessage(page, res.id, '.sr-assign-damage-btn');
+    const shot = await H.waitForMessage(page, /last shot/, { after: before });
+    assert.match(shot.text, /12 dice vs TN 3/);
+    await H.rig(page, [4, 4, 4, 4, 1, 1, 1, 1, 1, 1, 1, 1]);
+    before = await H.messageCount(page);
+    await H.clickInMessage(page, shot.id, '.sr-black-final-btn');
+    const out = await H.waitForMessage(page, /MPCP attack result/, { after: before });
+    assert.match(out.text, /MPCP 3 → 1/);
+    assert.equal(await H.actorData(page, decker, a => a.system.orthodoxDeck.mccp), 1);
+  });
+
   test('28s: the Orthodox program compendium follows the books, with a page on every entry (SR3 p.220–222, MTX 70–75)', async () => {
     const r = await page.evaluate(async () => {
       const docs = await game.packs.get('The2ndChumming3e.sr3e-odm-programs').getDocuments();

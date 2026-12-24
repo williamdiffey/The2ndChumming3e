@@ -4795,6 +4795,14 @@ _prepareCharacter(sys, attr) {
         if (boxes > 0) upd['system.wounds.overflow.value'] = (w.overflow?.value ?? 0) + boxes;
       }
       await actor.update(upd);
+      if (p.blackFinal) {
+        // Black IC's last shot at the MPCP once it kills the decker (lethal) or knocks him out
+        // (non-lethal), SR3 p.230.
+        const w2   = actor.system.wounds ?? {};
+        const dead = (w2.overflow?.value ?? 0) > (actor.system.attributes?.body?.value ?? 0);
+        const out  = (w2.stun?.value ?? 0) >= (w2.stun?.max ?? 10) || (w2.physical?.value ?? 0) >= (w2.physical?.max ?? 10);
+        if (p.blackFinal.nonLethal ? out : dead) await SR3EActor._postBlackFinalShot(actor, p.blackFinal);
+      }
       if (p.knockdown && ['character', 'npc'].includes(actor.type)) {
         await SR3EActor._postKnockdownPrompt(actor, p.knockdown);
       }
@@ -7602,7 +7610,8 @@ _prepareCharacter(sys, attr) {
       const armor = (a.orthoLoadedPrograms?.() ?? []).find(i => /^armor/i.test(i.name))?.system?.rating ?? 0;
       const hard  = a.system.orthodoxDeck?.hardening ?? 0;
       const meat  = nonLethal ? (a.system.attributes?.willpower?.value ?? 0) : (a.system.attributes?.body?.value ?? 0);
-      return `<option value="${a.id}" data-bod="${bod}" data-hp="${hp}" data-armor="${armor}" data-hard="${hard}" data-meat="${meat}">${a.name}${onHost(a) ? ` (on ${host.name})` : ''}</option>`;
+      const down  = isBlack && (a.system.orthodoxMatrixCM?.value ?? 0) >= 10 ? 1 : 0;
+      return `<option value="${a.id}" data-bod="${bod}" data-hp="${hp}" data-armor="${armor}" data-hard="${hard}" data-meat="${meat}" data-down="${down}">${a.name}${onHost(a) ? ` (on ${host.name})` : ''}${down ? ' — icon down' : ''}</option>`;
     }).join('');
 
     let hookId = Hooks.on('renderDialogV2', (_app, html) => {
@@ -7618,6 +7627,10 @@ _prepareCharacter(sys, attr) {
         q('#icia-def-hp').max        = o.dataset.hp ?? 0;
         if (q('#icia-hard')) q('#icia-hard').value = o.dataset.hard ?? 0;
         if (q('#icia-meat')) q('#icia-meat').value = o.dataset.meat ?? 0;
+        // Black IC with the icon down is +2 rating against the decker (SR3 p.230).
+        const down = o.dataset.down === '1';
+        q('#icia-pwr').value = rating + (down ? 2 : 0);
+        if (q('#icia-down')) q('#icia-down').style.display = down ? '' : 'none';
       };
       q('#icia-target').addEventListener('change', sync);
       q('#icia-status').addEventListener('change', () => { q('#icia-atk-tn').value = tnFor(q('#icia-status').value); });
@@ -7684,6 +7697,10 @@ _prepareCharacter(sys, attr) {
           Two Resistance Tests (SR3 p.230): the icon with Bod (Armor applies) and the decker with
           ${nonLethal ? 'Willpower against Stun damage' : 'Body against Physical damage'}. Hardening lowers the Power of both
           (p.206). No Hacking Pool for the decker's test; Karma Pool may be used.
+        </p>
+        <p id="icia-down" style="display:none;margin:0;font-size:11px;color:var(--sr-red)">
+          ✗ This decker's icon is down: the IC holds the connection at +2 rating, and only the decker
+          resists (SR3 p.230).
         </p>` : ''}
         <p style="margin:0;font-size:11px;color:var(--sr-muted)">
           The IC attacks with the host's Security Value against the Cybercombat Target Numbers Table
@@ -7729,7 +7746,8 @@ _prepareCharacter(sys, attr) {
       await deckerActor.update({ 'system.hackingPoolSpent': (deckerActor.system.hackingPoolSpent ?? 0) + defHp });
     }
 
-    const resDice = bod + defHp;
+    const iconDown = isBlack && (deckerActor.system.orthodoxMatrixCM?.value ?? 0) >= 10;
+    const resDice = iconDown ? 0 : bod + defHp;
     // Hardening lowers the Power of black IC damage to the icon and to the decker (SR3 p.206).
     const hardMod = isBlack ? hardening : 0;
     const resTN   = Math.max(2, power - armor - hardMod);
@@ -7752,7 +7770,7 @@ _prepareCharacter(sys, attr) {
       atkTN,
       resDice,
       resTN,
-      black:     isBlack ? { nonLethal, meatDice, meatTN, hardening, rating } : null,
+      black:     isBlack ? { nonLethal, meatDice, meatTN, hardening, rating, iconDown } : null,
     };
     const payload = JSON.stringify(ctx).replace(/'/g, '&#39;');
 
@@ -7831,7 +7849,8 @@ _prepareCharacter(sys, attr) {
       } else {
         const code  = `${mHit.staged.power}${mHit.staged.level}`;
         const mBox  = SR3EActor._orthoBoxes[mHit.staged.level] ?? 3;
-        const assign = JSON.stringify({ actorId: ctx.deckerActorId, boxes: mBox, track }).replace(/'/g, '&#39;');
+        const assign = JSON.stringify({ actorId: ctx.deckerActorId, boxes: mBox, track,
+          blackFinal: { icActorId: ctx.icActorId, icName: ctx.icName, rating: b.rating, nonLethal: b.nonLethal } }).replace(/'/g, '&#39;');
         blackHtml = `<div class="sr-staging-result" style="color:var(--sr-red)">
             ✗ Biofeedback: ${aHits} vs ${mRes.successes} → <strong>${code}</strong> ${b.nonLethal ? 'Stun' : 'Physical'}
             (${mBox} box${mBox !== 1 ? 'es' : ''}) on ${ctx.deckerName}
@@ -7844,7 +7863,9 @@ _prepareCharacter(sys, attr) {
       }
     }
     let outcome;
-    if (hit.miss) {
+    if (ctx.black?.iconDown && !hit.miss) {
+      outcome = `<div class="sr-staging-result" style="color:var(--sr-muted)">${ctx.deckerName}'s icon is already down: only the decker resists (SR3 p.230).</div>`;
+    } else if (hit.miss) {
       outcome = `<div class="sr-staging-result" style="color:var(--sr-green)">✓ No successes: the attack misses (SR3 p.226)</div>`;
     } else if (!hit.staged) {
       outcome = `<div class="sr-staging-result" style="color:var(--sr-green)">✓ ${ctx.deckerName} resists all the damage (${aHits} vs ${rHits}: staged below Light)</div>`;
@@ -7899,6 +7920,18 @@ _prepareCharacter(sys, attr) {
     const newVal = Math.min(10, cur + ctx.boxes);
     await deckerActor.update({ 'system.orthodoxMatrixCM.value': newVal });
 
+    if (newVal >= 10 && cur < 10 && ctx.grade === 'Black') {
+      // Black IC keeps the connection open when it kills the icon (SR3 p.230): no dumpshock.
+      await ChatMessage.create({
+        speaker: { alias: 'Cybercombat' },
+        content: `<div class="sr-roll-card sr-miji-card">
+          <div class="sr-roll-header">☠ ${ctx.deckerName}'s icon is down</div>
+          <div class="sr-staging-result" style="color:var(--sr-red)">${ctx.icName} holds the connection: the decker can't fight back,
+          and the IC is +2 rating against him until he jacks out or dies (SR3 p.230).</div>
+        </div>`,
+      });
+      return;
+    }
     if (newVal >= 10 && cur < 10) {
       // Cyberdeck just crashed — trigger dumpshock
       const host      = ctx.hostActorId ? game.actors.get(ctx.hostActorId) : null;
@@ -7915,6 +7948,57 @@ _prepareCharacter(sys, attr) {
       ui.notifications.info(`${ctx.deckerName}: Matrix CM ${cur} → ${newVal}/10 (${ctx.dmgCode})`);
     }
     await SR3EActor._postSimsenseOverload(deckerActor, ctx);
+  }
+
+  /**
+   * Black IC's final shot (SR3 p.230): when it kills the decker (lethal) or knocks him out
+   * (non-lethal), it attacks the MPCP as blaster IC at double its rating: a test of 2 × rating
+   * dice against TN = MPCP + Hardening (blaster, p.229); every 2 successes cost 1 MPCP point.
+   * An MPCP brought to 0 also loses everything downloaded this run.
+   */
+  static async _postBlackFinalShot(decker, b) {
+    const mpcp = decker.system.orthodoxDeck?.mccp ?? 0;
+    const hard = decker.system.orthodoxDeck?.hardening ?? 0;
+    const tn   = Math.max(2, mpcp + hard);
+    const payload = JSON.stringify({ deckerActorId: decker.id, icActorId: b.icActorId, icName: b.icName,
+      dice: 2 * (b.rating ?? 0), tn }).replace(/'/g, '&#39;');
+    await ChatMessage.create({
+      speaker: { alias: 'Cybercombat' },
+      content: `<div class="sr-roll-card sr-miji-card">
+        <div class="sr-roll-header">☠ ${b.icName}: last shot at ${decker.name}'s MPCP</div>
+        <div class="sr-staging-result">${decker.name} is ${b.nonLethal ? 'unconscious' : 'dead'}: before the link drops the IC attacks
+          the MPCP as blaster IC at double its rating: ${2 * (b.rating ?? 0)} dice vs TN ${tn}
+          (MPCP ${mpcp}${hard ? ` + Hardening ${hard}` : ''}), SR3 p.229–230.</div>
+        <div class="sr-soak-action"><button class="sr-black-final-btn" data-payload='${payload}'>🎲 Roll the MPCP attack</button></div>
+      </div>`,
+      style: CONST.CHAT_MESSAGE_STYLES.ROLL,
+    });
+  }
+
+  static async handleBlackFinalShot(btn) {
+    const c = JSON.parse(btn.dataset.payload);
+    btn.disabled = true;
+    const decker = game.actors.get(c.deckerActorId);
+    const ic     = game.actors.get(c.icActorId) ?? decker;
+    if (!decker) return;
+    const r    = await SR3EActor._resolveOrthoRoll(ic, c.dice, c.tn, `${c.icName}: MPCP attack`);
+    const lost = Math.floor(r.successes / 2);
+    const cur  = decker.system.orthodoxDeck?.mccp ?? 0;
+    const next = Math.max(0, cur - lost);
+    if (lost > 0) await decker.update({ 'system.orthodoxDeck.mccp': next });
+    const wiped = lost > 0 && next === 0;
+    await ChatMessage.create({
+      speaker: { alias: 'Cybercombat' },
+      content: `<div class="sr-roll-card sr-miji-card">
+        <div class="sr-roll-header">☠ ${c.icName}: MPCP attack result</div>
+        <div class="sr-miji-result-grid"><div>${c.dice} dice vs TN ${c.tn}: ${r.successes} success${r.successes !== 1 ? 'es' : ''}<br>${SR3EActor._orthoDiceHtml(r)}</div></div>
+        <div class="sr-staging-result" style="color:${lost ? 'var(--sr-red)' : 'var(--sr-green)'}">
+          ${lost ? `MPCP ${cur} → ${next} (−1 per 2 successes).` : 'The MPCP survives.'}
+          ${wiped ? '<br>The MPCP is destroyed: everything downloaded this run is deleted, including from connected storage (SR3 p.230).' : ''}
+        </div>
+      </div>`,
+      style: CONST.CHAT_MESSAGE_STYLES.ROLL,
+    });
   }
 
   /** Simsense Overload target numbers by the icon's Damage Level (SR3 p.226). */
