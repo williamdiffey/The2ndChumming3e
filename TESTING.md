@@ -426,4 +426,5 @@ persona Bod 4, Computer 5, and Attack-S 4 and Armor 2 programs, logged on to the
 - [ ] 🌐 **28p.** After assigning killer IC damage, a **Simsense overload** card asks for Willpower (TN 5 for Serious); a failure offers 1 Stun box. Black IC damage brings no such card.
 - [ ] 🌐 **28q.** Host sheet security codes are Blue, Green, Orange, Red; an old "Black" host shows a warning.
 - [ ] 🌐 **28s.** Open the **ODM Programs** compendium: every entry ends with its book page (SR3 or MTX); Commlink is there; Erosion: Restrict attacks Evasion and Reveal attacks Masking; Armor, Medic, Shield and Evaluate are marked degradable.
+- [ ] 🌐 **28t.** Set the IC to **Lethal Black IC** and give the deck Hardening 2: the Attack Decker dialog adds Body and Hardening; the card shows the icon TN (Power − Armor − Hardening) and the meatbody TN (Power − Hardening). The result posts a Physical assign button and the jack-out warning. **Non-Lethal Black IC** uses Willpower and Stun.
 - [ ] **28r.** Look over the new dialogs, cards, the IC sheet's Condition Monitor and the memory lines for layout and readability.

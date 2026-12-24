@@ -316,3 +316,10 @@ bump, new world setting, data-model change).
     Lock-On, Shield, Swerve, Guardian, Validate, Steamroller, Hog and others that described rules the
     books don't have. Armor, Medic, Shield and Evaluate are marked degradable. Entries now have fixed
     IDs (`sr3eodmprog00000`…).
+99. **Black IC (CR 206, 230; MTX 107–108):** a black IC hit now rolls the decker's own Resistance
+    Test as well as the icon's: Body against Physical damage for lethal black IC, Willpower against
+    Stun for non-lethal (cerebropathic and psychotropic count as non-lethal). Hardening lowers the
+    Power of both tests; no Hacking Pool on the decker's. The result card has an Assign button for the
+    decker's wound and a reminder that jacking out now needs a Willpower (rating) Test. Not automated:
+    the final blaster-style shot at the MPCP, the +2 rating once the icon is down, and the MTX
+    variants' extra effects.

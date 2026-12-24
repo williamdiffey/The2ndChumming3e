@@ -963,6 +963,12 @@ The character sheet (`SR3EActorSheet`) renders its Matrix tab differently depend
   `orthoSleaze()` / `orthoDetectionFactor()` use loaded Sleaze programs too.
 - IC types and grades: `ORTHO_IC_TYPES` / `orthoICType()` in config.js (core + MTX). Simsense
   overload (`_postSimsenseOverload`) follows persona damage from white or gray IC.
+- Black IC (CR 230): the IC attack card carries `ctx.black`; the roll handler also rolls the
+  decker's Body (lethal, Physical) or Willpower (non-lethal, Stun) at Power − Hardening and posts a
+  normal `.sr-assign-damage-btn`. Hardening also lowers the icon's resistance TN (CR 206).
+- Orthodox program compendium: `scripts/macros/populate-odm-programs.js` is the source (book text
+  paraphrased with a page per entry, ids `sr3eodmprog000NN`); rebuild it in the test Foundry and copy
+  `packs/sr3e-odm-programs` back with an empty LOCK.
 - Browser tests: `tests/e2e/specs/orthodox.mjs` (runs last; switches the world to Orthodox with
   `H.setMatrixRuleset` and back).
 

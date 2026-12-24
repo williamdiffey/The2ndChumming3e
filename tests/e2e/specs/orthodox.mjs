@@ -355,6 +355,39 @@ describe('Matrix — Orthodox (SR3 pp.207–226)', () => {
     await page.evaluate(id => game.actors.get(id).sheet.close(), host);
   });
 
+  test('28t: black IC also hits the decker: Body vs Physical (or Willpower vs Stun), Hardening lowers both Powers (SR3 p.206, 230)', async () => {
+    await fresh();
+    await page.evaluate(([i, d]) => Promise.all([
+      game.actors.get(i).update({ 'system.orthodoxIcType': 'Non-Lethal Black IC' }),
+      game.actors.get(d).update({ 'system.orthodoxDeck.hardening': 2 }),
+    ]), [ic, decker]);
+    // Non-lethal: the decker resists with Willpower.
+    await H.start(page, id => game.actors.get(id).rollOrthodoxICAttack(), ic);
+    let d = await H.dialog(page, 'Attack Decker');
+    assert.match(await d.textContent(), /Non-lethal black IC[\s\S]*Willpower/);
+    assert.equal(await d.locator('#icia-meat').inputValue(), '4');
+    await H.press(d, 'Cancel');
+    // Lethal: Body, Physical damage.
+    await page.evaluate(i => game.actors.get(i).update({ 'system.orthodoxIcType': 'Lethal Black IC' }), ic);
+    let before = await H.messageCount(page);
+    await H.start(page, id => game.actors.get(id).rollOrthodoxICAttack(), ic);
+    d = await H.dialog(page, 'Attack Decker');
+    assert.deepEqual([await d.locator('#icia-meat').inputValue(), await d.locator('#icia-hard').inputValue()], ['4', '2']);
+    await H.press(d, 'Post Card');
+    const card = await H.nextMessage(page, before);
+    const tns = await page.evaluate(id => {
+      const doc = new DOMParser().parseFromString(game.messages.get(id).content, 'text/html');
+      return [doc.querySelector('.sr-icia-def-tn').value, doc.querySelector('.sr-icia-meat-tn').value];
+    }, card.id);
+    assert.deepEqual(tns.map(String), ['2', '4']);   // icon: 6 − Armor 2 − Hardening 2; decker: 6 − Hardening 2
+    // IC 6 dice at TN 4: 4 hits. Icon Bod 4 at TN 2: 2 hits. Body 4 at TN 4: 1 hit → 3 net, staged to 6D.
+    const res = await rollCard(card, '.sr-icia-roll-btn', [5, 5, 5, 5, 2, 2, 3, 3, 1, 1, 5, 1, 1, 1]);
+    assert.match(res.text, /Biofeedback: 4 vs 1 → 6D Physical \(10 boxes\)/);
+    assert.match(res.text, /Willpower \(6\) Test/);
+    await H.clickInMessage(page, res.id, '.sr-assign-damage-btn');
+    await page.waitForFunction(id => game.actors.get(id).system.wounds.physical.value === 10, decker);
+  });
+
   test('28s: the Orthodox program compendium follows the books, with a page on every entry (SR3 p.220–222, MTX 70–75)', async () => {
     const r = await page.evaluate(async () => {
       const docs = await game.packs.get('The2ndChumming3e.sr3e-odm-programs').getDocuments();

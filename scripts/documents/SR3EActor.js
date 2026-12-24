@@ -7581,9 +7581,13 @@ _prepareCharacter(sys, attr) {
     const grade   = icDef?.grade ?? 'White';
     const typeNote = !icDef?.damage
       ? `<p style="margin:0;font-size:11px;color:var(--sr-amber)">⚠ ${icType} IC doesn't do standard icon damage: its own effect is in its description (SR3 p.227–230${icDef?.src ? `, ${icDef.src}` : ''}). This card resolves a killer-style attack only.</p>`
-      : grade === 'Black'
-        ? `<p style="margin:0;font-size:11px;color:var(--sr-amber)">⚠ Black IC also damages the decker (SR3 p.229–230): that part isn't automated, so apply it by hand.</p>`
-        : '';
+      : '';
+    // Black IC hits the decker too (SR3 p.230): lethal = Physical, resisted with Body;
+    // non-lethal = Stun ("Mental"), resisted with Willpower. Hacking Pool can't be used.
+    const isBlack   = grade === 'Black' && !!icDef?.damage;
+    // Cerebropathic (MTX 107) and psychotropic (MTX 108) black IC work as non-lethal black IC;
+    // their extra effects (Stress Points, the psychological Willpower Test) are left to the GM.
+    const nonLethal = isBlack && /non-?lethal|cerebropathic|psychotropic/i.test(icType);
 
     // Deckers logged on to this host come first; any live character can be picked.
     const live = game.actors.filter(a =>
@@ -7596,7 +7600,9 @@ _prepareCharacter(sys, attr) {
       const bod   = a.system.orthodoxDeck?.bod ?? 0;
       const hp    = a.system.derived?.availableOrthodoxHackingPool ?? 0;
       const armor = (a.orthoLoadedPrograms?.() ?? []).find(i => /^armor/i.test(i.name))?.system?.rating ?? 0;
-      return `<option value="${a.id}" data-bod="${bod}" data-hp="${hp}" data-armor="${armor}">${a.name}${onHost(a) ? ` (on ${host.name})` : ''}</option>`;
+      const hard  = a.system.orthodoxDeck?.hardening ?? 0;
+      const meat  = nonLethal ? (a.system.attributes?.willpower?.value ?? 0) : (a.system.attributes?.body?.value ?? 0);
+      return `<option value="${a.id}" data-bod="${bod}" data-hp="${hp}" data-armor="${armor}" data-hard="${hard}" data-meat="${meat}">${a.name}${onHost(a) ? ` (on ${host.name})` : ''}</option>`;
     }).join('');
 
     let hookId = Hooks.on('renderDialogV2', (_app, html) => {
@@ -7610,13 +7616,15 @@ _prepareCharacter(sys, attr) {
         q('#icia-armor').value       = o.dataset.armor ?? 0;
         q('#icia-hp-max').textContent = o.dataset.hp ?? 0;
         q('#icia-def-hp').max        = o.dataset.hp ?? 0;
+        if (q('#icia-hard')) q('#icia-hard').value = o.dataset.hard ?? 0;
+        if (q('#icia-meat')) q('#icia-meat').value = o.dataset.meat ?? 0;
       };
       q('#icia-target').addEventListener('change', sync);
       q('#icia-status').addEventListener('change', () => { q('#icia-atk-tn').value = tnFor(q('#icia-status').value); });
       sync();
     });
 
-    let confirmed = false, targetId = null, bod = 0, armor = 0, defHp = 0,
+    let confirmed = false, targetId = null, bod = 0, armor = 0, defHp = 0, hardening = 0, meatDice = 0,
         atkDice = secVal, atkTN = tnFor('intruding'), power = rating, level = lvlCode;
     const lvlSel = ['L', 'M', 'S', 'D'].map(x =>
       `<option value="${x}" ${x === lvlCode ? 'selected' : ''}>${{ L: 'Light', M: 'Moderate', S: 'Serious', D: 'Deadly' }[x]}</option>`).join('');
@@ -7663,6 +7671,20 @@ _prepareCharacter(sys, attr) {
             <input type="number" id="icia-def-hp" value="0" min="0" style="width:50px;margin-left:4px">
           </label>
         </div>
+        ${isBlack ? `<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--sr-border);padding-top:6px">
+          <span style="font-size:12px"><strong>${nonLethal ? 'Non-lethal' : 'Lethal'} black IC</strong> also hits the decker:</span>
+          <label>${nonLethal ? 'Willpower' : 'Body'}:
+            <input type="number" id="icia-meat" value="0" min="0" max="30" style="width:50px;margin-left:4px">
+          </label>
+          <label>Hardening:
+            <input type="number" id="icia-hard" value="0" min="0" max="30" style="width:50px;margin-left:4px">
+          </label>
+        </div>
+        <p style="margin:0;font-size:11px;color:var(--sr-muted)">
+          Two Resistance Tests (SR3 p.230): the icon with Bod (Armor applies) and the decker with
+          ${nonLethal ? 'Willpower against Stun damage' : 'Body against Physical damage'}. Hardening lowers the Power of both
+          (p.206). No Hacking Pool for the decker's test; Karma Pool may be used.
+        </p>` : ''}
         <p style="margin:0;font-size:11px;color:var(--sr-muted)">
           The IC attacks with the host's Security Value against the Cybercombat Target Numbers Table
           (SR3 p.212, 224). The decker resists with the persona's Bod against TN = Power − Armor
@@ -7684,6 +7706,8 @@ _prepareCharacter(sys, attr) {
             bod       = Math.max(0, parseInt(q('#icia-bod')?.value)      || 0);
             armor     = Math.max(0, parseInt(q('#icia-armor')?.value)    || 0);
             defHp     = Math.max(0, parseInt(q('#icia-def-hp')?.value)   || 0);
+            hardening = Math.max(0, parseInt(q('#icia-hard')?.value)     || 0);
+            meatDice  = Math.max(0, parseInt(q('#icia-meat')?.value)     || 0);
           },
         },
         { label: 'Cancel', action: 'cancel' },
@@ -7706,7 +7730,10 @@ _prepareCharacter(sys, attr) {
     }
 
     const resDice = bod + defHp;
-    const resTN   = Math.max(2, power - armor);
+    // Hardening lowers the Power of black IC damage to the icon and to the decker (SR3 p.206).
+    const hardMod = isBlack ? hardening : 0;
+    const resTN   = Math.max(2, power - armor - hardMod);
+    const meatTN  = Math.max(2, power - hardMod);
     const lvlName = { L: 'Light', M: 'Moderate', S: 'Serious', D: 'Deadly' }[level];
 
     const ctx = {
@@ -7725,6 +7752,7 @@ _prepareCharacter(sys, attr) {
       atkTN,
       resDice,
       resTN,
+      black:     isBlack ? { nonLethal, meatDice, meatTN, hardening, rating } : null,
     };
     const payload = JSON.stringify(ctx).replace(/'/g, '&#39;');
 
@@ -7742,8 +7770,15 @@ _prepareCharacter(sys, attr) {
                     atkDice, atkTN, 'TN', 'sr-icia-atk-dice', 'sr-icia-atk-tn')}
           <div class="sr-melee-vs">VS</div>
           ${SR3EActor._orthoCorner(deckerActor.name, `Resists: Bod ${bod}${defHp > 0 ? ` + ${defHp} HP` : ''}`,
-                    resDice, resTN, `TN (Power${armor > 0 ? ' − Armor' : ''})`, 'sr-icia-def-dice', 'sr-icia-def-tn')}
+                    resDice, resTN, `TN (Power${armor > 0 ? ' − Armor' : ''}${hardMod > 0 ? ' − Hardening' : ''})`, 'sr-icia-def-dice', 'sr-icia-def-tn')}
         </div>
+        ${isBlack ? `<div style="font-size:11px;text-align:center;margin:4px 0">
+          ${deckerActor.name}'s meatbody resists ${nonLethal ? 'Stun' : 'Physical'} damage:
+          <input type="number" class="sr-icia-meat-dice" value="${meatDice}" min="0" style="width:40px"> dice
+          (${nonLethal ? 'Willpower' : 'Body'}) vs TN
+          <input type="number" class="sr-icia-meat-tn" value="${meatTN}" min="2" style="width:40px">
+          (Power${hardMod > 0 ? ' − Hardening' : ''}, SR3 p.230)
+        </div>` : ''}
         <div class="sr-soak-action">
           <button class="sr-icia-roll-btn" data-payload='${payload}'>⚔ Roll IC Attack</button>
         </div>
@@ -7776,6 +7811,38 @@ _prepareCharacter(sys, attr) {
     const rHits = rRes.successes;
 
     const hit = SR3EActor._orthoResolveHit(ctx.power, ctx.level, aHits, rHits);
+
+    // Black IC: the decker's own Resistance Test, with the same attack successes (SR3 p.230).
+    let blackHtml = '', mRes = null;
+    if (ctx.black && aHits > 0) {
+      const b = ctx.black;
+      const mDice = Math.max(0, num('.sr-icia-meat-dice', b.meatDice));
+      const mTN   = Math.max(2, num('.sr-icia-meat-tn',  b.meatTN));
+      mRes = mDice > 0
+        ? await SR3EActor._resolveOrthoRoll(deckerActor, mDice, mTN, `${deckerActor.name}: ${b.nonLethal ? 'Willpower' : 'Body'} vs black IC`)
+        : { successes: 0, dice: [] };
+      const mHit  = SR3EActor._orthoResolveHit(ctx.power, ctx.level, aHits, mRes.successes);
+      const track = b.nonLethal ? 'stun' : 'physical';
+      const jack  = `<div style="font-size:11px;color:var(--sr-amber);margin-top:4px">⚠ The black IC has hit: jacking out now takes a Complex Action and a
+        Willpower (${b.rating}) Test, and the IC gets one more attack before the link drops (SR3 p.230).
+        If the icon is crashed, the IC is +2 rating against the decker.</div>`;
+      if (!mHit.staged) {
+        blackHtml = `<div class="sr-staging-result" style="color:var(--sr-green)">✓ ${ctx.deckerName}'s ${b.nonLethal ? 'mind' : 'body'} resists the biofeedback (${aHits} vs ${mRes.successes})</div>${jack}`;
+      } else {
+        const code  = `${mHit.staged.power}${mHit.staged.level}`;
+        const mBox  = SR3EActor._orthoBoxes[mHit.staged.level] ?? 3;
+        const assign = JSON.stringify({ actorId: ctx.deckerActorId, boxes: mBox, track }).replace(/'/g, '&#39;');
+        blackHtml = `<div class="sr-staging-result" style="color:var(--sr-red)">
+            ✗ Biofeedback: ${aHits} vs ${mRes.successes} → <strong>${code}</strong> ${b.nonLethal ? 'Stun' : 'Physical'}
+            (${mBox} box${mBox !== 1 ? 'es' : ''}) on ${ctx.deckerName}
+          </div>
+          <div class="sr-soak-action">
+            <button class="sr-assign-damage-btn" data-payload='${assign}'>
+              🩸 Assign ${mBox} ${b.nonLethal ? 'Stun' : 'Physical'} box${mBox !== 1 ? 'es' : ''} to ${ctx.deckerName}
+            </button>
+          </div>${jack}`;
+      }
+    }
     let outcome;
     if (hit.miss) {
       outcome = `<div class="sr-staging-result" style="color:var(--sr-green)">✓ No successes: the attack misses (SR3 p.226)</div>`;
@@ -7813,8 +7880,10 @@ _prepareCharacter(sys, attr) {
         <div class="sr-miji-result-grid">
           <div><strong>${ctx.icName}</strong> (attack): ${aHits} hit${aHits !== 1 ? 's' : ''}<br>${SR3EActor._orthoDiceHtml(aRes)}</div>
           <div><strong>${ctx.deckerName}</strong> (resist): ${hit.miss ? '—' : `${rHits} hit${rHits !== 1 ? 's' : ''}`}<br>${SR3EActor._orthoDiceHtml(rRes)}</div>
+          ${mRes ? `<div><strong>${ctx.deckerName}</strong> (${ctx.black.nonLethal ? 'Willpower' : 'Body'}): ${mRes.successes} hit${mRes.successes !== 1 ? 's' : ''}<br>${SR3EActor._orthoDiceHtml(mRes)}</div>` : ''}
         </div>
         ${outcome}
+        ${blackHtml}
       </div>`,
       style: CONST.CHAT_MESSAGE_STYLES.ROLL,
     });

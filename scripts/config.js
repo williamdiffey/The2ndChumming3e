@@ -658,7 +658,7 @@ export const ORTHO_IC_TYPES = [
   { name: 'Lethal Black IC',    grade: 'Black', damage: true },
   { name: 'Non-Lethal Black IC', grade: 'Black', damage: true },
   { name: 'Cerebropathic Black IC', grade: 'Black', damage: true, src: 'MTX 107' },
-  { name: 'Psychotropic Black IC',  grade: 'Black', src: 'MTX 108' },
+  { name: 'Psychotropic Black IC',  grade: 'Black', damage: true, src: 'MTX 108' },
 ];
 
 /** An Orthodox IC type's entry; older names ('Marker', 'Crippler', 'Ripper') map to the list. */
