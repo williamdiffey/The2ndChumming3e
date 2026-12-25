@@ -25,7 +25,7 @@ Every rule it runs has been checked against the rulebooks, and every button show
 - **It nudges, it doesn't decide.** The system announces damage; click a button to allocate it or not. Where the book says something can't be done, you get a warning with the page number, not a locked button.
 - **Everything is editable.** Every TN, pool and damage code can be changed before you roll. Houserules and odd situations never mean fighting the system.
 - **The dice stay exciting.** Sixes explode when *you* click the 💥 button, wave by wave. Fifteen successes in one silent click is no fun.
-- **Real dice welcome.** Shift-click a roll button to type in what you rolled at the table.
+- **Real dice welcome.** Roll at the table and type in your successes. See [Physical dice](#physical-dice).
 
 ---
 
@@ -38,6 +38,18 @@ Every rule it runs has been checked against the rulebooks, and every button show
   - **MTX:** Matrix
   - **R3:** Rigger 3
 - **Rules Reference window.** The 📖 button in a character sheet's title bar opens a searchable rules summary inside Foundry, with page references for every section.
+
+---
+
+## Physical dice
+
+Real dice are more fun, and the system is happy to let you use them.
+
+- **Shift-click** any roll button and the system asks how many successes you rolled, instead of rolling for you. It keeps asking for the rest of that action, so a Shift-clicked attack, spell or Matrix test never slips back to digital dice halfway through.
+- **Turn on Physical dice** (Configure Settings → System) and every roll you make asks for your result. The setting is just for you: each player chooses their own, so one player can roll real dice while the rest of the table rolls on screen.
+- **Rule of One:** if every die came up 1, tick the box and the card treats it as the disaster it is (CR 38).
+- **Open Tests** (car chases) ask for your highest die, explosions added.
+- **Initiative** asks for your total.
 
 ---
 

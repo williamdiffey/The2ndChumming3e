@@ -4044,7 +4044,7 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
             <input type="number" id="sr-tn" class="roll-opts-tn" value="${4 + woundPenalty}" min="2" max="30"/>
             ${woundNote}
             <span></span>
-            ${physicalDice ? `<p class="roll-opts-physical">📋 Physical dice mode</p>` : ''}
+            ${game.sr3e.SR3EActor.physicalMode(physicalDice) ? `<p class="roll-opts-physical">📋 Physical dice mode</p>` : ''}
           </div>
           ${game.sr3e.SR3EItem._poolRowsHtml(actor, { noCombat: true })}
         `,
@@ -4160,7 +4160,7 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
             </div>
             ${woundPenalty > 0 ? `<div style="font-size:11px;color:var(--sr-amber);margin:4px 0 8px">⚡ Wound TN +${woundPenalty} (pre-applied)</div>` : ''}
             <div id="sr-default-note" style="font-size:11px;color:var(--sr-amber);margin:4px 0 8px;display:${defS.rating ? 'none' : 'block'}">↩ No skill — you'll <strong>choose how to default</strong> (specialization / skill / attribute) when you roll.</div>
-            ${physicalDice ? `<p class="skill-opts-physical">📋 Physical dice mode</p>` : ''}
+            ${game.sr3e.SR3EActor.physicalMode(physicalDice) ? `<p class="skill-opts-physical">📋 Physical dice mode</p>` : ''}
           </div>
           ${game.sr3e.SR3EItem._poolRowsHtml(actor, { noCombat: true })}
         `,

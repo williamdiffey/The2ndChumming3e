@@ -213,7 +213,7 @@ export class SR3EMIJI {
 
   static async _postMIJIResult(ctx, intRes, defRes) {
     const net = intRes.successes - defRes.successes;
-    const _dice = (r) => r.dice.map(d => `<span class="chase-die${d.success ? ' chase-die-best' : ''}">${d.total}</span>`).join('');
+    const _dice = (r) => game.sr3e.SR3EActor._orthoDiceHtml(r);
 
     let outcome;
     if (net > 0) {

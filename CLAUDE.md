@@ -414,6 +414,13 @@ separate ruleset with different schemas and different game mechanics.
 - **Sustained spells**: `system.sustainedSpells` (Magic-tab "Spells Sustained") adds +2 TN each to
   every `rollPool` (SR3 p.178), except Spell Resistance. Opt out with `options.skipSustainMod`.
 - Initiative never explodes interactively — resolved silently as a sum
+- **Physical dice** (players rolling real dice): `SR3EActor.physicalMode(flag)` decides every roll. It's
+  true when the roll was Shift-clicked (`flag`), when the click that started the action was a
+  Shift-click (`SR3EActor._physicalIntent`, set by a capture-phase click listener in sr3e.js; clicks
+  in dialogs and on the map don't change it), or when the player's client setting `physicalDice` is on.
+  `rollPool` and `rollInteractive` both honour it (`_promptPhysical` → `{ successes, allOnes }`;
+  Open Tests ask for the highest total). New roll paths must go through one of those, or check
+  `physicalMode` themselves.
 - **Explosions are always rolled by the player** (the 💥 button) — the user wants that tension.
   Never resolve them silently in a player-facing roll.
 - Flows that roll several pools behind one button (MIJI and the other EW tests, wards, Orthodox

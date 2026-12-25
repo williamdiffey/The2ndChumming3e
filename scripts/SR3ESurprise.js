@@ -91,7 +91,7 @@ export class SR3ESurprise {
           <thead><tr><th>In</th><th style="text-align:left">Character</th><th>REA</th><th>Side</th><th>Ambusher</th><th>TN mod</th></tr></thead>
           <tbody>${rows}</tbody>
         </table>
-        <label style="font-size:12px;display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" id="sp-physical"/> Physical dice (enter successes by hand)</label>`,
+        <label style="font-size:12px;display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" id="sp-physical"${game.sr3e.SR3EActor.physicalMode() ? ' checked' : ''}/> Physical dice (enter successes by hand)</label>`,
       buttons: [
         { label: 'Roll Surprise', action: 'roll', default: true, callback: (_e, _b, d) => {
           const el = d.element;

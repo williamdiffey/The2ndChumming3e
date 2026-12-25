@@ -18,19 +18,19 @@ async function clickBtn(msg, selector, { index = 0, shift = false } = {}) {
 }
 
 /** Rigger's Car rams the victim's Car at 152 vs 300 m/turn with `hits` successes. */
-async function rollRam(hits) {
+async function rollRam(hits, { defPool = 3 } = {}) {
   await H.rig(page, H.faces(6, hits));
   const before = await H.messageCount(page);
-  await page.evaluate(([r, a, d, v, p]) => game.actors.get(r).rollPool(6, 4, 'Ramming — Car', {
+  await page.evaluate(([r, a, d, v, p, dp]) => game.actors.get(r).rollPool(6, 4, 'Ramming — Car', {
     isRammingRoll: true,
     rammingContext: {
       attackerVehicleActorId: a, defenderVehicleActorId: v,
       attackerDriverActorId: r, defenderDriverActorId: d,
       attackerVehicleName: 'Car', defenderVehicleName: 'Van',
-      attackerSpeed: 152, defenderSpeed: 300, attackerSoakPool: 3, defenderSoakPool: 3,
+      attackerSpeed: 152, defenderSpeed: 300, attackerSoakPool: 3, defenderSoakPool: dp,
       attackerPassengerActorIds: [], defenderPassengerActorIds: [p],
     },
-  }), [rigger, ram, driver, victim, passenger]);
+  }), [rigger, ram, driver, victim, passenger, defPool]);
   return H.waitForMessage(page, /collision damage/, { after: before });
 }
 
@@ -87,7 +87,8 @@ describe('Ramming and sustaining (SR3 pp.143, 147, 178)', () => {
 
   test('12l: the Van soaks everything: no damage to its occupants, no occupant buttons', async () => {
     await fresh();
-    const soak = await vanSoak(await rollRam(5), 6);
+    // 6 successes take 15S to nothing, so the Van needs 6 soak dice: no more successes than dice.
+    const soak = await vanSoak(await rollRam(5, { defPool: 6 }), 6);
     assert.match(soak.text, /completely soaked/);
     assert.match(soak.text, /no damage, so its driver and passengers take none/);
     assert.doesNotMatch(soak.html, /sr-ram-passenger-resist-btn/);

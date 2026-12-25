@@ -284,6 +284,7 @@ export async function resetWorld(page) {
     await Combat.deleteDocuments(game.combats.map(c => c.id));
     window.__t.dice.length = 0;
     window.__t.notes.length = 0;
+    game.sr3e.SR3EActor._physicalIntent = false;
   });
 }
 
@@ -357,7 +358,11 @@ export function faces(n, hits) {
 
 /** Start an action in the page without waiting for it (it will wait on dialogs). */
 export async function start(page, fn, ...args) {
-  await page.evaluate(([src, a]) => { (0, eval)(`(${src})`)(...a); }, [fn.toString(), args]);
+  // A scripted action starts without a click, so clear any Shift-click left from an earlier step.
+  await page.evaluate(([src, a]) => {
+    if (game.sr3e?.SR3EActor) game.sr3e.SR3EActor._physicalIntent = false;
+    (0, eval)(`(${src})`)(...a);
+  }, [fn.toString(), args]);
 }
 
 /** Wait for a chat message (newer than index `after`) whose HTML matches `re`; return it. */

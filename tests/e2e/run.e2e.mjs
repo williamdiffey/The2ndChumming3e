@@ -17,7 +17,7 @@ test('The world loads with no console errors', () => {
 });
 
 const SPECS = ['compendiums', 'basics', 'ranged', 'melee', 'karma', 'magic', 'ammo', 'knockdown', 'fulldefense',
-  'vehicles', 'matrix', 'gmtools','sheets','tooltips','ramming','explosions','players',
+  'vehicles', 'matrix', 'gmtools','sheets','tooltips','ramming','explosions','players','physical',
   // Last: switches the world to the Orthodox Matrix ruleset and back (reloads the page).
   'orthodox'];
 // Specs that need the game canvas run only with SR3E_CANVAS=1 (npm run test:e2e:canvas).

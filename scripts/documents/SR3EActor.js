@@ -475,7 +475,7 @@ export class SR3EActor extends Actor {
     });
   }
 
-  static async handleCybercombatRoll(btn) {
+  static async handleCybercombatRoll(btn, physicalDice = false) {
     const ctx  = JSON.parse(btn.dataset.payload);
     const card = btn.closest('.sr-melee-card');
 
@@ -543,8 +543,18 @@ export class SR3EActor extends Actor {
 
     // Roll both sides. Each side rolls its own 💥 explosions; the result card posts once both
     // sides are finished (see SR3EActor._maybeResolveOpposed).
-    const atkDice = atkActor._rollWave(atkPool, atkTN, true);
-    const defDice = defActor._rollWave(defPool, defTN, true);
+    let atkDice, defDice;
+    if (SR3EActor.physicalMode(physicalDice)) {
+      const a = await SR3EActor._promptPhysical(atkPool, atkTN, `💻 ${atkActor.name} attacks`) ?? { successes: 0 };
+      const d = await SR3EActor._promptPhysical(defPool, defTN, `💻 ${defActor.name} defends`) ?? { successes: 0 };
+      atkDice = SR3EActor._buildPhysicalDice(atkPool, a.successes);
+      defDice = SR3EActor._buildPhysicalDice(defPool, d.successes);
+      if (a.allOnes) atkDice.forEach(x => { x.isOne = true; });
+      if (d.allOnes) defDice.forEach(x => { x.isOne = true; });
+    } else {
+      atkDice = atkActor._rollWave(atkPool, atkTN, true);
+      defDice = defActor._rollWave(defPool, defTN, true);
+    }
     const ccCtx = {
       ...ctx,
       atkPool, atkTN, defPool, defTN,
@@ -1887,87 +1897,20 @@ _prepareCharacter(sys, attr) {
       : Math.max(2, tn - (this.system.woundMod ?? 0) + signalMod + sustainMod);
     const woundDisplay = (options.skipWoundMod ? 0 : -(this.system.woundMod ?? 0)) + signalMod + sustainMod;
 
-    if (options.physicalDice) {
-      const successes = await SR3EActor._promptPhysicalSuccesses(pool, effectiveTN, label, tn, woundDisplay);
-      if (successes === null) return null;
-      await this._postWaveCard({
-        actorId:             this.id,
-        label,
-        tn:                  effectiveTN,
-        pool,
-        wave:                0,
-        dice:                SR3EActor._buildPhysicalDice(pool, successes),
-        ones:                0,
-        glitch:              false,
-        physicalDice:        true,
-        physicalSuccesses:   successes,
-        isWeaponRoll:        options.isWeaponRoll       ?? false,
-        isMelee:             options.isMelee            ?? false,
-        isAoE:               options.isAoE              ?? false,
-        aoeCenter:           options.aoeCenter          ?? null,
-        aoeRadius:           options.aoeRadius          ?? null,
-        aoeThrowerCenter:    options.aoeThrowerCenter   ?? null,
-        aoeChunky:           options.aoeChunky          ?? false,
-        rawDamage:           options.rawDamage          ?? '',
-        damageBase:          options.damageBase         ?? null,
-        weaponItemId:        options.weaponItemId       ?? null,
-        ammoType:            options.ammoType           ?? null,
-        attackerActorId:     this.id,
-        targetActorId:       options.targetActorId      ?? null,
-        committedDodgeDice:  options.committedDodgeDice ?? 0,
-        fireRounds:          options.fireRounds         ?? 0,
-        blastFalloff:        options.blastFalloff       ?? 1,
-        calledShot:          options.calledShot         ?? null,
-        isSpellRoll:         options.isSpellRoll        ?? false,
-        spellContext:        options.spellContext        ?? null,
-        isSpellResist:       options.isSpellResist      ?? false,
-        spellResistContext:  options.spellResistContext  ?? null,
-        isDispelRoll:        options.isDispelRoll       ?? false,
-        dispelContext:       options.dispelContext       ?? null,
-        isConjuringRoll:     options.isConjuringRoll    ?? false,
-        conjuringContext:    options.conjuringContext    ?? null,
-        isBanishingRoll:     options.isBanishingRoll    ?? false,
-        banishContext:       options.banishContext       ?? null,
-        isWardCastRoll:      options.isWardCastRoll     ?? false,
-        wardCastContext:     options.wardCastContext     ?? null,
-        isWardAttackRoll:    options.isWardAttackRoll   ?? false,
-        wardAttackContext:   options.wardAttackContext   ?? null,
-        isWardSoakRoll:      options.isWardSoakRoll     ?? false,
-        wardSoakContext:     options.wardSoakContext     ?? null,
-        isAssensingRoll:     options.isAssensingRoll    ?? false,
-        isAuraReadingRoll:   options.isAuraReadingRoll  ?? false,
-        auraReadingContext:  options.auraReadingContext  ?? null,
-        isRammingRoll:       options.isRammingRoll      ?? false,
-        rammingContext:      options.rammingContext      ?? null,
-        isCrashRoll:         options.isCrashRoll         ?? false,
-        crashContext:        options.crashContext         ?? null,
-        isKnockdownRoll:     options.isKnockdownRoll     ?? false,
-        knockdownContext:    options.knockdownContext    ?? null,
-        isSoakRoll:          options.isSoakRoll         ?? false,
-        soakPayload:         options.soakPayload        ?? null,
-        isVehicleSoakRoll:     options.isVehicleSoakRoll    ?? false,
-        vehicleSoakContext:    options.vehicleSoakContext    ?? null,
-        isMatrixSoakRoll:        options.isMatrixSoakRoll        ?? false,
-        matrixSoakContext:       options.matrixSoakContext       ?? null,
-        isDeckerMatrixSoakRoll:  options.isDeckerMatrixSoakRoll  ?? false,
-        deckerMatrixSoakContext: options.deckerMatrixSoakContext ?? null,
-        isProgramRoll:           options.isProgramRoll           ?? false,
-        programContext:          options.programContext          ?? null,
-        isHackingActionRoll:     options.isHackingActionRoll     ?? false,
-        hackingActionContext:    options.hackingActionContext    ?? null,
-        barrierContext:          options.barrierContext          ?? null,
-        fallingContext:          options.fallingContext          ?? null,
-        escapeContext:           options.escapeContext           ?? null,
-        grenadeType:             options.grenadeType             ?? 'standard',
-        footerNote:              options.footerNote              ?? null,
-        karmaLog:                options.karmaLog                ?? [],
-      });
-      return successes;
+    // Physical dice: the player rolls at the table and types in the successes (Shift-click, or the
+    // "Physical dice" setting). Otherwise the first wave is rolled here.
+    let dice, ones, glitch, physical = null;
+    if (SR3EActor.physicalMode(options.physicalDice)) {
+      physical = await SR3EActor._promptPhysical(pool, effectiveTN, label, tn, woundDisplay);
+      if (physical === null) return null;
+      dice   = SR3EActor._buildPhysicalDice(pool, physical.successes);
+      ones   = physical.allOnes ? pool : 0;
+      glitch = physical.allOnes;
+    } else {
+      dice   = this._rollWave(pool, effectiveTN, /* isFirstWave */ true);
+      ones   = dice.filter(d => d.isOne).length;
+      glitch = (pool > 0 && ones === pool);
     }
-
-    const dice = this._rollWave(pool, effectiveTN, /* isFirstWave */ true);
-    const ones   = dice.filter(d => d.isOne).length;
-    const glitch = (pool > 0 && ones === pool);
 
     await this._postWaveCard({
       actorId:         this.id,
@@ -1978,6 +1921,7 @@ _prepareCharacter(sys, attr) {
       dice,
       ones,
       glitch,
+      ...(physical ? { physicalDice: true, physicalSuccesses: physical.successes } : {}),
       isWeaponRoll:          options.isWeaponRoll          ?? false,
       isMelee:               options.isMelee               ?? false,
       isAoE:                 options.isAoE                 ?? false,
@@ -2039,6 +1983,7 @@ _prepareCharacter(sys, attr) {
       karmaLog:              options.karmaLog              ?? [],
       blastFalloff:          options.blastFalloff          ?? 1,
     });
+    return physical ? physical.successes : undefined;
   }
 
   /**
@@ -2120,12 +2065,25 @@ _prepareCharacter(sys, attr) {
    * 💥 Roll explosions button, wave after wave, until every die is finished. A 7+ is always a big
    * deal. → { successes, ones, dice }
    */
-  static async rollInteractive(actor, pool, tn, label = '', { open = false } = {}) {
+  static async rollInteractive(actor, pool, tn, label = '', { open = false, physical = false } = {}) {
     pool = Math.max(1, pool | 0);
+    const who = label || actor?.name || 'Roll';
+    // Physical dice: ask for the result instead of rolling. Cancelling counts as 0 successes,
+    // since these flows can't be stopped half-way.
+    if (SR3EActor.physicalMode(physical)) {
+      if (open) {
+        const h = await SR3EActor._promptPhysicalOpen(pool, who);
+        return { successes: 0, ones: 0, dice: [{ index: 0, total: h, faces: [h], isOne: h === 1, needsExplosion: false, done: true, success: false, physical: true }] };
+      }
+      const t = Math.max(2, tn | 0);
+      const r = await SR3EActor._promptPhysical(pool, t, who) ?? { successes: 0, allOnes: false };
+      const dice = SR3EActor._buildPhysicalDice(pool, r.successes);
+      if (r.allOnes) dice.forEach(d => { d.isOne = true; });
+      return { successes: r.successes, ones: r.allOnes ? pool : 0, dice };
+    }
     // Open Test (no TN, SR3 p.40): every 6 explodes, so use an unreachable TN.
     tn   = open ? 1000 : Math.max(2, tn | 0);
     let dice = actor._rollWave(pool, tn, true);
-    const who = label || actor?.name || 'Roll';
     for (let wave = 1; wave <= 50; wave++) {
       const idx = dice.flatMap((d, i) => d.needsExplosion ? [i] : []);
       if (!idx.length) break;
@@ -2159,7 +2117,50 @@ _prepareCharacter(sys, attr) {
     };
   }
 
+  /**
+   * Physical dice: the player rolls real dice and types in the result. On when the roll was
+   * Shift-clicked (`flag`), when the click that started this action was a Shift-click (tracked in
+   * sr3e.js, so flows several steps deep follow it), or when this player turned on the
+   * "Physical dice" setting.
+   */
+  static physicalMode(flag = false) {
+    if (flag || SR3EActor._physicalIntent) return true;
+    try { return !!game.settings.get('The2ndChumming3e', 'physicalDice'); } catch { return false; }
+  }
+  static _physicalIntent = false;
+
+  /** Ask for an Open Test's result: the highest die total, explosions added (SR3 p.40). */
+  static async _promptPhysicalOpen(pool, label) {
+    let total = 0;
+    await foundry.applications.api.DialogV2.wait({
+      window: { title: `${label} — Physical Dice` },
+      content: `
+        <div style="padding:8px 0">
+          <p>Open Test — Pool: <strong>${pool}</strong> dice. Every 6 rolls again and adds on.</p>
+          <label style="display:flex;align-items:center;gap:8px">
+            Highest die total:
+            <input type="number" id="phys-open" value="1" min="1" style="width:60px" autofocus/>
+          </label>
+        </div>`,
+      buttons: [{
+        label: 'Confirm', action: 'confirm', default: true,
+        callback: (_e, _b, dlg) => { total = Math.max(1, parseInt(dlg.element.querySelector('#phys-open')?.value) || 1); },
+      }],
+    });
+    return total;
+  }
+
+  /** The number of successes only; see _promptPhysical. */
   static async _promptPhysicalSuccesses(pool, tn, label, baseTN = tn, woundPenalty = 0) {
+    const r = await SR3EActor._promptPhysical(pool, tn, label, baseTN, woundPenalty);
+    return r === null ? null : r.successes;
+  }
+
+  /**
+   * Ask a player rolling real dice for their result: { successes, allOnes } or null if cancelled.
+   * "Every die showed 1" is the Rule of One (SR3 p.38).
+   */
+  static async _promptPhysical(pool, tn, label, baseTN = tn, woundPenalty = 0) {
     const woundNote = woundPenalty > 0
       ? `<div style="font-size:11px;color:var(--sr-amber);margin-bottom:8px">⚡ TN modifiers: Wound +${woundPenalty} (base ${baseTN} → ${tn})</div>`
       : '';
@@ -2172,8 +2173,11 @@ _prepareCharacter(sys, attr) {
           ${woundNote}
           <label style="display:flex;align-items:center;gap:8px">
             Successes:
-            <input type="number" id="phys-successes" value="0" min="0" max="${pool * 5}"
+            <input type="number" id="phys-successes" value="0" min="0" max="${pool}"
                    style="width:60px" autofocus/>
+          </label>
+          <label style="display:flex;align-items:center;gap:8px;margin-top:6px;font-size:12px">
+            <input type="checkbox" id="phys-ones"/> Every die showed 1 (Rule of One, SR3 p.38)
           </label>
         </div>`,
       buttons: [
@@ -2182,7 +2186,9 @@ _prepareCharacter(sys, attr) {
           action: 'confirm',
           default: true,
           callback: (_e, _b, dlg) => {
-            successes = parseInt(dlg.element.querySelector('#phys-successes')?.value) || 0;
+            const allOnes = !!dlg.element.querySelector('#phys-ones')?.checked;
+            const n = Math.min(pool, Math.max(0, parseInt(dlg.element.querySelector('#phys-successes')?.value) || 0));
+            successes = { successes: allOnes ? 0 : n, allOnes };
           },
         },
         { label: 'Cancel', action: 'cancel' },
@@ -4069,7 +4075,7 @@ _prepareCharacter(sys, attr) {
     if (!atk || !def) return;
 
     let atkDice, defDice;
-    if (physicalDice) {
+    if ((physicalDice = SR3EActor.physicalMode(physicalDice))) {
       const atkSuccesses = await SR3EActor._promptPhysicalSuccesses(atkPool, atkTN, `⚔ ${atk.name} attacks`);
       if (atkSuccesses === null) { btn.disabled = false; btn.textContent = 'Roll!'; return; }
       const defSuccesses = await SR3EActor._promptPhysicalSuccesses(defPool, defTN, `⚔ ${def.name} defends`);
@@ -4432,7 +4438,7 @@ _prepareCharacter(sys, attr) {
     const label    = `🎯 ${targetActor.name} dodges`;
 
     let dice, ones, glitch;
-    if (physicalDice) {
+    if ((physicalDice = SR3EActor.physicalMode(physicalDice))) {
       const successes = await SR3EActor._promptPhysicalSuccesses(dodgeDice, DODGE_TN, label);
       if (successes === null) return;
       dice = SR3EActor._buildPhysicalDice(dodgeDice, successes); ones = 0; glitch = false;
@@ -4667,7 +4673,7 @@ _prepareCharacter(sys, attr) {
     const label       = `🛡 ${actor.name} resists`;
 
     let dice, ones, glitch;
-    if (physicalDice) {
+    if ((physicalDice = SR3EActor.physicalMode(physicalDice))) {
       const successes = await SR3EActor._promptPhysicalSuccesses(pool, effectiveTN, label);
       if (successes === null) { btn.disabled = false; btn.textContent = 'Roll Soak'; return; }
       dice = SR3EActor._buildPhysicalDice(pool, successes); ones = 0; glitch = false;
@@ -5205,7 +5211,7 @@ _prepareCharacter(sys, attr) {
 
     const rollLabel = `🛡 ${defender.name} — Spell Defense vs ${sc.spellName} [F${force}]`;
 
-    if (physicalDice) {
+    if ((physicalDice = SR3EActor.physicalMode(physicalDice))) {
       const successes = await SR3EActor._promptPhysicalSuccesses(poolAvail, force, rollLabel);
       if (successes === null) { btn.disabled = false; btn.textContent = `🛡 Roll Spell Defense`; return; }
       await defender.useSpellDefenseDice(poolAvail);
@@ -5517,7 +5523,7 @@ _prepareCharacter(sys, attr) {
     const label       = `⚡ ${actor.name} resists drain`;
 
     let dice, ones, glitch;
-    if (physicalDice) {
+    if ((physicalDice = SR3EActor.physicalMode(physicalDice))) {
       const successes = await SR3EActor._promptPhysicalSuccesses(pool, effectiveTN, label);
       if (successes === null) { btn.disabled = false; btn.textContent = 'Roll Drain'; return; }
       dice = SR3EActor._buildPhysicalDice(pool, successes); ones = 0; glitch = false;
@@ -5747,7 +5753,7 @@ _prepareCharacter(sys, attr) {
     let score;
     let cardContent;
 
-    if (options.physicalDice) {
+    if (SR3EActor.physicalMode(options.physicalDice)) {
       let entered = null;
       await foundry.applications.api.DialogV2.wait({
         window: { title: `⚡ Initiative — ${this.name}` },
@@ -6240,7 +6246,7 @@ _prepareCharacter(sys, attr) {
     if (!atk || !def) return;
 
     let atkDice, defDice;
-    if (physicalDice) {
+    if ((physicalDice = SR3EActor.physicalMode(physicalDice))) {
       const atkSuccesses = await SR3EActor._promptPhysicalSuccesses(atkPool, atkTN, `✦ ${atk.name} — Astral Combat`);
       if (atkSuccesses === null) { btn.disabled = false; btn.textContent = 'Roll!'; return; }
       const defSuccesses = await SR3EActor._promptPhysicalSuccesses(defPool, defTN, `✦ ${def.name} — Astral Combat`);
@@ -6420,7 +6426,7 @@ _prepareCharacter(sys, attr) {
     const label       = `✦ ${actor.name} resists astral damage`;
 
     let dice, ones, glitch;
-    if (physicalDice) {
+    if ((physicalDice = SR3EActor.physicalMode(physicalDice))) {
       const successes = await SR3EActor._promptPhysicalSuccesses(pool, effectiveTN, label);
       if (successes === null) { btn.disabled = false; btn.textContent = 'Roll to Resist'; return; }
       dice = SR3EActor._buildPhysicalDice(pool, successes); ones = 0; glitch = false;
@@ -6941,7 +6947,7 @@ _prepareCharacter(sys, attr) {
 
   static async handleContestedRoll(btn, physicalDice = false) {
     const ctx         = JSON.parse(btn.dataset.payload);
-    const usePhysical = physicalDice || (ctx.physicalDice ?? false);
+    const usePhysical = SR3EActor.physicalMode(physicalDice || (ctx.physicalDice ?? false));
     const card        = btn.closest('.sr-melee-card');
 
     btn.disabled    = true;
@@ -8423,9 +8429,7 @@ _prepareCharacter(sys, attr) {
     const tallyAdd  = hHits + probeHits;
     if (tallyAdd > 0) await deckerActor.orthoAddTally(tallyAdd, ctx.opName);
 
-    const _dice = r => r.dice.map(d =>
-      `<span class="chase-die${d.success ? ' chase-die-best' : ''}">${d.total}</span>`
-    ).join('');
+    const _dice = r => SR3EActor._orthoDiceHtml(r);
 
     const result = won
       ? `<div class="sr-staging-result" style="color:var(--sr-green)">✓ Success — ${ctx.deckerName} wins by ${dHits - hHits} (${dHits} vs ${hHits})</div>`
@@ -8495,6 +8499,7 @@ _prepareCharacter(sys, attr) {
   }
 
   static _orthoDiceHtml(r) {
+    if (r.dice?.[0]?.physical) return `<span class="sr-phys-summary">📋 ${r.successes} success${r.successes === 1 ? '' : 'es'} entered</span>`;
     return r.dice.map(d => `<span class="chase-die${d.success ? ' chase-die-best' : ''}">${d.total}</span>`).join('');
   }
 

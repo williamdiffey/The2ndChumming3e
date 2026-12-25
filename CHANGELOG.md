@@ -6,9 +6,42 @@ reference** instead of blocking.
 
 Changes are numbered within each version, so they can be referred to as e.g. "0.5.0 #14".
 
+## [0.5.1] — 2026-12-25 — Physical dice everywhere
+
+Needs a **full Foundry restart** (new client setting, version bump).
+
+### Added
+1. **Physical dice setting** (Configure Settings → System → Physical dice): a per-player setting.
+   With it on, every roll that player makes asks for the successes they rolled at the table instead
+   of rolling. Other players are unaffected.
+2. **Shift-click reaches every roll.** The Shift-click that starts an action now carries through
+   all of its rolls, however many steps in. Before, only the older character rolls supported it:
+   - **Newly covered:** the 💥 dice-window flows (MIJI and the other electronic-warfare tests,
+     wards, the Chase Scene's Open Test, the IC's defence against a Defragged program), all of the
+     Orthodox Matrix (System Tests, cybercombat, maneuvers, Medic, IC effects, worms, the Fading,
+     programming, Comprehension, UV jack-out, black IC and simsense overload), data searches, and
+     Matrix Defragged cybercombat.
+   - **Clicks inside dialogs** and on the map (aiming a grenade) keep the action's choice; the next
+     click that starts something sets it again.
+3. **Rule of One with physical dice:** the result dialog has an "Every die showed 1" box (CR 38),
+   so the Rule of One, its +2 drain TN (CR 182) and the Karma "avoid the disaster" option work with
+   real dice too.
+4. **Open Tests with physical dice** ask for the highest die total (CR 40), so car chases work with
+   real dice.
+
+### Changed
+5. **Typed-in results** show as "📋 N successes entered" on MIJI, ward and Orthodox Matrix cards,
+   instead of made-up dice faces.
+6. The Physical Dice dialog caps successes at the dice in the pool.
+
+### Documentation
+7. **README** rewritten for 0.5.0, with a Physical dice section.
+8. **MIT License** added (`LICENSE`).
+9. `TESTING.md` section 30 and browser tests `specs/physical.mjs` (6 tests).
+
 ## [0.5.0] — 2026-12-22 — Rules-accuracy pass
 
-**Not yet tested in Foundry.** Work through `TESTING.md`. Needs a **full Foundry restart** (version
+Needs a **full Foundry restart** (version
 bump, new world setting, data-model change, new compendiums). **Back up your worlds first:** some
 changes convert world data the first time the GM logs in (see Breaking).
 

@@ -316,7 +316,7 @@ export class SR3EWard {
     const atkRes = await SR3EWard._resolveRoll(attacker, Math.max(1, grade * 2), Math.max(2, ward.system.force), `${attacker?.name ?? 'Initiate'} fools the ward`);
     const wardRes = await SR3EWard._resolveRoll(ward, Math.max(1, ward.system.force), Math.max(2, grade), `${ward.name} resists`);
 
-    const _dice = (r) => r.dice.map(d => `<span class="chase-die${d.success ? ' chase-die-best' : ''}">${d.total}</span>`).join('');
+    const _dice = (r) => game.sr3e.SR3EActor._orthoDiceHtml(r);
     const won = atkRes.successes > wardRes.successes;
     const outcome = won
       ? `<div class="sr-staging-result">✨ ${attacker.name} slips past ${ward.name} undetected.</div>`

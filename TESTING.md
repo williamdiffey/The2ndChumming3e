@@ -457,3 +457,15 @@ Both Matrix rulesets: the compendium is in the **Characters** folder.
 - [ ] 🌐 **29a.** In a Matrix Defragged world, open **Matrix Contacts**: Decker, Deckmeister, Info Broker, Otaku, Researcher, Security Sysop, Software Pirate, Telecommuting Wage Slave. Drag in **Info Broker**: Computer 4 with Search Operations +3, an Ares Predator II, Notes give Karma Pool 2 / Professional Rating 2 and Hacking Pool 4 (6). **Decker** reads B3 Q5 S3 I7 W5 C3, Essence 3.9, Initiative 6 + 1D6, Combat Pool 8; **Deckmeister** Essence 4.23 (cybereyes carry 0.5 Essence of options free); **Otaku** has the five channels and wears the lined coat; **Security Sysop**'s Small Unit Tactics is Active.
 - [ ] 🌐 **29b.** In an Orthodox world the same compendium opens and the Decker still has Initiative 6 + 1D6.
 - [ ] **29c.** Skim the contacts against the book for anything that reads oddly.
+
+## 30. Physical dice (setting and Shift-click)
+**Restart Foundry first** (new client setting).
+
+- [ ] 🌐 **30a.** Configure Settings → System → tick **Physical dice**. Roll an attribute from the sheet: a "Physical Dice" dialog asks for successes; enter 3 and the card says "📋 3 successes entered". Another player's rolls are unaffected. Untick it afterwards.
+- [ ] 🌐 **30b.** In the same dialog tick **Every die showed 1**: the card shows the Rule of One (CR 38). On a Sorcery Test the drain TN goes up by 2.
+- [ ] 🌐 **30c.** With the setting on, a MIJI contest, a ward test or an Orthodox System Test asks for each side's successes, and no 💥 window opens.
+- [ ] 🌐 **30d.** With the setting on, a Chase Scene Open Test asks for the highest die total.
+- [ ] 🌐 **30e.** Setting off: **Shift-click** the 🔎 Data search button (or an Orthodox Matrix action), then confirm its dialog with a normal click: the roll still asks for successes. The next normal click on a roll button rolls on screen again.
+- [ ] 🌐 **30f.** Matrix Defragged: **Shift-click** Roll on a cybercombat card: it asks the attacker's then the defender's successes, and the result card compares them.
+- [ ] **30g.** Look over the Physical Dice dialogs and the "successes entered" cards for layout and readability.
+

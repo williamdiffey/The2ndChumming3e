@@ -251,6 +251,16 @@ Hooks.once('init', () => {
     default: false,
   });
 
+  // Physical dice: this player's rolls ask for the successes they rolled at the table.
+  game.settings.register('The2ndChumming3e', 'physicalDice', {
+    name: 'Physical dice',
+    hint: 'Every roll you make asks how many successes you rolled with real dice, instead of rolling for you. This setting is just for you; other players choose their own. Without it, Shift-click a roll button to do this for one roll.',
+    scope: 'client',
+    config: true,
+    type: Boolean,
+    default: false,
+  });
+
   // GM Threat Clocks — persisted shared state, edited via game.sr3e.SR3EClocks.open().
   game.settings.register('The2ndChumming3e', 'clocks', {
     scope: 'world',
@@ -270,6 +280,17 @@ Hooks.on('updateSetting', setting => {
 });
 
 // Auto-create GM utility macros on first load
+// Physical dice by Shift-click: remember whether the click that started an action was a
+// Shift-click, so every roll in that action asks for the player's own result, however many steps
+// in (SR3EActor.physicalMode). Clicks inside dialogs, which carry an action on, and on the map
+// (aiming a grenade) don't change it; the next click that starts something does.
+document.addEventListener('click', ev => {
+  const t = ev.target;
+  if (!(t instanceof Element) || t.closest('.application.dialog, #board, canvas')) return;
+  if (!t.closest('button, a, [data-action], .rollable, .control-icon, .macro, .slot')) return;
+  SR3EActor._physicalIntent = !!ev.shiftKey;
+}, true);
+
 Hooks.once('ready', async () => {
   // Karma lock broadcasts from other clients (see _lockKarma).
   game.socket?.on('system.The2ndChumming3e', data => {
@@ -2598,7 +2619,7 @@ Hooks.on('renderChatMessageHTML', (message, html, _data) => {
       event.preventDefault();
       event.stopPropagation();
       if (!_claimBtn(btn, mid, 'ccroll', i)) return;
-      await SR3EActor.handleCybercombatRoll(btn);
+      await SR3EActor.handleCybercombatRoll(btn, event.shiftKey);
     });
   });
 
