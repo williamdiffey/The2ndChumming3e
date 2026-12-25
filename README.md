@@ -2,7 +2,7 @@
 
 An unofficial **Foundry VTT v14** system for **Shadowrun, Third Edition**, built to the books.
 
-Every rule it runs has been checked against the rulebooks, and every button shows the page it comes from. It handles the arithmetic: target numbers, dice pools, staging, drain, recoil, range, initiative passes. You and your players still make every call that matters, and you still roll every exploding six yourself.
+Every rule it runs has been checked against the rulebooks, and every button shows the page it comes from. It handles the arithmetic: target numbers, dice pools, staging, drain, recoil, range, initiative passes. You and your players still make every call that matters.
 
 ---
 
@@ -22,7 +22,7 @@ Every rule it runs has been checked against the rulebooks, and every button show
 ## The idea
 
 - **It shows its working.** Every roll card says which skill, attribute, pool and modifiers went into it, and why. If you're learning SR3 or brushing up, you can see the rules at work. You'll still need to know the basics.
-- **It nudges, it doesn't decide.** The system announces damage; the GM clicks the wound boxes. Where the book says something can't be done, you get a warning with the page number, not a locked button.
+- **It nudges, it doesn't decide.** The system announces damage; click a button to allocate it or not. Where the book says something can't be done, you get a warning with the page number, not a locked button.
 - **Everything is editable.** Every TN, pool and damage code can be changed before you roll. Houserules and odd situations never mean fighting the system.
 - **The dice stay exciting.** Sixes explode when *you* click the 💥 button, wave by wave. Fifteen successes in one silent click is no fun.
 - **Real dice welcome.** Shift-click a roll button to type in what you rolled at the table.
@@ -59,7 +59,7 @@ Every rule it runs has been checked against the rulebooks, and every button show
 - **Melee**: boxing-card opposed tests with reach, ties to the attacker, called shots, and **Full Defense** (CR 123–124).
 - **Grenades**: aim on the map, the grenade scatters, and blast falloff is worked out for everyone caught, the thrower included. There's also a Chunky Salsa calculator for confined spaces.
 - **Knockdown** (CR 124) and **Surprise** (CR 108–109). Surprise remembers who surprised whom and warns when someone acts against them.
-- **Martial arts** (CC 88–90): custom styles, with maneuvers as specialisations. Martial Arts *Knowledge* is never rolled in combat.
+- **Martial arts** (CC 88–90): custom styles, with maneuvers as specialisations. (knowledge bug fixed)
 - **Initiative**: SR3 passes or SR2 flat queue (your choice in settings), the full SR3 tie-break order, and an Action Tracker for the GM.
 - **Fast attacks**: the 🎯 Token HUD button fires any ready weapon or combat spell without opening the sheet. You can also drag weapons to the hotbar.
 
@@ -126,14 +126,14 @@ The sheet's **+ Add** buttons search these compendiums for you, so you can pick 
 
 ---
 
-## Not built yet
+## Still Outstanding
 
 - Racial reach for anything but trolls.
 - Dermal armour against flechette rounds (noted on the card, not applied).
 - Initiation, foci beyond weapon foci, and the rest of *Magic in the Shadows*.
 - From *Matrix*: cyberdeck construction, program options and bugs, and host and decker tricks.
 
-Ideas and bug reports are welcome on the [issue tracker](https://github.com/williamdiffey/The2ndChumming3e/issues). Please include the book page if it's a rules question.
+Ideas and bug reports are welcome on the [issue tracker](https://github.com/williamdiffey/The2ndChumming3e/issues). Please include the book page if it's a rules issue.
 
 ---
 
