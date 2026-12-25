@@ -25,7 +25,8 @@ Also breaking (the details are in each entry):
 
 ### Added
 2. **Rules Reference window:** the `rules-reference/` web page opens inside Foundry from the
-   character sheet: the 📖 button in its title bar, or "SR3 Rules Reference" in its ⋮ menu.
+   character sheet: the 📖 button in its title bar, or "SR3 Rules Reference" in its ⋮ menu. Links
+   inside it switch sections in the window.
 3. **Page-reference tooltips:** hovering a sheet button, chat-card button, GM tool, Token HUD button or
    Action Tracker button shows its book page (e.g. "📖 CR 109"), added to any existing hover text.
    Matrix buttons follow the Matrix ruleset setting (MD or CR pages).

@@ -29,6 +29,14 @@ export class SR3ERulesReference extends foundry.applications.api.ApplicationV2 {
   // Foundry serves .html files from a package folder as text/plain (v14), so pointing the iframe
   // at index.html shows its source code. Fetch the page, add a <base> pointing at its folder (so
   // its scripts, styles and data fetches still resolve) and load it from an HTML blob instead.
+  // The <base> would also send the page's in-page links ("#rigging") to the raw index.html, which
+  // shows blank: a capture-phase click handler keeps them as hash changes in the blob document.
+  static HASH_LINKS = `<script>document.addEventListener('click', e => {
+    const a = e.target.closest && e.target.closest('a[href^="#"]');
+    if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    e.preventDefault();
+    location.hash = a.getAttribute('href').slice(1);
+  }, true);</script>`;
   static PAGE_DIR = 'systems/The2ndChumming3e/rules-reference/';
   static _blobUrl = null;
 
@@ -36,7 +44,7 @@ export class SR3ERulesReference extends foundry.applications.api.ApplicationV2 {
     if (SR3ERulesReference._blobUrl) return SR3ERulesReference._blobUrl;
     const dir  = new URL(foundry.utils.getRoute(SR3ERulesReference.PAGE_DIR), window.location.href).href.replace(/\/?$/, '/');
     const html = await (await fetch(dir + 'index.html')).text();
-    const withBase = html.replace(/<head([^>]*)>/i, `<head$1><base href="${dir}">`);
+    const withBase = html.replace(/<head([^>]*)>/i, `<head$1><base href="${dir}">${SR3ERulesReference.HASH_LINKS}`);
     SR3ERulesReference._blobUrl = URL.createObjectURL(new Blob([withBase], { type: 'text/html' }));
     return SR3ERulesReference._blobUrl;
   }

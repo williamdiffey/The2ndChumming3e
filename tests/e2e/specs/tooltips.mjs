@@ -112,6 +112,16 @@ describe('Page-reference tooltips and the Rules Reference window', () => {
     await frame.locator('#main', { hasText: 'Jacked-in rigger (VCR)' }).waitFor({ timeout: 10_000 });
     const main = await frame.locator('#main').innerText();
     assert.match(main, /Jacked-in rigger \(VCR\)\s*[-−]VCR rating; [-−]\(VCR x 2\) in combat/);
+    // In-page links switch section inside the window (they used to load the raw page: blank).
+    const before = await frame.locator('#main').innerText();
+    await frame.locator('#nav a[href="#home"]').click();
+    await frame.locator('#main').filter({ hasNotText: 'Jacked-in rigger (VCR)' }).waitFor({ timeout: 10_000 });
+    assert.notEqual(await frame.locator('#main').innerText(), before);
+    await frame.locator('#nav a[href="#rigging"]').click();
+    await frame.locator('#q').waitFor({ state: 'visible', timeout: 5_000 });
+    const href = await page.locator('iframe[title="Shadowrun 3e reference"]').evaluate(f => f.contentWindow.location.href);
+    assert.match(href, /^blob:.*#rigging$/, `the window stays on the reference page: ${href}`);
+    assert.ok((await frame.locator('#main').innerText()).length > 50, 'the Rigging section has content');
   });
 
   test('20f: the combat tracker Action Tracker buttons show CR 105–107 (the Token HUD needs the canvas)', async () => {
