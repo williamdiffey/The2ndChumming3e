@@ -158,4 +158,4 @@ Ideas and bug reports are welcome on the [issue tracker](https://github.com/will
 
 **The Matrix Defragged** is a Shadowrun 3rd Edition Matrix supplement, available at [DriveThruRPG](https://www.drivethrurpg.com/en/product/481686/the-matrix-defragged). The Defragged Matrix rules here are based on it, and all rights to it belong to its author(s) and publisher.
 
-The original code, design and implementation of this system are released under the MIT License.
+The original code, design and implementation of this system are released under the [MIT License](LICENSE). It doesn't cover the Shadowrun material above, which isn't ours to license.
