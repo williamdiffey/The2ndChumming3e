@@ -1010,6 +1010,15 @@ The character sheet (`SR3EActorSheet`) renders its Matrix tab differently depend
   (crash/data/spawn/tape/disinfect), `orthoDatawormLogon()`; `orthoWormTN()` is added to the decker's
   System Test, attack, maneuver, Medic and icon-resistance TNs. One-off d6s use `SR3EActor._orthoD6`
   (rigged by the e2e harness).
+- Otaku (MTX 133–146): the character's flag `orthoOtaku` {on, path, grade, age, echoes}
+  (`actor.orthoOtaku()`, null if not one). `orthoLivingPersona()` (config.js and actor) gives the Living
+  Persona Table + echoes; `orthoSetLivingPersona()` writes it into `orthodoxDeck` (kept editable, so
+  ripper damage stays). Channels are Active skills in the **Otaku channels** category
+  (`orthoChannel(sub)`), used to prefill the System Test's utility modifier. Complex forms are program
+  items with the `complexForm` flag (no memory); read program ratings through `actor.orthoProgRating(p)`
+  (cyberadept +1). `orthoInterface()` returns hot for otaku; `orthoMatrixInit()` INT + 4D6/5D6.
+  Sprites and daemons are frame kinds (`ORTHO_FRAME_KINDS.sprite/daemon`, channels in the agent's flag
+  `orthoChannels`). `rollOrthodoxFading()`; `orthoSubmersionCost()`, `orthoFadingTest()` in config.js.
 - Orthodox program compendium: `scripts/macros/populate-odm-programs.js` is the source (book text
   paraphrased with a page per entry, ids `sr3eodmprog000NN`); rebuild it in the test Foundry and copy
   `packs/sr3e-odm-programs` back with an empty LOCK.

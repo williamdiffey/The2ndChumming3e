@@ -401,3 +401,18 @@ bump, new world setting, data-model change).
     at the end of each Combat Turn until it crashes, a tapeworm against each finished download, and a
     ringworm's change to the icon. Deathworms add half their rating to every persona test, attacks
     and resistance included. 🧹 Disinfect rolls Computer against MPCP + worm rating − Disinfect.
+114. **Otaku (MTX 133–146):** the Orthodox Matrix tab has an Otaku box. Ticked, it sets the path
+    (cyberadept or technoshaman), submersion grade, age and echoes, and shows the living persona
+    worked out from the Living Persona Table and the echoes (each echo stops at its limit); ↻ Set
+    copies it into the persona fields. Otaku count as a hot ASIST with Matrix Reaction = Intelligence
+    and 4D6 Initiative (5D6 with Overclock), get Detection Factor +1 (+1 more with Ghosting), and the
+    Neurofilter echo works as an ICCM filter. A new skill category, Otaku channels (Access, Control,
+    Index, Files, Slave, linked to Willpower), fills the System Test's utility modifier with the
+    subsystem's channel (+1 for technoshamans). Programs can be marked as complex forms: no memory,
+    and a cyberadept's count 1 higher. Worms have no effect on otaku, gray IC damage also fills the
+    Stun track, and ripper damage to the living persona notes how it heals and what a crash costs.
+    The next submersion's Karma cost is shown, and a 🌗 Fading Test button appears from age 21.
+115. **Sprites and daemons (MTX 141–142, 145):** two new frame kinds on the frame sheet. Their persona
+    points also buy the five channels (none above the controlling otaku's), they carry complex forms,
+    and they cost the otaku Good Karma equal to their core rating. Daemons get a Hacking Pool equal to
+    their core rating and need the Daemon Summoning echo.

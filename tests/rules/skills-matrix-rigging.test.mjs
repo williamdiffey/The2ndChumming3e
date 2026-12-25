@@ -180,3 +180,70 @@ test('MTX 92–94: worms — size multipliers; deathworms add rating ÷ 2 (round
   assert.equal(orthoDeathwormMod([{ type: 'Deathworm', rating: 5 }, { type: 'Deathworm', rating: 4 }, { type: 'Crashworm', rating: 6 }]), 4);
   assert.equal(orthoDeathwormMod([]), 0);
 });
+
+test('MTX 137, 144–145: the living persona comes from the Mental attributes; echoes stop at their limits', () => {
+  const { orthoLivingPersona } = config;
+  // INT 6, WIL 5, CHA 4: MPCP ⌈15/3⌉ = 5, Bod = WIL 5, Evasion = INT 6, Masking ⌈9/2⌉ = 5,
+  // Sensor = INT 6, Reaction = INT 6, Hardening ⌈5/2⌉ = 3, I/O 600 Mp, 4D6 Initiative.
+  const lp = orthoLivingPersona({ int: 6, wil: 5, cha: 4 });
+  assert.deepEqual([lp.mpcp, lp.bod, lp.evasion, lp.masking, lp.sensor, lp.reaction, lp.hardening, lp.ioSpeed, lp.initDice],
+    [5, 5, 6, 5, 6, 6, 3, 600, 4]);
+  // Overclock: 5D6. Improved Hardening can't pass Willpower; Improved Persona can't pass MPCP × 1.5.
+  const up = orthoLivingPersona({ int: 6, wil: 5, cha: 4, echoes: { overclock: true, hardening: 4, evasion: 3, io: 9 } });
+  assert.equal(up.initDice, 5);
+  assert.equal(up.hardening, 5);          // 3 + 4 = 7, capped at WIL 5
+  assert.equal(up.evasion, 7);            // 6 + 3 = 9, capped at ⌊5 × 1.5⌋ = 7
+  assert.equal(up.ioSpeed, 1200);         // 600 + 900, capped at INT × 200
+  assert.equal(up.warnings.length, 3);
+  // Improved MPCP raises the cap for the persona attributes.
+  assert.equal(orthoLivingPersona({ int: 6, wil: 5, cha: 4, echoes: { mpcp: 1, evasion: 3 } }).evasion, 9);
+});
+
+test('MTX 143, 146: submersion costs grade × 2 + 10 Karma; the Fading Test is grade + 1 dice vs 5 + years past 21', () => {
+  const { orthoSubmersionCost, orthoFadingTest } = config;
+  assert.equal(orthoSubmersionCost(3), 16);
+  assert.deepEqual(orthoFadingTest(2, 24), { dice: 3, tn: 8 });
+  assert.deepEqual(orthoFadingTest(0, 21), { dice: 1, tn: 5 });
+});
+
+test('MTX 136–139: otaku channels are Active skills; an otaku is hot, DF +1 (Ghosting +1), INT Reaction and 4D6', () => {
+  assert.equal(skillTypeForCategory('Otaku channels'), 'active');
+  const otaku = makeActor(SR3EActor, {
+    attrs: { intelligence: 6, willpower: 5, charisma: 4 },
+    items: [skill('Index', 5, { category: 'Otaku channels' }), skill('Access', 3, { category: 'Otaku channels' })],
+    system: { orthodoxDeck: { mccp: 5, masking: 5 } },
+    flags: { The2ndChumming3e: { orthoOtaku: { on: true, path: 'technoshaman', grade: 1, echoes: { ghosting: true } },
+                                 orthoInterface: { asist: 'cold' } } },
+  });
+  assert.equal(otaku.orthoChannel('index'), 5);
+  assert.equal(otaku.orthoChannel('slave'), 0);
+  assert.equal(otaku.orthoInterface().asist, 'hot');              // a living persona counts as hot ASIST
+  assert.equal(otaku.system.derived.orthodoxHackingPool, 3);     // ⌊(6 + 5) ÷ 3⌋, not zeroed by the cold flag
+  assert.equal(otaku.orthoDetectionFactor(), 3 + 1 + 1);         // ⌈5/2⌉ + otaku + Ghosting
+  const mi = otaku.orthoMatrixInit();
+  assert.deepEqual([mi.reaction, mi.dice], [6, 4]);
+});
+
+test('MTX 137: a cyberadept\'s complex forms count 1 higher; ordinary programs don\'t', () => {
+  const cf  = item('program', 'Attack-M', { rating: 5 }, { flags: { The2ndChumming3e: { complexForm: true } } });
+  const prg = item('program', 'Armor', { rating: 4 });
+  const adept = makeActor(SR3EActor, { items: [cf, prg], flags: { The2ndChumming3e: { orthoOtaku: { on: true, path: 'cyberadept' } } } });
+  const shaman = makeActor(SR3EActor, { items: [cf, prg], flags: { The2ndChumming3e: { orthoOtaku: { on: true, path: 'technoshaman' } } } });
+  assert.equal(adept.orthoProgRating(cf), 6);
+  assert.equal(adept.orthoProgRating(prg), 4);
+  assert.equal(shaman.orthoProgRating(cf), 5);
+});
+
+test('MTX 141–142, 145: sprites and daemons — persona points cover channels, no channel above the otaku\'s', () => {
+  const { orthoFrameCheck } = config;
+  // Sprite core 4: 12 Persona Points, 16 Frame Points, size 4² × 5 = 80, at most 4D6.
+  const s = orthoFrameCheck({ kind: 'sprite', core: 4, persona: { bod: 2, evasion: 3, masking: 3, sensor: 2 },
+    channels: { index: 3 }, pilot: 3, extraInitDice: 1, payload: 7, otakuChannels: { index: 2 } });
+  assert.deepEqual([s.personaPts, s.personaUsed, s.framePts, s.frameUsed, s.size, s.initDice, s.hackPool], [12, 13, 16, 16, 80, 2, 0]);
+  assert.ok(s.warnings.some(w => /Persona attributes and channels total 13/.test(w)));
+  assert.ok(s.warnings.some(w => /Index channel 3 is over the otaku's own 2/.test(w)));
+  // Daemon core 5: 25 Persona Points, 30 Frame Points, size 5² × 10, Hacking Pool = core, 5D6 max.
+  const d = orthoFrameCheck({ kind: 'daemon', core: 5, extraInitDice: 5 });
+  assert.deepEqual([d.personaPts, d.framePts, d.size, d.hackPool], [25, 30, 250, 5]);
+  assert.ok(d.warnings.some(w => /6D6 Initiative is over the 5D6 a daemon/.test(w)));
+});

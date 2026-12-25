@@ -1,4 +1,4 @@
-import { SR3E, getSpecializationsForSkill, skillTypeForCategory } from '../config.js';
+import { SR3E, getSpecializationsForSkill, skillTypeForCategory, ORTHO_ECHOES, ORTHO_CHANNELS, orthoSubmersionCost } from '../config.js';
 import { SR3ERulesReference } from '../SR3ERulesReference.js';
 
 /**
@@ -85,6 +85,9 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
         setOrthoAlertLevel:        SR3EActorSheet._onSetOrthoAlertLevel,
         setOrthoHost:              SR3EActorSheet._onSetOrthoHost,
         orthoWormInfect:           SR3EActorSheet._onOrthoWormInfect,
+        orthoSetLivingPersona:     SR3EActorSheet._onOrthoSetLivingPersona,
+        orthoFading:               SR3EActorSheet._onOrthoFading,
+        toggleComplexForm:         SR3EActorSheet._onToggleComplexForm,
         orthoWormEffect:           SR3EActorSheet._onOrthoWormEffect,
         clearOrthoHost:            SR3EActorSheet._onClearOrthoHost,
         rollOrthodoxSystemTest:    SR3EActorSheet._onRollOrthodoxSystemTest,
@@ -150,6 +153,18 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
     this._syncDuplicateInputs();
     this._wireOrthodoxProgramRatings();
     this._wireOrthodoxInterface();
+    this._wireOrthodoxOtaku();
+  }
+
+  /** Otaku settings (path, grade, age, echoes) live in the orthoOtaku flag (MTX 133–146). */
+  _wireOrthodoxOtaku() {
+    this.element?.querySelectorAll('[data-action-change="orthoOtaku"]').forEach(el => {
+      el.addEventListener('change', async ev => {
+        ev.stopPropagation();
+        const v = el.type === 'checkbox' ? el.checked : el.type === 'number' ? Math.max(0, parseInt(el.value) || 0) : el.value;
+        await this.actor.update({ [`flags.The2ndChumming3e.orthoOtaku.${el.dataset.key}`]: v });
+      });
+    });
   }
 
   /** Hot/cold ASIST, pure DNI and ICCM live in a flag (MTX 18–21), outside the form data. */
@@ -1924,6 +1939,7 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
           <span class="derived-value">${matrixReaction} + ${initDice}d6</span>
         </div>
       </div>
+      ${iface.otaku ? `<div style="font-size:11px;color:var(--sr-muted);margin-bottom:6px">Living persona: counts as a hot ASIST; Matrix Reaction ${matrixReaction} (Intelligence${matrixReaction !== intl ? ' + echoes' : ''}), ${initDice}D6 Initiative; no cyberware, bioware or DNI bonuses${iface.iccm ? '; Neurofilter works as an ICCM filter' : ''} (MTX 137–138, 145).</div>` : `
       <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;font-size:12px;margin-bottom:6px">
         <label data-tooltip="Hot ASIST gives Hacking Pool and Response Increase but lets lethal black IC kill; cold ASIST is legal and turns lethal black IC into Stun (MTX 18–19)">ASIST:
           <select data-action-change="orthoInterface" data-key="asist" style="margin-left:4px">
@@ -1934,8 +1950,9 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
           <input type="checkbox" data-action-change="orthoInterface" data-key="dni" ${iface.dni ? 'checked' : ''}> Pure DNI</label>
         <label data-tooltip="ICCM biofeedback filter: −2 TN to jack out under black IC; resist black IC with Body or Willpower, whichever does better (MTX 21)">
           <input type="checkbox" data-action-change="orthoInterface" data-key="iccm" ${iface.iccm ? 'checked' : ''}> ICCM filter</label>
-      </div>
-      ${(mi.resp > 0 || mi.dni || iface.dni || (iface.asist === 'cold' && resp > 0)) ? `<div style="font-size:11px;color:var(--sr-muted);margin-bottom:8px">
+      </div>`}
+      ${this._orthodoxOtakuBlock(actor)}
+      ${!iface.otaku && (mi.resp > 0 || mi.dni || iface.dni || (iface.asist === 'cold' && resp > 0)) ? `<div style="font-size:11px;color:var(--sr-muted);margin-bottom:8px">
         Matrix Reaction: ${mi.srcName} ${mi.src}${mi.resp ? ` + Response ${mi.resp}×2` : ''}${mi.dni ? ' + 2 (hot ASIST, pure DNI)' : ''} = ${matrixReaction}; ${initDice}d6 initiative dice${respWarn}
         ${iface.asist === 'cold' && resp > 0 ? '<br>Cold ASIST: Response Increase and Hacking Pool don\'t apply (MTX 18, 26).' : ''}
       </div>` : ''}
@@ -2018,12 +2035,75 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
     </div>`;
   }
 
+  /**
+   * Otaku (Shadowrun Matrix p.133–146): path, submersion grade, age, echoes, channels and the
+   * living persona. "Set" copies the Living Persona Table into the persona fields above.
+   */
+  _orthodoxOtakuBlock(actor) {
+    if (actor.type !== 'character') return '';
+    const f  = actor.getFlag('The2ndChumming3e', 'orthoOtaku') ?? {};
+    const ot = actor.orthoOtaku?.();
+    const toggle = `<label style="font-size:12px" data-tooltip="Otaku use a living persona, channels and complex forms instead of a cyberdeck (MTX 133–146)">
+      <input type="checkbox" data-action-change="orthoOtaku" data-key="on" ${ot ? 'checked' : ''}> Otaku</label>`;
+    if (!ot) return `<div style="margin-bottom:8px">${toggle}</div>`;
+    const e   = ot.echoes ?? {};
+    const lp  = actor.orthoLivingPersona();
+    const ch  = actor.orthoChannels();
+    const d   = actor.system.orthodoxDeck ?? {};
+    const differs = ['mccp:mpcp', 'bod', 'evasion', 'masking', 'sensor', 'hardening'].some(k => {
+      const [dk, lk] = k.includes(':') ? k.split(':') : [k, k];
+      return (d[dk] ?? 0) !== lp[lk];
+    });
+    const n = (key, val, max = 20) => `<input type="number" data-action-change="orthoOtaku" data-key="${key}" value="${val ?? 0}" min="0" max="${max}" style="width:40px;text-align:center">`;
+    const inc = ORTHO_ECHOES.incremental.map(x => `<label data-tooltip="${x.note} (MTX 144–145)" style="white-space:nowrap">${x.label} ${n(`echoes.${x.key}`, e[x.key])}</label>`).join('');
+    const sta = ORTHO_ECHOES.static.map(x => x.count
+      ? `<label data-tooltip="${x.note} (MTX 145–146)" style="white-space:nowrap">${x.label} ${n(`echoes.${x.key}`, e[x.key], 9)}</label>`
+      : `<label data-tooltip="${x.note} (MTX 145–146)" style="white-space:nowrap"><input type="checkbox" data-action-change="orthoOtaku" data-key="echoes.${x.key}" ${e[x.key] ? 'checked' : ''}> ${x.label}</label>`).join('');
+    const echoCount = ORTHO_ECHOES.incremental.reduce((s, x) => s + (parseInt(e[x.key]) || 0), 0)
+      + ORTHO_ECHOES.static.reduce((s, x) => s + (x.count ? (parseInt(e[x.key]) || 0) : e[x.key] ? 1 : 0), 0);
+    const chans = ORTHO_CHANNELS.map(c => `${c[0].toUpperCase()}${c.slice(1)} ${ch[c]}`).join(' · ');
+    return `<div style="margin-bottom:8px;padding:6px 8px;border:1px solid #7a3fc2;border-radius:4px;font-size:12px">
+      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">
+        ${toggle}
+        <label data-tooltip="Cyberadepts: complex forms +1 effective rating. Technoshamans: −1 TN with channels (MTX 137)">Path
+          <select data-action-change="orthoOtaku" data-key="path">
+            <option value="cyberadept" ${ot.path === 'cyberadept' ? 'selected' : ''}>Cyberadept</option>
+            <option value="technoshaman" ${ot.path === 'technoshaman' ? 'selected' : ''}>Technoshaman</option>
+          </select></label>
+        <label data-tooltip="One echo per grade (MTX 143)">Submersion grade ${n('grade', f.grade)}</label>
+        <label data-tooltip="No submersion from 21; the Fading Test starts then (MTX 146)">Age ${n('age', f.age, 99)}</label>
+      </div>
+      <div style="margin-top:6px">
+        <strong>Living persona</strong> (MTX 137): MPCP ${lp.mpcp} · Bod ${lp.bod} · Evasion ${lp.evasion} · Masking ${lp.masking} ·
+        Sensor ${lp.sensor} · Hardening ${lp.hardening} · I/O ${lp.ioSpeed} Mp · Reaction ${lp.reaction} + ${lp.initDice}D6
+        <button type="button" class="btn-xs" data-action="orthoSetLivingPersona"
+          data-tooltip="Copy these into the MPCP, Hardening, I/O and persona fields above. Ripper damage is kept there until it heals.">↻ Set</button>
+        ${differs ? '<span style="color:var(--sr-amber);font-size:11px"> the fields above differ</span>' : ''}
+        ${lp.warnings.map(w => `<div style="color:var(--sr-amber);font-size:11px">⚠ ${w}</div>`).join('')}
+      </div>
+      <div style="margin-top:4px" data-tooltip="Otaku channels are Active skills linked to Willpower (category Otaku channels). Each lowers the TN of System Tests on its subsystem (MTX 136, 139).">
+        <strong>Channels</strong>: ${chans}</div>
+      <div style="margin-top:6px"><strong>Echoes</strong> (${echoCount} of grade ${ot.grade}):</div>
+      <div style="display:flex;gap:4px 12px;flex-wrap:wrap;font-size:11px;margin-top:2px">${inc}</div>
+      <div style="display:flex;gap:4px 12px;flex-wrap:wrap;font-size:11px;margin-top:4px">${sta}</div>
+      <div style="margin-top:6px;font-size:11px;color:var(--sr-muted)">
+        Next submersion (grade ${ot.grade + 1}): ${orthoSubmersionCost(ot.grade + 1)} Karma (MTX 143)${ot.age >= 21 ? ' — not possible from age 21 (MTX 146)' : ''}.
+        Detection Factor +1${e.ghosting ? ' (+1 Ghosting)' : ''}; worms have no effect; gray IC damage also fills the Stun track (MTX 137–138).
+        ${ot.age >= 21 ? `<button type="button" class="btn-xs" data-action="orthoFading"
+          data-tooltip="Each year from 21: grade + 1 dice vs 5 + years over 21 (MTX 146)">🌗 Fading Test</button>` : ''}
+      </div>
+    </div>`;
+  }
+
   _orthodoxProgramList(actor, sys) {
     const programs = actor.items.filter(i => i.type === 'program');
     const memAvail = sys.orthodoxDeck?.activeMemory ?? 0;
     const storeAvail = sys.orthodoxDeck?.storageMemory ?? 0;
     const isStored = p => !!p.getFlag('The2ndChumming3e', 'stored');
-    const progSize = p => { const r = p.system.rating ?? 0; return r * r * (p.system.multiplier ?? 0); };
+    // Otaku complex forms take no memory (MTX 137, 139).
+    const isCF     = p => !!p.getFlag('The2ndChumming3e', 'complexForm');
+    const otaku    = actor.orthoOtaku?.();
+    const progSize = p => { if (isCF(p)) return 0; const r = p.system.rating ?? 0; return r * r * (p.system.multiplier ?? 0); };
     // Every utility sits in storage memory; only the loaded ones use active memory (SR3 p.207).
     const storeUsed = programs.reduce((sum, p) => sum + progSize(p), 0);
     const storeOver = storeAvail > 0 && storeUsed > storeAvail;
@@ -2044,10 +2124,13 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
           const cat  = p.system.category ?? 'utility';
           const mult = p.system.multiplier ?? 0;
           const r    = p.system.rating ?? 0;
-          const size = r > 0 ? r * r * mult : 0;
+          const size = progSize(p);
+          const cfTag = isCF(p) ? ` <span style="font-size:10px;color:#a070e0" data-tooltip="Complex form: no memory, always available${otaku?.path === 'cyberadept' ? '; +1 effective rating (cyberadept)' : ''} (MTX 137, 139)">(complex form${otaku?.path === 'cyberadept' ? ', +1' : ''})</span>` : '';
+          const cfBtn = otaku || isCF(p) ? `<button type="button" class="btn-xs" data-action="toggleComplexForm" data-item-id="${p.id}"
+              data-tooltip="${isCF(p) ? 'Make this an ordinary program again' : 'Mark as an otaku complex form'}">${isCF(p) ? '✦' : 'CF'}</button>` : '';
           return `
             <div class="item-row" data-item-id="${p.id}" style="${isStored(p) ? 'opacity:.55' : ''}">
-              <span class="item-name" style="cursor:pointer" data-action="itemEdit" data-item-id="${p.id}">${p.name}${isStored(p) ? ' <span style="font-size:10px;color:var(--sr-muted)">(storage only)</span>' : ''}</span>
+              <span class="item-name" style="cursor:pointer" data-action="itemEdit" data-item-id="${p.id}">${p.name}${cfTag}${isStored(p) ? ` <span style="font-size:10px;color:var(--sr-muted)">(${isCF(p) ? 'crashed' : 'storage only'})</span>` : ''}</span>
               <span class="item-cell" style="font-size:10px;color:${CAT_COLORS[cat] ?? 'var(--sr-muted)'}">
                 ${CAT_LABELS[cat] ?? cat}
               </span>
@@ -2057,9 +2140,9 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
                   style="width:38px;text-align:center;background:var(--sr-surface);border:1px solid var(--sr-border);border-radius:3px;color:var(--sr-text)">
               </span>
               <span class="item-cell" style="font-size:11px;color:var(--sr-muted);" title="Active memory used = Rating² × ${mult} Mp">
-                ${size > 0 ? `${size} Mp` : `×${mult}`}
+                ${isCF(p) ? '—' : size > 0 ? `${size} Mp` : `×${mult}`}
               </span>
-              ${this._itemControls(p.id, false, null, isStored(p))}
+              ${cfBtn}${this._itemControls(p.id, false, null, isStored(p))}
             </div>`;
         }).join('')
       : `<p class="empty-list">No programs loaded.</p>`;
@@ -3242,6 +3325,16 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
   }
 
   static async _onOrthoWormInfect() { await this.actor.rollOrthodoxWormInfection(); }
+  static async _onOrthoSetLivingPersona() { await this.actor.orthoSetLivingPersona(); }
+  static async _onOrthoFading() { await this.actor.rollOrthodoxFading(); }
+  /** Mark a program item as an otaku complex form: no memory, always available (MTX 137, 139). */
+  static async _onToggleComplexForm(_ev, target) {
+    const item = this.actor.items.get(target.dataset.itemId);
+    if (!item) return;
+    const on = !item.getFlag('The2ndChumming3e', 'complexForm');
+    await item.update(on ? { 'flags.The2ndChumming3e.complexForm': true, 'flags.The2ndChumming3e.-=stored': null }
+                         : { 'flags.The2ndChumming3e.-=complexForm': null });
+  }
   static async _onOrthoWormEffect(_ev, target) {
     await this.actor.rollOrthodoxWormEffect(parseInt(target.dataset.idx), target.dataset.kind);
   }

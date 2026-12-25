@@ -1,4 +1,4 @@
-import { ORTHO_FRAME_KINDS, orthoFrameCheck } from '../config.js';
+import { ORTHO_FRAME_KINDS, ORTHO_CHANNELS, orthoFrameCheck } from '../config.js';
 // SR3E Frame / Agent Sheet — Orthodox SR3 Matrix (Shadowrun Matrix p.88–91).
 // Registered in place of SR3EAgentSheet when game setting matrixRuleset === 'orthodox'.
 //
@@ -53,20 +53,37 @@ export class SR3EAgentSheetOrthodox extends foundry.applications.sheets.ActorShe
         await this.actor.update({ 'system.orthoUtilities': list });
       });
     });
+    // A sprite's or daemon's channels (MTX 141) live in a flag.
+    this.element.querySelectorAll('.fc-chan').forEach(el => {
+      el.addEventListener('change', async ev => {
+        ev.stopPropagation();
+        await this.actor.update({ [`flags.The2ndChumming3e.orthoChannels.${el.dataset.chan}`]: Math.max(0, parseInt(el.value) || 0) });
+      });
+    });
   }
 
-  static _check(sys) {
+  static _check(sys, actor = null) {
+    const ctrl = actor ? game.actors.get(sys.operatorActorId ?? '') : null;
     return orthoFrameCheck({
       kind: sys.frameKind ?? 'smart', core: sys.rating ?? 1, persona: sys.orthoPersona ?? {},
       pilot: sys.pilot ?? 0, extraInitDice: sys.extraInitDice ?? 0, payload: sys.utilityPayload ?? 0,
       designerSkill: sys.designerSkill ?? 0, utilities: sys.orthoUtilities ?? [],
+      channels: actor?.getFlag('The2ndChumming3e', 'orthoChannels') ?? {},
+      otakuChannels: ctrl?.orthoOtaku?.() ? ctrl.orthoChannels() : null,
     });
   }
 
   _buildSheet(actor, sys) {
-    const f     = SR3EAgentSheetOrthodox._check(sys);
+    const f     = SR3EAgentSheetOrthodox._check(sys, actor);
     const kind  = sys.frameKind ?? 'smart';
     const dumb  = kind === 'dumb';
+    const otk   = !!ORTHO_FRAME_KINDS[kind]?.otaku;   // sprite or daemon (MTX 141–142, 145)
+    const uWord = otk ? 'complex form' : 'utility';
+    const ctrlA = game.actors.get(sys.operatorActorId ?? '');
+    const chans = actor.getFlag('The2ndChumming3e', 'orthoChannels') ?? {};
+    const otakuWarn = [];
+    if (otk && ctrlA && !ctrlA.orthoOtaku?.()) otakuWarn.push(`Only an otaku creates and commands ${kind}s: ${ctrlA.name} isn't one (MTX 141–142).`);
+    if (kind === 'daemon' && ctrlA?.orthoOtaku?.() && !ctrlA.orthoOtaku().echoes?.daemon) otakuWarn.push(`${ctrlA.name} hasn't the Daemon Summoning echo (MTX 145).`);
     const lbl   = 'font-size:11px;color:var(--sr-muted);text-transform:uppercase;letter-spacing:.06em';
     const num   = (name, val, tip, max = 30) => `<input type="number" name="${name}" value="${val ?? 0}" min="0" max="${max}"
         ${tip ? `data-tooltip="${tip}"` : ''} style="width:48px;text-align:center">`;
@@ -100,7 +117,7 @@ export class SR3EAgentSheetOrthodox extends foundry.applications.sheets.ActorShe
             <input type="text" name="name" value="${actor.name.replace(/"/g, '&quot;')}" style="font-size:15px;font-weight:bold;background:none;border:none;color:var(--sr-text);width:100%;padding:0">
             <div style="display:flex;gap:8px;align-items:center;margin-top:4px">
               <select name="system.frameKind" style="font-size:12px">${kindOpts}</select>
-              <span style="font-size:11px;color:var(--sr-muted)">Shadowrun Matrix p.88–91</span>
+              <span style="font-size:11px;color:var(--sr-muted)">Shadowrun Matrix ${otk ? (kind === 'daemon' ? 'p.141–142, 145' : 'p.141–142') : 'p.88–91'}</span>
             </div>
           </div>
         </header>
@@ -110,7 +127,7 @@ export class SR3EAgentSheetOrthodox extends foundry.applications.sheets.ActorShe
             <div style="${lbl};margin-bottom:4px">Frame core (MTX 88–90)</div>
             <div style="display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font-size:12px">
               <label>Core rating ${num('system.rating', sys.rating ?? 1, 'Stands in for the MPCP in any test that needs one; also its icon rating', 20)}</label>
-              <label>Programmer's Computer (Programming) ${num('system.designerSkill', sys.designerSkill, 'Caps the core rating: dumb ×2, smart ×1.5, agent ×1; and the Pilot rating. 0 = not checked', 20)}</label>
+              <label>${otk ? "Otaku's" : "Programmer's"} Computer (Programming) ${num('system.designerSkill', sys.designerSkill, otk ? 'Caps the core rating and the Pilot rating. 0 = not checked' : 'Caps the core rating: dumb ×2, smart ×1.5, agent ×1; and the Pilot rating. 0 = not checked', 20)}</label>
             </div>
             <div style="display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font-size:12px;margin-top:6px">
               <span style="color:var(--sr-muted)">Persona ${f.personaUsed}/${f.personaPts}:</span>
@@ -119,25 +136,31 @@ export class SR3EAgentSheetOrthodox extends foundry.applications.sheets.ActorShe
               <label>Masking ${num('system.orthoPersona.masking', sys.orthoPersona?.masking)}</label>
               <label>Sensor ${num('system.orthoPersona.sensor', sys.orthoPersona?.sensor)}</label>
             </div>
+            ${otk ? `<div style="display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font-size:12px;margin-top:6px"
+                data-tooltip="Channels come out of the same Persona Points; none above the otaku's own (MTX 141)">
+              <span style="color:var(--sr-muted)">Channels:</span>
+              ${ORTHO_CHANNELS.map(c => `<label>${c[0].toUpperCase()}${c.slice(1)} <input type="number" class="fc-chan" data-chan="${c}" value="${chans[c] ?? 0}" min="0" max="20" style="width:44px;text-align:center"></label>`).join('')}
+            </div>` : ''}
             <div style="display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font-size:12px;margin-top:6px">
               <span style="color:var(--sr-muted)">Frame Points ${f.frameUsed}/${f.framePts}:</span>
               ${dumb ? '' : `<label data-tooltip="2 Frame Points each; also its Computer skill">Pilot ${num('system.pilot', sys.pilot)}</label>
               <label data-tooltip="3 Frame Points per extra die">Extra Initiative dice ${num('system.extraInitDice', sys.extraInitDice, '', 4)}</label>`}
-              <label data-tooltip="1 Frame Point per point: the total rating of utilities it can carry">Utility Payload ${num('system.utilityPayload', sys.utilityPayload, '', 60)}</label>
+              <label data-tooltip="1 Frame Point per point: the total rating of ${uWord}s it can carry">${otk ? 'Complex-form payload' : 'Utility Payload'} ${num('system.utilityPayload', sys.utilityPayload, '', 60)}</label>
             </div>
             <div style="font-size:12px;margin-top:6px;padding:6px 8px;background:var(--sr-card);border-radius:4px">
               ${dumb ? 'Reaction and Initiative: its controller\'s' : `Reaction <strong>${f.reaction}</strong> · Initiative <strong>${f.reaction} + ${f.initDice}D6</strong>`}
               · Hacking Pool <strong>${f.hackPool}</strong>${f.hackPool ? ` (${Math.max(0, f.hackPool - (sys.hackingPoolSpent ?? 0))} left)` : ''}
               · Core size <strong>${f.size} Mp</strong> (rating² × ${f.mult})
             </div>
-            ${f.warnings.length ? `<ul style="margin:6px 0 0 16px;font-size:11px;color:var(--sr-amber)">${f.warnings.map(w => `<li>⚠ ${w}</li>`).join('')}</ul>` : ''}
+            ${otk ? `<div style="font-size:11px;color:var(--sr-muted);margin-top:4px">Finishing it costs the otaku ${sys.rating ?? 1} Good Karma (its core rating). It obeys only the otaku who made it, and shares his datatrail (MTX 141–142).</div>` : ''}
+            ${(f.warnings.length || otakuWarn.length) ? `<ul style="margin:6px 0 0 16px;font-size:11px;color:var(--sr-amber)">${[...otakuWarn, ...f.warnings].map(w => `<li>⚠ ${w}</li>`).join('')}</ul>` : ''}
           </section>
 
           <section>
-            <div style="${lbl};margin-bottom:4px">Utilities (${f.payloadUsed}/${sys.utilityPayload ?? 0} payload)</div>
+            <div style="${lbl};margin-bottom:4px">${otk ? 'Complex forms' : 'Utilities'} (${f.payloadUsed}/${sys.utilityPayload ?? 0} payload)</div>
             <div style="display:flex;flex-direction:column;gap:4px">${utils || '<div style="font-size:12px;color:var(--sr-dim)">None loaded.</div>'}</div>
-            <button type="button" data-action="frameAddUtil" style="margin-top:4px;font-size:11px">＋ Add utility</button>
-            ${f.loadTN ? `<div style="font-size:11px;color:var(--sr-muted);margin-top:4px">Loading these: Computer (Programming) Test, TN ${f.loadTN}, base time ${f.loadDays} days (MTX 90).</div>` : ''}
+            <button type="button" data-action="frameAddUtil" style="margin-top:4px;font-size:11px">＋ Add ${uWord}</button>
+            ${f.loadTN ? `<div style="font-size:11px;color:var(--sr-muted);margin-top:4px">Loading these: Computer (Programming) Test, TN ${f.loadTN}, base time ${f.loadDays} days (MTX ${otk ? 142 : 90}).</div>` : ''}
           </section>
 
           <section>
@@ -177,7 +200,7 @@ export class SR3EAgentSheetOrthodox extends foundry.applications.sheets.ActorShe
   static async _onComprehend() { await this.actor.rollOrthodoxComprehension(); }
 
   static async _onInit() {
-    const f = SR3EAgentSheetOrthodox._check(this.actor.system);
+    const f = SR3EAgentSheetOrthodox._check(this.actor.system, this.actor);
     if (!f.initDice) return void ui.notifications.warn('A dumb frame acts on its controller\'s Initiative (MTX 88).');
     const roll = new Roll(`${f.reaction} + ${f.initDice}d6`);
     await roll.evaluate();

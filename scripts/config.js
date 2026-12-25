@@ -143,6 +143,15 @@ export const SR3ESkills = {
     { name: "Programming",  linkedAttribute: "intelligence", specializations: ["Bogart", "HoloLISP", "InterMod", "MATCom", "Oblong"] },
   ],
 
+  // Otaku channels (Shadowrun Matrix p.136–139): Active skills linked to Willpower, never defaulted.
+  "Otaku channels": [
+    { name: "Access",  linkedAttribute: "willpower", specializations: [] },
+    { name: "Control", linkedAttribute: "willpower", specializations: [] },
+    { name: "Index",   linkedAttribute: "willpower", specializations: [] },
+    { name: "Files",   linkedAttribute: "willpower", specializations: [] },
+    { name: "Slave",   linkedAttribute: "willpower", specializations: [] },
+  ],
+
   "Build/Repair skills": [
     { name: "Armor B/R",                linkedAttribute: "intelligence", specializations: [] },
     { name: "Assault Rifles B/R",       linkedAttribute: "intelligence", specializations: [] },
@@ -531,7 +540,7 @@ SR3ESkills["Martial Arts Knowledge"] = SR3ESkills["Martial Arts"].map(sk => ({
 
 export const ACTIVE_SKILL_CATEGORIES = new Set([
   'Combat skills', 'Martial Arts', 'Build/Repair skills', 'Magical skills', 'Physical skills',
-  'Social skills', 'Technical skills', 'Vehicle skills',
+  'Social skills', 'Technical skills', 'Vehicle skills', 'Otaku channels',
 ]);
 
 /** Active categories whose skill name is free text (custom martial arts styles, CC p.88). */
@@ -1309,7 +1318,14 @@ export const ORTHO_FRAME_KINDS = {
   dumb:  { label: 'Dumb frame',  mult: 3,  personaPer: 1, framePer: 2, coreCap: s => s * 2,              maxDice: 0, pilot: false, hackPool: false },
   smart: { label: 'Smart frame', mult: 6,  personaPer: 1, framePer: 4, coreCap: s => Math.floor(s * 1.5), maxDice: 4, pilot: true,  hackPool: false },
   agent: { label: 'Agent',       mult: 10, personaPer: 2, framePer: 6, coreCap: s => s,                  maxDice: 5, pilot: true,  hackPool: true },
+  // Otaku sprites (MTX 141–142) and daemons (Daemon Summoning echo, MTX 145): persona points also
+  // buy the five channels, no channel above the otaku's own, and they carry complex forms.
+  sprite: { label: 'Sprite', mult: 5,  personaPer: 3, framePer: 4, coreCap: s => s, maxDice: 4, pilot: true, hackPool: false, otaku: true },
+  daemon: { label: 'Daemon', mult: 10, personaPer: 5, framePer: 6, coreCap: s => s, maxDice: 5, pilot: true, hackPool: true,  otaku: true },
 };
+
+/** The five otaku channels, one per subsystem (MTX 136, 139). */
+export const ORTHO_CHANNELS = ['access', 'control', 'index', 'files', 'slave'];
 
 /**
  * Check a frame or agent's design against Designing Frames and Agents (MTX 89–90) and work out what
@@ -1320,12 +1336,14 @@ export const ORTHO_FRAME_KINDS = {
  * days, MTX 90) and a list of warnings. Nothing here blocks: the GM decides.
  */
 export function orthoFrameCheck({ kind = 'smart', core = 1, persona = {}, pilot = 0, extraInitDice = 0,
-                                   payload = 0, designerSkill = 0, utilities = [] } = {}) {
+                                   payload = 0, designerSkill = 0, utilities = [],
+                                   channels = {}, otakuChannels = null } = {}) {
   const k = ORTHO_FRAME_KINDS[kind] ?? ORTHO_FRAME_KINDS.smart;
   const w = [];
   const attrs = ['bod', 'evasion', 'masking', 'sensor'].map(a => [a, Math.max(0, parseInt(persona[a]) || 0)]);
+  const chans = k.otaku ? ORTHO_CHANNELS.map(c => [c, Math.max(0, parseInt(channels[c]) || 0)]) : [];
   const personaPts  = core * k.personaPer;
-  const personaUsed = attrs.reduce((s, [, v]) => s + v, 0);
+  const personaUsed = attrs.reduce((s, [, v]) => s + v, 0) + chans.reduce((s, [, v]) => s + v, 0);
   const framePts    = core * k.framePer;
   const frameUsed   = (k.pilot ? pilot * 2 : 0) + (k.maxDice ? extraInitDice * 3 : 0) + payload;
   const initDice    = k.maxDice ? 1 + extraInitDice : 0;
@@ -1335,7 +1353,13 @@ export function orthoFrameCheck({ kind = 'smart', core = 1, persona = {}, pilot 
 
   if (designerSkill > 0 && core > k.coreCap(designerSkill))
     w.push(`Core rating ${core} is over the ${k.coreCap(designerSkill)} a Computer (Programming) ${designerSkill} allows for a ${k.label.toLowerCase()} (MTX 89).`);
-  if (personaUsed > personaPts) w.push(`Persona attributes total ${personaUsed}: only ${personaPts} Persona Points (MTX 89).`);
+  if (personaUsed > personaPts) w.push(k.otaku
+    ? `Persona attributes and channels total ${personaUsed}: only ${personaPts} Persona Points (MTX ${kind === 'daemon' ? 145 : 141}).`
+    : `Persona attributes total ${personaUsed}: only ${personaPts} Persona Points (MTX 89).`);
+  if (otakuChannels) for (const [c, v] of chans) {
+    const own = Math.max(0, parseInt(otakuChannels[c]) || 0);
+    if (v > own) w.push(`${c[0].toUpperCase()}${c.slice(1)} channel ${v} is over the otaku's own ${own} (MTX 141).`);
+  }
   for (const [a, v] of attrs) if (v > core) w.push(`${a[0].toUpperCase()}${a.slice(1)} ${v} is over the core rating ${core} (MTX 89).`);
   if (frameUsed > framePts) w.push(`Frame Points spent ${frameUsed}: only ${framePts} (MTX 89–90).`);
   if (!k.pilot && pilot > 0) w.push('Dumb frames have no Pilot rating (MTX 88, 90).');
@@ -1343,9 +1367,13 @@ export function orthoFrameCheck({ kind = 'smart', core = 1, persona = {}, pilot 
   if (k.pilot && pilot > core) w.push(`Pilot ${pilot} is over the core rating ${core} (MTX 90).`);
   if (k.pilot && designerSkill > 0 && pilot > designerSkill) w.push(`Pilot ${pilot} is over the programmer's Computer (Programming) ${designerSkill} (MTX 90).`);
   if (!k.maxDice && extraInitDice > 0) w.push('Dumb frames use their controller\'s Initiative: no extra dice (MTX 88).');
-  if (k.maxDice && initDice > k.maxDice) w.push(`${initDice}D6 Initiative is over the ${k.maxDice}D6 a${kind === 'agent' ? 'n agent' : ' smart frame'} may have (MTX 90).`);
-  if (payloadUsed > payload) w.push(`Utilities total rating ${payloadUsed}: Utility Payload is ${payload} (MTX 88).`);
-  if (ratings.some(r => r > core)) w.push(`No utility may be rated higher than the core rating ${core} (MTX 88).`);
+  if (k.maxDice && initDice > k.maxDice) w.push(`${initDice}D6 Initiative is over the ${k.maxDice}D6 ${{ agent: 'an agent', sprite: 'a sprite', daemon: 'a daemon' }[kind] ?? 'a smart frame'} may have (MTX ${{ sprite: 141, daemon: 145 }[kind] ?? 90}).`);
+  if (k.otaku) {
+    if (payloadUsed > payload) w.push(`Complex forms total rating ${payloadUsed}: complex-form payload is ${payload} (MTX 141).`);
+  } else {
+    if (payloadUsed > payload) w.push(`Utilities total rating ${payloadUsed}: Utility Payload is ${payload} (MTX 88).`);
+    if (ratings.some(r => r > core)) w.push(`No utility may be rated higher than the core rating ${core} (MTX 88).`);
+  }
 
   return {
     kind, label: k.label, personaPts, personaUsed, framePts, frameUsed,
@@ -1391,4 +1419,71 @@ export const ORTHO_WORMS = {
 /** Target-number modifier from deathworms: rating ÷ 2, rounded down, for each (MTX 93). */
 export function orthoDeathwormMod(worms = []) {
   return worms.filter(w => w?.type === 'Deathworm').reduce((n, w) => n + Math.floor((parseInt(w.rating) || 0) / 2), 0);
+}
+
+/**
+ * Otaku echoes (Echoes Table, MTX 145): incremental echoes can be taken again and again, static ones
+ * once (Resonance Link may be taken more than once, one companion each time).
+ */
+export const ORTHO_ECHOES = {
+  incremental: [
+    { key: 'io',        label: 'Improved I/O Speed', note: '+100 Mp, up to Intelligence × 200 Mp' },
+    { key: 'hardening', label: 'Improved Hardening', note: '+1, up to Willpower' },
+    { key: 'mpcp',      label: 'Improved MPCP',      note: '+1, up to Intelligence × 2' },
+    { key: 'bod',       label: 'Improved Persona: Bod',     note: '+1, up to MPCP × 1.5' },
+    { key: 'evasion',   label: 'Improved Persona: Evasion', note: '+1, up to MPCP × 1.5' },
+    { key: 'masking',   label: 'Improved Persona: Masking', note: '+1, up to MPCP × 1.5' },
+    { key: 'sensor',    label: 'Improved Persona: Sensor',  note: '+1, up to MPCP × 1.5' },
+    { key: 'reaction',  label: 'Improved Reaction',  note: '+1 Matrix Reaction, up to MPCP × 1.5' },
+  ],
+  static: [
+    { key: 'daemon',     label: 'Daemon Summoning', note: 'create daemons (MTX 145)' },
+    { key: 'ghosting',   label: 'Ghosting',         note: 'Detection Factor +1' },
+    { key: 'sortilage',  label: 'Info Sortilage',   note: 'needs the Info Sortilage skill' },
+    { key: 'neurofilter', label: 'Neurofilter',     note: 'works as an ICCM filter' },
+    { key: 'overclock',  label: 'Overclock',        note: '+1D6 Matrix Initiative (5D6)' },
+    { key: 'link',       label: 'Resonance Link',   note: 'one companion each time', count: true },
+    { key: 'switch',     label: 'Switch',           note: 'reallocate persona attributes' },
+    { key: 'traceroute', label: 'Traceroute',       note: 'MPCP (8) Test to find a person' },
+  ],
+};
+
+/**
+ * The otaku's living persona (Living Persona Table, MTX 137) with the incremental echoes added
+ * (MTX 144–145): MPCP ⌈(INT + WIL + CHA) ÷ 3⌉, Bod = WIL, Evasion = INT, Masking ⌈(WIL + CHA) ÷ 2⌉,
+ * Sensor = INT, Matrix Reaction = INT, 4D6 Initiative (5D6 with Overclock), Hardening ⌈WIL ÷ 2⌉,
+ * I/O Speed = INT × 100 Mp. An echo can't take a rating past its limit: the excess is lost and
+ * listed in the warnings.
+ */
+export function orthoLivingPersona({ int = 0, wil = 0, cha = 0, echoes = {} } = {}) {
+  const e = k => Math.max(0, parseInt(echoes?.[k]) || 0);
+  const w = [];
+  const capped = (label, base, add, cap) => {
+    const want = base + add;
+    const lim  = Math.max(base, cap);
+    if (want > lim) w.push(`${label} ${want} is over its limit ${lim}: the extra echo does nothing (MTX 144–145).`);
+    return Math.min(want, lim);
+  };
+  const mpcp = capped('MPCP', Math.ceil((int + wil + cha) / 3), e('mpcp'), int * 2);
+  const pcap = Math.floor(mpcp * 1.5);
+  return {
+    mpcp,
+    bod:       capped('Bod',     wil,                       e('bod'),     pcap),
+    evasion:   capped('Evasion', int,                       e('evasion'), pcap),
+    masking:   capped('Masking', Math.ceil((wil + cha) / 2), e('masking'), pcap),
+    sensor:    capped('Sensor',  int,                       e('sensor'),  pcap),
+    reaction:  capped('Matrix Reaction', int,               e('reaction'), pcap),
+    hardening: capped('Hardening', Math.ceil(wil / 2),      e('hardening'), wil),
+    ioSpeed:   capped('I/O Speed', int * 100,               e('io') * 100, int * 200),
+    initDice:  echoes?.overclock ? 5 : 4,
+    warnings:  w,
+  };
+}
+
+/** Karma for a submersion dive to the given grade: grade × 2 + 10 (MTX 143). */
+export function orthoSubmersionCost(grade) { return Math.max(1, parseInt(grade) || 1) * 2 + 10; }
+
+/** The annual Fading Test from age 21 (MTX 146): grade + 1 dice against 5 + 1 per year past 21. */
+export function orthoFadingTest(grade, age) {
+  return { dice: Math.max(0, parseInt(grade) || 0) + 1, tn: 5 + Math.max(0, (parseInt(age) || 0) - 21) };
 }

@@ -1,5 +1,5 @@
 import { SR3EItem } from './SR3EItem.js';
-import { isActiveSkillItem, isMartialArtSkill, isVCRItem, vcrItemRating, orthoICType, orthoFrameCheck, orthoConstructCheck, ORTHO_WORMS, orthoDeathwormMod } from '../config.js';
+import { isActiveSkillItem, isMartialArtSkill, isVCRItem, vcrItemRating, orthoICType, orthoFrameCheck, orthoConstructCheck, ORTHO_WORMS, orthoDeathwormMod, ORTHO_FRAME_KINDS, ORTHO_CHANNELS, orthoLivingPersona, orthoFadingTest, orthoSubmersionCost } from '../config.js';
 
 export class SR3EActor extends Actor {
 
@@ -1782,7 +1782,8 @@ _prepareCharacter(sys, attr) {
   // Orthodox SR3 hacking pool: derived from actor-stored deck stats (same formula, different source)
   const orthodoxMccp         = sys.orthodoxDeck?.mccp ?? 0;
   // Matrix (MTX 26): only a hot ASIST interface gives a Hacking Pool.
-  const orthoCold            = this.flags?.The2ndChumming3e?.orthoInterface?.asist === 'cold';
+  const orthoCold            = this.flags?.The2ndChumming3e?.orthoInterface?.asist === 'cold'
+                               && !this.flags?.The2ndChumming3e?.orthoOtaku?.on;   // otaku count as hot (MTX 138)
   const orthodoxHackingPool  = orthodoxMccp > 0 && !orthoCold
     ? Math.max(0, Math.floor(((attr.intelligence?.value ?? 0) + orthodoxMccp) / 3))
     : 0;
@@ -7169,6 +7170,98 @@ _prepareCharacter(sys, attr) {
     return this.items.filter(i => i.type === 'program' && !i.getFlag('The2ndChumming3e', 'stored'));
   }
 
+  // ── Otaku (Shadowrun Matrix p.133–146) ──
+  /**
+   * The character's otaku settings, or null if he isn't one: path (cyberadept or technoshaman),
+   * submersion grade, age and echoes (flag orthoOtaku).
+   */
+  orthoOtaku() {
+    if (this.type !== 'character') return null;
+    const f = this.getFlag('The2ndChumming3e', 'orthoOtaku');
+    if (!f?.on) return null;
+    return { path: f.path === 'technoshaman' ? 'technoshaman' : 'cyberadept',
+             grade: Math.max(0, parseInt(f.grade) || 0), age: Math.max(0, parseInt(f.age) || 0), echoes: f.echoes ?? {} };
+  }
+  /** An otaku channel's rating: the Active skill of that name in the Otaku channels category (MTX 136). */
+  orthoChannel(sub) {
+    const it = this.items.find(i => i.type === 'skill' && (i.system.category ?? '') === 'Otaku channels'
+      && String(i.name ?? '').toLowerCase().startsWith(sub));
+    return it ? (parseInt(it.system.rating) || 0) : 0;
+  }
+  orthoChannels() { return Object.fromEntries(ORTHO_CHANNELS.map(c => [c, this.orthoChannel(c)])); }
+  /** The Living Persona Table worked out from the Mental attributes and echoes (MTX 137, 144–145). */
+  orthoLivingPersona() {
+    const a = this.system.attributes ?? {};
+    return orthoLivingPersona({ int: a.intelligence?.value ?? 0, wil: a.willpower?.value ?? 0,
+      cha: a.charisma?.value ?? 0, echoes: this.orthoOtaku?.()?.echoes ?? {} });
+  }
+  /**
+   * A program's rating as the icon uses it: a cyberadept's complex forms count 1 higher
+   * (MTX 137). Complex forms are program items with the complexForm flag.
+   */
+  orthoProgRating(p) {
+    const r = parseInt(p?.system?.rating) || 0;
+    const cf = p?.getFlag?.('The2ndChumming3e', 'complexForm');
+    return r + (cf && this.orthoOtaku?.()?.path === 'cyberadept' ? 1 : 0);
+  }
+  /**
+   * Write the living persona into the Matrix tab's persona fields, so every Matrix test uses it.
+   * The fields stay editable (persona damage from rippers is kept there until it heals).
+   */
+  async orthoSetLivingPersona() {
+    const lp = this.orthoLivingPersona();
+    await this.update({
+      'system.orthodoxDeck.deckModel': 'Living persona', 'system.orthodoxDeck.mccp': lp.mpcp,
+      'system.orthodoxDeck.bod': lp.bod, 'system.orthodoxDeck.evasion': lp.evasion,
+      'system.orthodoxDeck.masking': lp.masking, 'system.orthodoxDeck.sensor': lp.sensor,
+      'system.orthodoxDeck.hardening': lp.hardening, 'system.orthodoxDeck.ioSpeed': lp.ioSpeed,
+      'system.orthodoxDeck.responseIncrease': 0, 'system.orthodoxDeck.activeMemory': 0,
+    });
+    for (const w of lp.warnings) ui.notifications.warn(w);
+    ui.notifications.info(`${this.name}: living persona set (MPCP ${lp.mpcp}, Bod ${lp.bod}, Evasion ${lp.evasion}, Masking ${lp.masking}, Sensor ${lp.sensor}, Hardening ${lp.hardening}; MTX 137).`);
+  }
+  /**
+   * The annual Fading Test from age 21 (MTX 146): submersion grade + 1 dice against 5 + 1 per year
+   * over 21. A failure costs a grade and its echo; with none left, every otaku ability is lost.
+   */
+  async rollOrthodoxFading() {
+    const ot = this.orthoOtaku();
+    if (!ot) return void ui.notifications.warn(`${this.name} isn't an otaku.`);
+    let age = null;
+    await foundry.applications.api.DialogV2.wait({
+      window: { title: `${this.name}: Fading Test` },
+      content: `<div style="padding:8px 0;display:flex;flex-direction:column;gap:8px">
+        <label>Age: <input type="number" id="fade-age" value="${ot.age || 21}" min="0" max="99" style="width:55px"></label>
+        <p style="margin:0;font-size:11px;color:var(--sr-muted)">Once a year from age 21: grade ${ot.grade} + 1 dice against
+          5 + 1 per year over 21 (MTX 146).</p>
+      </div>`,
+      buttons: [
+        { label: 'Roll', action: 'ok', default: true, callback: (_e, _b, d) => { age = Math.max(0, parseInt(d.element.querySelector('#fade-age')?.value) || 0); } },
+        { label: 'Cancel', action: 'cancel' },
+      ],
+    });
+    if (age === null) return;
+    if (age < 21) ui.notifications.warn(`The Fading starts at 21: ${this.name} is ${age} (MTX 146).`);
+    if (age !== ot.age && this.isOwner) await this.setFlag('The2ndChumming3e', 'orthoOtaku.age', age);
+    const t = orthoFadingTest(ot.grade, age);
+    const r = await SR3EActor.rollInteractive(this, t.dice, t.tn, `${this.name}: Fading Test`);
+    const ok = r.successes > 0;
+    await ChatMessage.create({
+      speaker: ChatMessage.getSpeaker({ actor: this }),
+      content: `<div class="sr-roll-card sr-miji-card">
+        <div class="sr-roll-header">🌗 Fading Test — ${this.name}</div>
+        <div style="font-size:12px;text-align:center">Grade ${ot.grade} + 1 = ${t.dice} dice vs TN ${t.tn} (age ${age}): <strong>${r.successes}</strong> successes</div>
+        ${SR3EActor._orthoDiceHtml(r)}
+        <div class="sr-staging-result" style="color:${ok ? 'var(--sr-green)' : 'var(--sr-red)'}">${ok
+          ? 'Passed: nothing fades this year.'
+          : ot.grade > 0
+            ? 'Failed: lose a submersion grade and one echo, gradually over the coming months (MTX 146).'
+            : 'Failed with no grade left: all otaku abilities are lost, gradually over the coming months (MTX 146).'}</div>
+      </div>`,
+    });
+    return r;
+  }
+
   // ── Orthodox icon accessors: a frame or agent (MTX 88–91) stands in for a decker ──
   /** The host this icon is on: a decker's current host, or the host a frame was uploaded to. */
   orthoHostId() {
@@ -7185,7 +7278,7 @@ _prepareCharacter(sys, attr) {
   /** Hacking Pool left: agents have one equal to the core rating, frames none (MTX 89). */
   orthoHackPoolAvail() {
     if (this.type === 'agent') {
-      if ((this.system.frameKind ?? 'smart') !== 'agent') return 0;
+      if (!ORTHO_FRAME_KINDS[this.system.frameKind ?? 'smart']?.hackPool) return 0;   // agents and daemons (MTX 89, 145)
       return Math.max(0, (this.system.rating ?? 0) - (this.system.hackingPoolSpent ?? 0));
     }
     return this.system.derived?.availableOrthodoxHackingPool ?? 0;
@@ -7214,7 +7307,7 @@ _prepareCharacter(sys, attr) {
    */
   orthoSleaze() {
     const prog = this.orthoLoadedPrograms().filter(p => /^sleaze/i.test(p.name))
-      .reduce((m, p) => Math.max(m, p.system.rating ?? 0), 0);
+      .reduce((m, p) => Math.max(m, this.orthoProgRating(p)), 0);
     return Math.max(this.system.orthodoxDeck?.sleazeRating ?? 0, prog);
   }
 
@@ -7222,8 +7315,11 @@ _prepareCharacter(sys, attr) {
   orthoDetectionFactor() {
     const m = this.orthoPersonaAttr('masking'), s = this.orthoSleaze();
     const df = s > 0 ? Math.ceil((m + s) / 2) : Math.ceil(m / 2);
+    // Otaku +1, and +1 more with the Ghosting echo (MTX 137, 145).
+    const ot = this.orthoOtaku?.();
+    const otaku = ot ? 1 + (ot.echoes.ghosting ? 1 : 0) : 0;
     // Each suppressed IC costs 1 point while the decker stays on the host (SR3 p.212).
-    return Math.max(0, df - this.orthoSuppressed().length);
+    return Math.max(0, df + otaku - this.orthoSuppressed().length);
   }
 
   /**
@@ -7231,6 +7327,10 @@ _prepareCharacter(sys, attr) {
    * Without a choice it's hot ASIST, which is what the core rules assume.
    */
   orthoInterface() {
+    // An otaku's living persona counts as a hot ASIST, with no DNI bonus of its own; the
+    // Neurofilter echo works as an ICCM filter (MTX 138, 145).
+    const ot = this.orthoOtaku?.();
+    if (ot) return { asist: 'hot', dni: false, iccm: !!ot.echoes.neurofilter, otaku: true };
     const f = this.getFlag('The2ndChumming3e', 'orthoInterface') ?? {};
     return { asist: f.asist === 'cold' ? 'cold' : 'hot', dni: !!f.dni, iccm: !!f.iccm };
   }
@@ -7242,6 +7342,13 @@ _prepareCharacter(sys, attr) {
    */
   orthoMatrixInit() {
     const sys  = this.system;
+    // Otaku: Matrix Reaction = Intelligence (+ Improved Reaction), 4D6 Initiative (5D6 with
+    // Overclock); no cyberware, bioware, hot-ASIST or DNI bonuses (MTX 137–138, 145).
+    if (this.orthoOtaku?.()) {
+      const lp = this.orthoLivingPersona();
+      return { src: lp.reaction, srcName: 'Living persona Reaction', resp: 0, dni: 0, otaku: true,
+               reaction: lp.reaction, dice: lp.initDice };
+    }
     const ui_  = this.orthoInterface();
     const hot  = ui_.asist === 'hot';
     const src  = ui_.dni ? (sys.attributes?.intelligence?.value ?? 0) : (sys.attributes?.reaction?.base ?? 0);
@@ -7338,6 +7445,12 @@ _prepareCharacter(sys, attr) {
    * how much it changes the icon (MTX 94).
    */
   async rollOrthodoxWormInfection() {
+    if (this.orthoOtaku?.()) {
+      await ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor: this }),
+        content: `<div class="sr-roll-card sr-miji-card"><div class="sr-roll-header">🪱 Worm — ${this.name}</div>
+          <div class="sr-staging-result">Worms can't infiltrate a living persona: no effect on otaku (MTX 138).</div></div>` });
+      return null;
+    }
     const types = Object.keys(ORTHO_WORMS);
     let res = null;
     await foundry.applications.api.DialogV2.wait({
@@ -7559,7 +7672,7 @@ _prepareCharacter(sys, attr) {
     const sv    = host.system.orthodoxSecurityValue ?? 0;
     const deck  = sys.orthodoxDeck ?? {};
     const prog  = re => this.orthoLoadedPrograms().filter(i => re.test(i.name))
-      .reduce((m, i) => Math.max(m, i.system.rating ?? 0), 0);
+      .reduce((m, i) => Math.max(m, this.orthoProgRating(i)), 0);
     const cloak = prog(/^cloak/i), lockOn = prog(/^lock-?on/i);
     // Persona damage and deathworms raise the persona's TNs (SR3 p.125, 226; MTX 93).
     const cmMod = SR3EActor.orthoCMMod(sys.orthodoxMatrixCM?.value ?? 0) + this.orthoWormTN();
@@ -7658,19 +7771,19 @@ _prepareCharacter(sys, attr) {
    */
   async rollOrthodoxMedic() {
     const medic = this.orthoLoadedPrograms().filter(i => /^medic/i.test(i.name))
-      .sort((a, b) => (b.system.rating ?? 0) - (a.system.rating ?? 0))[0];
+      .sort((a, b) => this.orthoProgRating(b) - this.orthoProgRating(a))[0];
     if (!medic) return void ui.notifications.warn('Load a Medic utility first (SR3 p.222).');
     const boxes  = this.system.orthodoxMatrixCM?.value ?? 0;
     if (boxes <= 0) return void ui.notifications.info('The icon has no damage to repair.');
     if (boxes >= 10) return void ui.notifications.warn('The icon has crashed: Medic can\'t repair it.');
-    const rating = medic.system.rating ?? 0;
-    if (rating <= 0) return void ui.notifications.warn(`${medic.name} is down to rating 0: load a fresh copy (Swap Memory).`);
+    const rating = this.orthoProgRating(medic);
+    if ((medic.system.rating ?? 0) <= 0) return void ui.notifications.warn(`${medic.name} is down to rating 0: load a fresh copy (Swap Memory).`);
     const level  = boxes >= 6 ? 'Serious' : boxes >= 3 ? 'Moderate' : 'Light';
     const tn     = { Light: 4, Moderate: 5, Serious: 6 }[level] + this.orthoWormTN();
     const r      = await SR3EActor._resolveOrthoRoll(this, rating, tn, `${this.name}: Medic`);
     const fixed  = Math.min(boxes, r.successes);
     await this.update({ 'system.orthodoxMatrixCM.value': boxes - fixed });
-    await medic.update({ 'system.rating': rating - 1 });
+    await medic.update({ 'system.rating': (medic.system.rating ?? 0) - 1 });
     await ChatMessage.create({
       speaker: ChatMessage.getSpeaker({ actor: this }),
       content: `<div class="sr-roll-card sr-miji-card">
@@ -7763,13 +7876,32 @@ _prepareCharacter(sys, attr) {
     // The host's alert status: passive or active raises every Subsystem Rating by 2 (SR3 p.211).
     const alertMod   = SR3EActor.orthoAlertMod(host);
 
+    // Otaku: the channel for the subsystem lowers the TN by its rating, like an operational
+    // utility; technoshamans get 1 more off (MTX 137, 139).
+    const otaku = this.orthoOtaku?.();
+    const chanMod = sub => {
+      if (!otaku) return 0;
+      const r = this.orthoChannel(sub);
+      return r > 0 ? r + (otaku.path === 'technoshaman' ? 1 : 0) : 0;
+    };
     const subsOpts = [
       ['access',  'Access',  subs.access  ?? 0],
       ['control', 'Control', subs.control ?? 0],
       ['index',   'Index',   subs.index   ?? 0],
       ['files',   'Files',   subs.files   ?? 0],
       ['slave',   'Slave',   subs.slave   ?? 0],
-    ].map(([v, l, r]) => `<option value="${v}" data-rating="${r}">${l} (Rating ${r}${alertMod ? ` +${alertMod} alert` : ''}${cmMod ? ` +${cmMod} damage` : ''})</option>`).join('');
+    ].map(([v, l, r]) => `<option value="${v}" data-rating="${r}" data-chan="${chanMod(v)}">${l} (Rating ${r}${alertMod ? ` +${alertMod} alert` : ''}${cmMod ? ` +${cmMod} damage` : ''})</option>`).join('');
+    const chanNote = otaku
+      ? `<p style="margin:0;font-size:11px;color:var(--sr-muted)">Otaku: the utility modifier is the subsystem's channel${otaku.path === 'technoshaman' ? ' + 1 (technoshaman)' : ''}. Channels are immune to tar IC (MTX 137–139).</p>`
+      : '';
+    let ostHook = null;
+    if (otaku) ostHook = Hooks.on('renderDialogV2', (_app, html) => {
+      const sel = html.querySelector?.('#ost-sub');
+      if (!sel) return;
+      Hooks.off('renderDialogV2', ostHook);
+      const util = html.querySelector('#ost-util');
+      sel.addEventListener('change', () => { util.value = sel.options[sel.selectedIndex]?.dataset.chan ?? 0; });
+    });
 
     let confirmed = false, subsystem = 'access', opName = 'System Test', deckerDice = compRating, deckerTN = 0, utilMod = 0, hpAlloc = 0;
 
@@ -7790,12 +7922,13 @@ _prepareCharacter(sys, attr) {
         </label>
         <div style="display:flex;gap:10px;flex-wrap:wrap">
           <label>Utility TN modifier (−):
-            <input type="number" id="ost-util" value="0" min="0" max="10" style="width:55px;margin-left:4px">
+            <input type="number" id="ost-util" value="${chanMod('access')}" min="0" max="20" style="width:55px;margin-left:4px">
           </label>
           <label>Hacking Pool (0–${hackPool}):
             <input type="number" id="ost-hp" value="0" min="0" max="${hackPool}" style="width:55px;margin-left:4px">
           </label>
         </div>
+        ${chanNote}
       </div>`,
       buttons: [
         {
@@ -7815,6 +7948,7 @@ _prepareCharacter(sys, attr) {
         { label: 'Cancel', action: 'cancel' },
       ],
     });
+    if (ostHook) Hooks.off('renderDialogV2', ostHook);
     if (!confirmed) return;
 
     SR3EActor._orthoPoolCap(hpAlloc, compRating, 'Computer');
@@ -8020,12 +8154,12 @@ _prepareCharacter(sys, attr) {
     const utils = this.orthoLoadedPrograms().filter(i =>
       (i.system.category ?? '') === 'attack' || /^attack/i.test(i.name));
     const utilOpts = utils.map(u => {
-      const r = u.system.rating ?? 0;
+      const r = this.orthoProgRating(u);   // a cyberadept's complex forms +1 (MTX 137)
       const lvl = SR3EActor._orthoUtilityLevel(u.name);
       return `<option value="${u.id}" data-name="${u.name.replace(/"/g, '&quot;')}" data-rating="${r}" data-level="${lvl}">${u.name} (Rating ${r})</option>`;
     }).join('') + `<option value="" data-name="Attack" data-rating="1" data-level="M">Other (enter below)</option>`;
     const first = utils[0];
-    const r0    = first?.system?.rating ?? 1;
+    const r0    = first ? this.orthoProgRating(first) : 1;
     const lvl0  = first ? SR3EActor._orthoUtilityLevel(first.name) : 'M';
 
     // Any icon logged on with a valid passcode is Legitimate, so a host's own IC is
@@ -8270,7 +8404,8 @@ _prepareCharacter(sys, attr) {
       const isF   = a.type === 'agent';
       const bod   = a.orthoPersonaAttr('bod');
       const hp    = a.orthoHackPoolAvail();
-      const armor = (a.orthoLoadedPrograms?.() ?? []).find(i => /^armor/i.test(i.name))?.system?.rating ?? 0;
+      const armorP = (a.orthoLoadedPrograms?.() ?? []).find(i => /^armor/i.test(i.name));
+      const armor = armorP ? a.orthoProgRating(armorP) : 0;
       const hard  = a.orthoHardening();
       // Cold ASIST: lethal black IC counts as non-lethal (MTX 18). A frame has no meatbody.
       const nl    = nonLethal || (isBlack && a.orthoInterface?.().asist === 'cold');
@@ -8460,7 +8595,8 @@ _prepareCharacter(sys, attr) {
     // Scout dice on this decker are used up by this proactive IC's attack (MTX 104).
     const scoutUsed = !isScout && proactive ? Math.max(0, parseInt(deckerActor.getFlag('The2ndChumming3e', 'scoutDice')) || 0) : 0;
     if (scoutUsed && deckerActor.isOwner) await deckerActor.unsetFlag('The2ndChumming3e', 'scoutDice');
-    const camo = (deckerActor.orthoLoadedPrograms?.() ?? []).find(i => /^camo/i.test(i.name))?.system?.rating ?? 0;
+    const camoP = (deckerActor.orthoLoadedPrograms?.() ?? []).find(i => /^camo/i.test(i.name));
+    const camo = camoP ? deckerActor.orthoProgRating(camoP) : 0;
     const meatTN  = Math.max(2, power - hardMod);
     const lvlName = { L: 'Light', M: 'Moderate', S: 'Serious', D: 'Deadly' }[level];
 
@@ -8951,6 +9087,25 @@ _prepareCharacter(sys, attr) {
     const newVal = Math.min(10, cur + ctx.boxes);
     await deckerActor.update({ 'system.orthodoxMatrixCM.value': newVal });
 
+    // Gray IC goes straight for an otaku's living persona: the same boxes go on his Stun
+    // Condition Monitor, Stun past the track overflowing into Physical (MTX 138; SR3 p.126).
+    if (ctx.grade === 'Gray' && (ctx.boxes ?? 0) > 0 && deckerActor.orthoOtaku?.()) {
+      const st = deckerActor.system.wounds?.stun ?? {}, ph = deckerActor.system.wounds?.physical ?? {};
+      const sMax = st.max ?? 10, sCur = st.value ?? 0;
+      const over = Math.max(0, sCur + ctx.boxes - sMax);
+      const upd  = { 'system.wounds.stun.value': Math.min(sMax, sCur + ctx.boxes) };
+      if (over) upd['system.wounds.physical.value'] = Math.min(ph.max ?? 10, (ph.value ?? 0) + over);
+      await deckerActor.update(upd);
+      await ChatMessage.create({
+        speaker: { alias: 'Cybercombat' },
+        content: `<div class="sr-roll-card sr-miji-card">
+          <div class="sr-roll-header">🧠 ${ctx.deckerName}: living persona hit</div>
+          <div class="sr-staging-result">Gray IC damage reaches the otaku himself: ${ctx.boxes} box${ctx.boxes === 1 ? '' : 'es'} of Stun
+          (Stun ${sCur} → ${Math.min(sMax, sCur + ctx.boxes)}${over ? `, ${over} overflowing into Physical` : ''}; MTX 138).</div>
+        </div>`,
+      });
+    }
+
     if (newVal >= 10 && cur < 10 && ctx.grade === 'Black') {
       // Black IC keeps the connection open when it kills the icon (SR3 p.230): no dumpshock.
       await ChatMessage.create({
@@ -9007,6 +9162,20 @@ _prepareCharacter(sys, attr) {
     const next = Math.max(c.ripper ? 0 : 1, cur - c.points);
     await decker.update({ [decker.type === 'agent' ? `system.orthoPersona.${c.attr}` : `system.orthodoxDeck.${c.attr}`]: next });
     ui.notifications.info(`${decker.name}: ${c.attrName} ${cur} → ${next} (${c.icName}).`);
+    if (decker.orthoOtaku?.() && cur > next) {
+      // Living persona damage heals like bioware stress; a crashed attribute also costs its Mental
+      // attribute(s) 1 point until it's back to half (MTX 138).
+      const mental = { bod: 'Willpower', evasion: 'Intelligence', masking: 'Willpower and Charisma', sensor: 'Intelligence' }[c.attr];
+      const orig = decker.orthoLivingPersona()[c.attr] ?? cur;
+      await ChatMessage.create({
+        speaker: { alias: 'Cybercombat' },
+        content: `<div class="sr-roll-card sr-miji-card">
+          <div class="sr-roll-header">🧠 ${decker.name}: living persona damaged</div>
+          <div class="sr-staging-result">${c.attrName} stays at ${next} until healed: each point heals as 1 Stress Point of bioware stress (MTX 138).
+          ${next === 0 && mental ? `<br>Crashed: ${mental} −1 until ${c.attrName} is back to ${Math.ceil(orig / 2)} (MTX 138).` : ''}</div>
+        </div>`,
+      });
+    }
     if (c.ripper && next === 0 && cur > 0) {
       await SR3EActor._postMpcpAttack(decker, { icActorId: c.icActorId, icName: c.icName, dice: c.rating ?? 0,
         why: `${c.attrName} is down to 0: the ripper attacks the MPCP with its rating, ${c.rating ?? 0} dice (SR3 p.229).`,

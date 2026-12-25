@@ -1010,6 +1010,86 @@ describe('Matrix — Orthodox (SR3 pp.207–226)', () => {
     assert.deepEqual(list.map(w => w.type), ['Spawnworm', 'Dataworm']);
   });
 
+  test('28aj: otaku — living persona, channels in System Tests, DF, worm immunity, gray IC Stun damage, complex forms, sprites (MTX 136–146)', async () => {
+    await fresh();
+    // INT 6, WIL 4, CHA 3 → MPCP ⌈13/3⌉ 5, Bod 4, Evasion 6, Masking ⌈7/2⌉ 4, Sensor 6, Hardening 2, I/O 600.
+    await page.evaluate(id => game.actors.get(id).update({
+      'flags.The2ndChumming3e.orthoOtaku': { on: true, path: 'technoshaman', grade: 2, age: 23 },
+    }), decker);
+    await page.evaluate(id => game.actors.get(id).createEmbeddedDocuments('Item', [
+      { name: 'Access', type: 'skill', system: { rating: 3, category: 'Otaku channels', skillName: 'Access', linkedAttribute: 'willpower' } }]), decker);
+    const sheet = await H.openSheet(page, decker);
+    const text = async () => (await sheet.textContent()).replace(/\s+/g, ' ');
+    assert.match(await text(), /Living persona \(MTX 137\): MPCP 5 · Bod 4 · Evasion 6 · Masking 4 · Sensor 6 · Hardening 2 · I\/O 600 Mp · Reaction 6 \+ 4D6/);
+    assert.match(await text(), /Next submersion \(grade 3\): 16 Karma/);
+    await page.evaluate(id => game.actors.get(id).orthoSetLivingPersona(), decker);
+    const deck = await H.actorData(page, decker, a => { const d = a.system.orthodoxDeck; return [d.mccp, d.bod, d.evasion, d.masking, d.sensor, d.hardening, d.ioSpeed]; });
+    assert.deepEqual(deck, [5, 4, 6, 4, 6, 2, 600]);
+    // Detection Factor ⌈4/2⌉ + 1 (otaku); Hacking Pool ⌊(6 + 5) ÷ 3⌋ = 3; Matrix Init 6 + 4D6.
+    const [df, hp, mi] = await H.actorData(page, decker, a => [a.orthoDetectionFactor(), a.system.derived.orthodoxHackingPool, a.orthoMatrixInit()]);
+    assert.equal(df, 3);
+    assert.equal(hp, 3);
+    assert.deepEqual([mi.reaction, mi.dice], [6, 4]);
+
+    // System Test on Access 5: the Access channel 3 + 1 (technoshaman) comes off the TN.
+    let before = await H.messageCount(page);
+    await H.start(page, id => game.actors.get(id).rollOrthodoxSystemTest(), decker);
+    const d = await H.dialog(page, 'System Test');
+    assert.equal(await d.locator('#ost-util').inputValue(), '4');
+    await d.locator('#ost-sub').selectOption('index');
+    assert.equal(await d.locator('#ost-util').inputValue(), '0');        // no Index channel
+    await d.locator('#ost-sub').selectOption('access');
+    await H.press(d, 'Roll');
+    const st = await H.nextMessage(page, before);
+    const tn = await page.evaluate(id => new DOMParser().parseFromString(game.messages.get(id).content, 'text/html')
+      .querySelector('.sr-ost-decker-tn').value, st.id);
+    assert.equal(String(tn), '2');                                        // 5 − 4 = 1, minimum 2
+
+    // Worms can't infect a living persona.
+    before = await H.messageCount(page);
+    await page.evaluate(id => game.actors.get(id).rollOrthodoxWormInfection(), decker);
+    const w = await H.waitForMessage(page, /no effect on otaku/, { after: before });
+    assert.match(w.text, /MTX 138/);
+
+    // Gray IC damage: 3 boxes on the icon and 3 on the Stun track.
+    before = await H.messageCount(page);
+    await H.pressHandler(page, 'SR3EActor.handleOrthodoxICAssign', { deckerActorId: decker, deckerName: 'Decker', hostActorId: host,
+      boxes: 3, grade: 'Gray', dmgCode: '6M', icName: 'Blaster', icType: 'Blaster', icActorId: ic });
+    await H.handlerDone(page);
+    await H.waitForMessage(page, /living persona hit/, { after: before });
+    const dmg = await H.actorData(page, decker, a => [a.system.orthodoxMatrixCM.value, a.system.wounds.stun.value]);
+    assert.deepEqual(dmg, [3, 3]);
+
+    // Complex forms: no memory; a cyberadept's count 1 higher.
+    await page.evaluate(id => { const a = game.actors.get(id); return a.items.getName('Attack-S').setFlag('The2ndChumming3e', 'complexForm', true); }, decker);
+    await page.evaluate(id => game.actors.get(id).update({ 'flags.The2ndChumming3e.orthoOtaku.path': 'cyberadept' }), decker);
+    const cf = await H.actorData(page, decker, a => a.orthoProgRating(a.items.getName('Attack-S')));
+    assert.equal(cf, 5);
+    assert.match(await text(), /Attack-S \(complex form, \+1\)/);
+
+    // Fading Test at 23: grade 2 + 1 = 3 dice vs TN 7.
+    before = await H.messageCount(page);
+    await H.start(page, id => game.actors.get(id).rollOrthodoxFading(), decker);
+    const fd = await H.dialog(page, 'Fading Test');
+    await H.rig(page, [1, 2, 3]);
+    await H.press(fd, 'Roll');
+    const fade = await H.waitForMessage(page, /Fading Test — Decker/, { after: before });
+    assert.match(fade.text, /3 dice vs TN 7/);
+    assert.match(fade.text, /lose a submersion grade/);
+
+    // A sprite controlled by the otaku: persona points cover its channels, none above his own.
+    const sprite = await H.createActor(page, {
+      name: 'Sprite', type: 'agent',
+      system: { frameKind: 'sprite', rating: 4, orthoPersona: { bod: 2, evasion: 2, masking: 2, sensor: 2 }, pilot: 2, utilityPayload: 4, operatorActorId: decker },
+      flags: { The2ndChumming3e: { orthoChannels: { access: 4 } } },
+    });
+    const ss = await H.openSheet(page, sprite);
+    const txt = (await ss.textContent()).replace(/\s+/g, ' ');
+    assert.match(txt, /Persona 12\/12/);
+    assert.match(txt, /Access channel 4 is over the otaku's own 3 \(MTX 141\)/);
+    assert.match(txt, /costs the otaku 4 Good Karma/);
+  });
+
   test('28s: the Orthodox program compendium follows the books, with a page on every entry (SR3 p.220–222, MTX 70–75)', async () => {
     const r = await page.evaluate(async () => {
       const docs = await game.packs.get('The2ndChumming3e.sr3e-odm-programs').getDocuments();
