@@ -193,6 +193,31 @@ describe('Matrix — Orthodox (SR3 pp.207–226)', () => {
     assert.equal(await page.evaluate(() => window.__t.rolled), 4);
   });
 
+  test('28al: Slow is an Opposed Test against the Security Value; 1 action lost per 2 net (SR3 p.222)', async () => {
+    await fresh();
+    await page.evaluate(id => game.actors.get(id).createEmbeddedDocuments('Item',
+      [{ name: 'Slow', type: 'program', system: { rating: 5, multiplier: 4, category: 'attack' } }]), decker);
+    const card = await deckerAttack(async d => {
+      const v = await d.locator('#occ-utilsel option', { hasText: 'Slow' }).getAttribute('value');
+      await d.locator('#occ-utilsel').selectOption(v);
+    });
+    assert.match(card.text, /Opposed Test: Slow 5 against Security Value 6/);
+    const tns = await page.evaluate(id => { const h = new DOMParser().parseFromString(game.messages.get(id).content, 'text/html');
+      return [h.querySelector('.sr-occ-atk-tn').value, h.querySelector('.sr-occ-soak-dice').value, h.querySelector('.sr-occ-soak-tn').value]; }, card.id);
+    assert.deepEqual(tns.map(String), ['5', '6', '5']);   // Orange, Legitimate; Security Value 6 dice vs the Slow rating
+    // 5 dice at TN 5: 5 hits. IC 6 dice at TN 5: 1 hit. Net 4 → 2 actions.
+    let res = await rollCard(card, '.sr-occ-roll-btn', [5, 5, 5, 5, 5, 5, 2, 2, 2, 2, 2]);
+    assert.match(res.text, /5 vs 1: Killer loses 2 actions this turn/);
+    await H.clickInMessage(page, res.id, '.sr-ic-suppress-btn');
+    await page.waitForFunction(id => (game.actors.get(id).getFlag('The2ndChumming3e', 'suppressedIC') ?? []).length === 1, decker);
+    // Net 1: nothing happens.
+    res = await rollCard(await deckerAttack(async d => {
+      const v = await d.locator('#occ-utilsel option', { hasText: 'Slow' }).getAttribute('value');
+      await d.locator('#occ-utilsel').selectOption(v);
+    }), '.sr-occ-roll-btn', [5, 5, 2, 2, 2, 5, 2, 2, 2, 2, 2]);
+    assert.match(res.text, /2 vs 1: nothing happens to Killer/);
+  });
+
   test('28i: an IC attack is resisted with persona Bod against Power − Armor; no opposed roll (SR3 p.212, 226)', async () => {
     await fresh();
     let before = await H.messageCount(page);

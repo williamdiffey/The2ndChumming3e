@@ -8246,6 +8246,8 @@ _prepareCharacter(sys, attr) {
           the host's Security Value (${secVal}) against the Power. Shield and shift add +2 each and a party
           cluster adds its size to the TN; armor lowers the Power by 2. A penetration utility ignores shield,
           a chaser ignores shift, an area utility ignores the party cluster (MTX 86): edit the TN to suit.
+          Slow is an Opposed Test instead: the IC rolls the Security Value against the Slow rating and
+          loses 1 action for every 2 net successes; reactive IC are immune (SR3 p.222).
           ${frame ? `${sys.frameKind === 'dumb' ? 'Triggering a dumb frame\'s utility is a Simple Action for its controller (MTX 91). ' : ''}The controller may run the utility with his own Computer skill and Hacking Pool instead (MTX 90).` : ''}
         </p>
         <p id="occ-icopts" style="margin:0;font-size:11px;color:var(--sr-amber)"></p>
@@ -8283,8 +8285,15 @@ _prepareCharacter(sys, attr) {
     // adds dice and expert offense takes them away; armor lowers the Power by 2 (MTX 85–86).
     const icO      = SR3EActor.orthoICOptions(icActor);
     const soakPool = Math.max(0, secVal + icO.expertDefense - icO.expertOffense);
-    const soakTN   = Math.max(2, atkPower - (icO.armor ? 2 : 0));
+    // Slow (SR3 p.222): the decker's Attack Test against the IC's Security Value, rolled against
+    // the Slow rating as the IC resists any utility's Power. It does no damage, so armor doesn't apply.
+    const isSlow   = /^slow\b/i.test(atkName);
+    const soakTN   = isSlow ? Math.max(2, atkPower) : Math.max(2, atkPower - (icO.armor ? 2 : 0));
     const lvlName  = { L: 'Light', M: 'Moderate', S: 'Serious', D: 'Deadly' }[atkLevel];
+    if (isSlow && icActor.system.orthodoxProactive === false)
+      game.sr3e.SR3EItem.ruleWarn(`Reactive IC is not vulnerable to the slow utility: ${icActor.name} is reactive (SR3 p.222).`);
+    const slowNote = isSlow && /^trace/i.test(icType)
+      ? 'Trace IC is only vulnerable to slow during its hunting cycle (MTX 75).' : '';
 
     const ctx = {
       deckerActorId: this.id,
@@ -8301,8 +8310,36 @@ _prepareCharacter(sys, attr) {
       soakPool,
       soakTN,
       secCode,
+      slow:          isSlow,
+      icRating:      icActor.system.rating ?? 0,
     };
     const payload = JSON.stringify(ctx).replace(/'/g, '&#39;');
+
+    if (isSlow) {
+      await ChatMessage.create({
+        speaker: { alias: 'Cybercombat' },
+        content: `<div class="sr-roll-card sr-miji-card">
+          <div class="sr-roll-header">🐌 ${this.name} runs ${atkName} on ${icActor.name} [${icType}]</div>
+          <div style="font-size:11px;color:var(--sr-muted);text-align:center;margin-bottom:4px">
+            ${host.name} (${secCode}) &nbsp;|&nbsp; Opposed Test: Slow ${atkPower} against Security Value ${secVal} (SR3 p.222)
+            ${hpAlloc > 0 ? ` &nbsp;|&nbsp; Hacking Pool spent: ${hpAlloc}` : ''}
+          </div>
+          ${slowNote ? `<div style="font-size:11px;color:var(--sr-amber);text-align:center">${slowNote}</div>` : ''}
+          <div class="sr-melee-boxing">
+            ${SR3EActor._orthoCorner(this.name, `${atkName} ${atkDice}${hpAlloc > 0 ? ` + ${hpAlloc} HP` : ''}`,
+                      totalAtkDice, atkTN, `TN (${status === 'legitimate' ? 'Legitimate' : 'Intruding'})`, 'sr-occ-atk-dice', 'sr-occ-atk-tn')}
+            <div class="sr-melee-vs">VS</div>
+            ${SR3EActor._orthoCorner(icActor.name, `Security Value ${secVal}${icO.expertDefense ? ` + ${icO.expertDefense} expert defense` : ''}${icO.expertOffense ? ` − ${icO.expertOffense} expert offense` : ''}`,
+                      soakPool, soakTN, 'TN (Slow rating)', 'sr-occ-soak-dice', 'sr-occ-soak-tn')}
+          </div>
+          <div class="sr-soak-action">
+            <button class="sr-occ-roll-btn" data-payload='${payload}'>🐌 Roll Slow</button>
+          </div>
+        </div>`,
+        style: CONST.CHAT_MESSAGE_STYLES.ROLL,
+      });
+      return;
+    }
 
     await ChatMessage.create({
       speaker: { alias: 'Cybercombat' },
@@ -9327,6 +9364,8 @@ _prepareCharacter(sys, attr) {
       : { successes: 0, dice: [] };
     const sHits = sRes.successes;
 
+    if (ctx.slow) return SR3EActor._postOrthoSlowResult(ctx, aRes, sRes);
+
     // Older cards carried the IC Damage Table level instead of the utility's level.
     const level = ctx.atkLevel ?? (ctx.dmgLevel ? ctx.dmgLevel[0] : 'M');
     const hit   = SR3EActor._orthoResolveHit(ctx.atkPower, level, aHits, sHits);
@@ -9365,6 +9404,43 @@ _prepareCharacter(sys, attr) {
         <div class="sr-miji-result-grid">
           <div><strong>${ctx.deckerName}</strong> (${ctx.atkName}): ${aHits} hit${aHits !== 1 ? 's' : ''}<br>${SR3EActor._orthoDiceHtml(aRes)}</div>
           <div><strong>${ctx.icName}</strong> (resist): ${hit.miss ? '—' : `${sHits} hit${sHits !== 1 ? 's' : ''}`}<br>${SR3EActor._orthoDiceHtml(sRes)}</div>
+        </div>
+        ${outcome}
+      </div>`,
+      style: CONST.CHAT_MESSAGE_STYLES.ROLL,
+    });
+  }
+
+  /**
+   * Slow (SR3 p.222): more IC successes, or a net under 2, and nothing happens. Otherwise the IC
+   * loses 1 action per 2 net successes; with none left this turn it hangs and can't raise the
+   * tally. It resumes next Combat Turn unless suppressed, which costs 1 Detection Factor (p.212).
+   */
+  static async _postOrthoSlowResult(ctx, aRes, sRes) {
+    const aHits = aRes.successes, sHits = sRes.successes;
+    const lost  = Math.max(0, Math.floor((aHits - sHits) / 2));
+    let outcome;
+    if (!lost) {
+      outcome = `<div class="sr-staging-result" style="color:var(--sr-green)">✓ ${aHits} vs ${sHits}: nothing happens to ${ctx.icName}</div>`;
+    } else {
+      const choice = JSON.stringify({ deckerActorId: ctx.deckerActorId, icActorId: ctx.icActorId,
+        icName: ctx.icName, rating: ctx.icRating ?? 0 }).replace(/'/g, '&#39;');
+      outcome = `<div class="sr-staging-result" style="color:var(--sr-red)">
+          ✗ ${aHits} vs ${sHits}: ${ctx.icName} loses <strong>${lost} action${lost !== 1 ? 's' : ''}</strong> this turn</div>
+        <div style="font-size:11px;color:var(--sr-muted);text-align:center">
+          With no actions left this turn it hangs: it goes dead and can't raise the security tally. Unless it is
+          suppressed by the next Combat Turn, roll its Initiative and it carries on where it left off (SR3 p.222).</div>
+        <div class="sr-soak-action">
+          <button class="sr-ic-suppress-btn" data-mode="suppress" data-payload='${choice}'>🤫 Suppress it (Detection Factor −1)</button>
+        </div>`;
+    }
+    await ChatMessage.create({
+      speaker: { alias: 'Cybercombat' },
+      content: `<div class="sr-roll-card sr-miji-card">
+        <div class="sr-roll-header">🐌 Slow Result — ${ctx.deckerName} vs ${ctx.icName}</div>
+        <div class="sr-miji-result-grid">
+          <div><strong>${ctx.deckerName}</strong> (${ctx.atkName}): ${aHits} hit${aHits !== 1 ? 's' : ''}<br>${SR3EActor._orthoDiceHtml(aRes)}</div>
+          <div><strong>${ctx.icName}</strong> (Security Value): ${sHits} hit${sHits !== 1 ? 's' : ''}<br>${SR3EActor._orthoDiceHtml(sRes)}</div>
         </div>
         ${outcome}
       </div>`,

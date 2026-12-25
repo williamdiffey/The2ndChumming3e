@@ -424,3 +424,9 @@ bump, new world setting, data-model change).
     (MTX 160–161), in folders by region. Where the books disagree (Pueblo, Tsimshian, Virgin
     Islands) each copy keeps its own book's values and says what the other gives. The Orthodox IC
     sheet also gets a Notes box.
+117. **Slow utility (SR3 p.222).** Picking Slow in the decker's Cybercombat dialog posts an Opposed
+    Test instead of an attack: the decker's usual Attack Test (the Slow rating plus any Hacking Pool,
+    against the Cybercombat Target Numbers Table TN) against the IC's Security Value, rolled against the
+    Slow rating the way IC resist any utility. Every 2 net successes cost the IC 1 action that turn; with
+    none left it hangs. The result card offers to suppress it (1 Detection Factor). Reactive IC warn that
+    they're immune; trace IC note they're only vulnerable while hunting (MTX 75).

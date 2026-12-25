@@ -1023,6 +1023,8 @@ The character sheet (`SR3EActorSheet`) renders its Matrix tab differently depend
   entry, ids `sr3eodmice000NNN`) and `populate-odm-hosts.js` (RTG System Ratings from SR3 p.203 and
   MTX 160–161, ids `sr3eodmhost000NN`, folders set after import). Rebuild in the test Foundry and copy
   `packs/sr3e-odm-ic` / `packs/sr3e-odm-hosts` back with an empty LOCK. Notes are plain text.
+- Slow (SR3 p.222) rides on `rollOrthodoxCybercombat`: a utility named Slow sets `ctx.slow`; the IC
+  rolls Security Value vs TN = Slow rating and `_postOrthoSlowResult` reports actions lost (net ÷ 2).
 - Orthodox program compendium: `scripts/macros/populate-odm-programs.js` is the source (book text
   paraphrased with a page per entry, ids `sr3eodmprog000NN`); rebuild it in the test Foundry and copy
   `packs/sr3e-odm-programs` back with an empty LOCK.
