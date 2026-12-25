@@ -4,3 +4,6 @@ rules pdfs/
 node_modules/
 tests/e2e/screenshots/
 styles/textures/Shadowrun-logo.svg
+
+# macOS Finder folder settings
+.DS_Store
