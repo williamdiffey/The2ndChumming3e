@@ -366,8 +366,8 @@ bump, new world setting, data-model change).
     resisted with Evasion against its rating, gets +1 TN per Redirect Datatrail, and on a lock-on
     gives the location cycle in Combat Turns; once it finishes, the decker is traced (+1 tally per
     tally increase, −1 TN for proactive IC). Blaster IC that crashes a deck attacks the MPCP; sparky
-    IC that crashes a deck makes a Sparky Test against the MPCP and does (rating)M damage to the
-    decker. A ✴ button on the IC sheet runs tar baby and tar pit against a loaded utility, scramble
+    IC that crashes a deck makes a Sparky Test against the MPCP (−1 MPCP per 2 successes) and does
+    (rating)M Stun damage to the decker (sparky is non-lethal). A ✴ button on the IC sheet runs tar baby and tar pit against a loaded utility, scramble
     against the decker's Computer skill, and detonates data bombs and Pavlov.
 110. **Ultraviolet hosts and paydata (MTX 48–50):** a UV button on the Orthodox host sheet marks a
     host Ultraviolet and lists its rules. Logging on with a cold ASIST or in tortoise mode warns that

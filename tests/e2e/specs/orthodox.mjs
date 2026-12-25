@@ -827,8 +827,8 @@ describe('Matrix — Orthodox (SR3 pp.207–226)', () => {
     before = await H.messageCount(page);
     await H.clickInMessage(page, sp.id, '.sr-sparky-btn');
     const spr = await H.waitForMessage(page, /Sparky Test —/, { after: before });
-    assert.match(spr.text, /takes 5L/, '5M, not staged up; Body 2 successes stage it down to L');
-    assert.match(spr.text, /Assign as Physical/);
+    assert.match(spr.text, /takes 5L Stun/, '5M, not staged up; Body 2 successes stage it down to L; non-lethal = Stun');
+    assert.doesNotMatch(spr.text, /Physical/);
     // Tar baby beats the utility: unload it.
     await setIC('Tar Baby', 6);
     await H.start(page, id => game.actors.get(id).rollOrthodoxICEffect(), ic);

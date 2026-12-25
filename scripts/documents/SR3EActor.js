@@ -9286,13 +9286,10 @@ _prepareCharacter(sys, attr) {
       dmg = `<div class="sr-staging-result" style="color:var(--sr-green)">✓ ${decker.name} shrugs off the jolt</div>`;
     } else {
       const lvl = L[idx], boxes = SR3EActor._orthoBoxes[lvl] ?? 3;
-      const pay = t => JSON.stringify({ actorId: decker.id, boxes, track: t }).replace(/'/g, '&#39;');
-      dmg = `<div class="sr-staging-result" style="color:var(--sr-red)">✗ ${decker.name} takes <strong>${c.rating}${lvl}</strong> (${boxes} box${boxes !== 1 ? 'es' : ''})</div>
-        <div style="font-size:11px;color:var(--sr-muted);text-align:center">The book doesn't name the track (sparky is "technically non-lethal", SR3 p.229).</div>
-        <div class="sr-soak-action" style="display:flex;gap:6px">
-          <button class="sr-assign-damage-btn" data-payload='${pay('physical')}'>🩸 Assign as Physical</button>
-          <button class="sr-assign-damage-btn" data-payload='${pay('stun')}'>💫 Assign as Stun</button>
-        </div>`;
+      // Sparky is "technically considered non-lethal" (SR3 p.229), so the jolt is Stun.
+      const pay = JSON.stringify({ actorId: decker.id, boxes, track: 'stun' }).replace(/'/g, '&#39;');
+      dmg = `<div class="sr-staging-result" style="color:var(--sr-red)">✗ ${decker.name} takes <strong>${c.rating}${lvl} Stun</strong> (${boxes} box${boxes !== 1 ? 'es' : ''})</div>
+        <div class="sr-soak-action"><button class="sr-assign-damage-btn" data-payload='${pay}'>💫 Assign Stun</button></div>`;
     }
     await ChatMessage.create({
       speaker: { alias: 'Cybercombat' },
