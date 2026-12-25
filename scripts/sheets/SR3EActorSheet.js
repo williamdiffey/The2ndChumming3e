@@ -2852,6 +2852,22 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
     this.render();
   }
 
+  /** A visible 📖 Rules Reference button in the title bar, next to close (it is also in the ⋮ menu). */
+  async _renderFrame(options) {
+    const frame = await super._renderFrame(options);
+    const close = frame.querySelector('.window-header [data-action="close"]');
+    if (close && !frame.querySelector('.sr3e-rules-ref-btn')) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'header-control icon fa-solid fa-book sr3e-rules-ref-btn';
+      btn.dataset.action = 'openRulesReference';
+      btn.dataset.tooltip = 'SR3 Rules Reference';
+      btn.setAttribute('aria-label', 'SR3 Rules Reference');
+      close.before(btn);
+    }
+    return frame;
+  }
+
   static _onOpenRulesReference() {
     SR3ERulesReference.open();
   }

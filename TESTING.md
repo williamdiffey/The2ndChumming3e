@@ -252,7 +252,7 @@ Shooter fires the Predator (9M) at Target. Use physical dice (shift-click) where
 
 ## 15. Rules Reference window
 
-- [ ] 🌐 **15a.** Character sheet header menu → **SR3 Rules Reference**. **Out:** the reference opens inside Foundry and search works.
+- [ ] 🌐 **15a.** Character sheet title bar → the **📖** button next to ✕ (also in the ⋮ menu as **SR3 Rules Reference**). **Out:** the reference opens inside Foundry and search works.
 - [ ] 🌐 **15b.** Rigging → Driving Test table. **Out:** "Jacked-in rigger (VCR): −VCR rating; −(VCR × 2) in combat".
 
 ## 16. Martial arts: Active vs Knowledge (CC pp.88, 90)

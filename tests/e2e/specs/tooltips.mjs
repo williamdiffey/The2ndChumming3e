@@ -94,11 +94,13 @@ describe('Page-reference tooltips and the Rules Reference window', () => {
 
   test('15a/15b: the header button opens the Rules Reference; search and the Driving Test table work', async () => {
     const sheet = await H.openSheet(page, shooter);
-    // The window's header menu (⋮) → SR3 Rules Reference.
+    // The 📖 button in the title bar; the window's ⋮ menu also lists it.
     await sheet.locator('[data-action="toggleControls"]').first().click();
-    const item = page.locator('#context-menu .context-item', { hasText: 'SR3 Rules Reference' });
-    await item.waitFor({ state: 'visible', timeout: 5_000 });
-    await item.click();
+    await page.locator('#context-menu .context-item', { hasText: 'SR3 Rules Reference' }).waitFor({ state: 'visible', timeout: 5_000 });
+    await page.keyboard.press('Escape');
+    const btn = sheet.locator('.window-header .sr3e-rules-ref-btn');
+    await btn.waitFor({ state: 'visible', timeout: 5_000 });
+    await btn.click();
     const frame = page.frameLocator('iframe[title="Shadowrun 3e reference"]');
     await frame.locator('#q').waitFor({ state: 'visible', timeout: 15_000 });
     await frame.locator('#nav a[href="#rigging"]').waitFor({ state: 'attached', timeout: 15_000 });   // data loaded

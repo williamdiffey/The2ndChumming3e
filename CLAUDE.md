@@ -354,7 +354,7 @@ sr3e/
     ├── SR3EClocks.js                 ← GM Threat Clocks (persisted shared state)
     ├── SR3ESurprise.js               ← Surprise Test GM tool (CR 108–109), shared state in a world setting
     ├── SR3EPageRefs.js               ← Page-reference tooltip table + render hooks (CR/CC/MD/R3)
-    ├── SR3ERulesReference.js         ← In-Foundry window for the rules-reference/ web page
+    ├── SR3ERulesReference.js         ← In-Foundry window for the rules-reference/ web page (📖 in the actor sheet's title bar, added in `_renderFrame`)
     ├── data/
     │   ├── ActorDataModels.js        ← TypeDataModel subclasses: CharacterData, NpcData, VehicleData
     │   └── ItemDataModels.js         ← TypeDataModel subclasses: all item types
