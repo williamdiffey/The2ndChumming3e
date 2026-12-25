@@ -1090,6 +1090,46 @@ describe('Matrix — Orthodox (SR3 pp.207–226)', () => {
     assert.match(txt, /costs the otaku 4 Good Karma/);
   });
 
+  test('28ak: the Orthodox IC and grid compendiums — every IC type, and the RTG ratings from both books (SR3 p.203, 227–230; MTX 91–108, 160–161)', async () => {
+    const r = await page.evaluate(async () => {
+      const ic = await game.packs.get('The2ndChumming3e.sr3e-odm-ic').getDocuments();
+      const hp = game.packs.get('The2ndChumming3e.sr3e-odm-hosts');
+      const hosts = await hp.getDocuments();
+      const rating = n => { const h = hosts.find(d => d.name === n); const s = h.system, x = s.orthodoxSubsystems;
+        return `${s.orthodoxSecurityCode}-${s.orthodoxSecurityValue}/${x.access}/${x.control}/${x.index}/${x.files}/${x.slave}`; };
+      // Import one into the world and check it works as IC there.
+      const tar = ic.find(d => d.name === 'Tar Pit');
+      const imported = await Actor.create(tar.toObject(), { renderSheet: false });
+      const out = {
+        icNames: ic.map(d => d.name).sort(),
+        reactive: ic.filter(d => !d.system.orthodoxProactive).map(d => d.name).sort(),
+        hostCount: hosts.length,
+        folders: hp.folders.size,
+        seattle: rating('RTG: UCAS — Seattle (NA/UCAS/SEA)'),
+        vatican: rating('RTG: Vatican City (EU/VAT)'),
+        puebloCore: rating('RTG: NAN — Pueblo'),
+        puebloMtx: rating('RTG: NAN — Pueblo Council (NA/PUE)'),
+        puebloNote: hosts.find(d => d.name === 'RTG: NAN — Pueblo Council (NA/PUE)').system.notes,
+        importedType: imported.system.orthodoxIcType,
+        importedActive: imported.orthoICActive().type,
+      };
+      await imported.delete();
+      return out;
+    });
+    const cfg = await page.evaluate(async () => (await import('/systems/The2ndChumming3e/scripts/config.js')).ORTHO_IC_TYPES.map(t => t.name).sort());
+    assert.deepEqual(r.icNames, cfg);                                   // one per IC type
+    assert.deepEqual(r.reactive, ['Data Bomb', 'Pavlov', 'Probe', 'Scramble', 'Tar Baby', 'Tar Pit']);
+    assert.equal(r.hostCount, 99);
+    assert.equal(r.folders, 5);
+    assert.equal(r.seattle, 'Green-5/6/9/6/6/6');                       // MTX 160
+    assert.equal(r.vatican, 'Red-6/11/9/8/7/7');                        // MTX 161
+    assert.equal(r.puebloCore, 'Orange-4/8/8/8/8/8');                   // SR3 p.203
+    assert.equal(r.puebloMtx, 'Orange-5/8/8/8/8/8');
+    assert.match(r.puebloNote, /core rulebook \(p\.203\) gives Orange-4/);
+    assert.equal(r.importedType, 'Tar Pit');
+    assert.equal(r.importedActive, 'Tar Pit');
+  });
+
   test('28s: the Orthodox program compendium follows the books, with a page on every entry (SR3 p.220–222, MTX 70–75)', async () => {
     const r = await page.evaluate(async () => {
       const docs = await game.packs.get('The2ndChumming3e.sr3e-odm-programs').getDocuments();

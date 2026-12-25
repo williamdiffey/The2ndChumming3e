@@ -259,6 +259,22 @@
       "ownership": { "PLAYER": "OBSERVER", "ASSISTANT": "OWNER" }
     },
     {
+      "name": "sr3e-odm-ic",
+      "label": "IC — Orthodox SR3",
+      "path": "packs/sr3e-odm-ic",
+      "type": "Actor",
+      "system": "The2ndChumming3e",
+      "ownership": { "PLAYER": "OBSERVER", "ASSISTANT": "OWNER" }
+    },
+    {
+      "name": "sr3e-odm-hosts",
+      "label": "Grids — Orthodox SR3",
+      "path": "packs/sr3e-odm-hosts",
+      "type": "Actor",
+      "system": "The2ndChumming3e",
+      "ownership": { "PLAYER": "OBSERVER", "ASSISTANT": "OWNER" }
+    },
+    {
       "name": "sr3e-skills",
       "label": "Skills",
       "path": "packs/sr3e-skills",
@@ -304,7 +320,7 @@
     {
       "name": "Matrix — Orthodox SR3",
       "sorting": "a",
-      "packs": ["sr3e-odm-cyberdecks", "sr3e-odm-programs"]
+      "packs": ["sr3e-odm-cyberdecks", "sr3e-odm-programs", "sr3e-odm-ic", "sr3e-odm-hosts"]
     },
     {
       "name": "Characters",

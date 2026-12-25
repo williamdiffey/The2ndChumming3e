@@ -1019,6 +1019,10 @@ The character sheet (`SR3EActorSheet`) renders its Matrix tab differently depend
   (cyberadept +1). `orthoInterface()` returns hot for otaku; `orthoMatrixInit()` INT + 4D6/5D6.
   Sprites and daemons are frame kinds (`ORTHO_FRAME_KINDS.sprite/daemon`, channels in the agent's flag
   `orthoChannels`). `rollOrthodoxFading()`; `orthoSubmersionCost()`, `orthoFadingTest()` in config.js.
+- Orthodox IC and grid compendiums: `scripts/macros/populate-odm-ic.js` (one IC per `ORTHO_IC_TYPES`
+  entry, ids `sr3eodmice000NNN`) and `populate-odm-hosts.js` (RTG System Ratings from SR3 p.203 and
+  MTX 160–161, ids `sr3eodmhost000NN`, folders set after import). Rebuild in the test Foundry and copy
+  `packs/sr3e-odm-ic` / `packs/sr3e-odm-hosts` back with an empty LOCK. Notes are plain text.
 - Orthodox program compendium: `scripts/macros/populate-odm-programs.js` is the source (book text
   paraphrased with a page per entry, ids `sr3eodmprog000NN`); rebuild it in the test Foundry and copy
   `packs/sr3e-odm-programs` back with an empty LOCK.

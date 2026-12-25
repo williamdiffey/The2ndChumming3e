@@ -416,3 +416,11 @@ bump, new world setting, data-model change).
     points also buy the five channels (none above the controlling otaku's), they carry complex forms,
     and they cost the otaku Good Karma equal to their core rating. Daemons get a Hacking Pool equal to
     their core rating and need the Daemon Summoning echo.
+116. **Two new Orthodox compendiums.** *IC — Orthodox SR3* has one IC for every type (the core
+    rulebook's white, gray and black IC and the Shadowrun Matrix additions, including the IC
+    construct), each with its grade, proactive or reactive, page and a short description, at a
+    placeholder rating of 6. *Grids — Orthodox SR3* has 99 grids as hosts with their System Ratings:
+    the core rulebook's North American RTGs (p.203) and the Shadowrun Matrix's world RTGs
+    (MTX 160–161), in folders by region. Where the books disagree (Pueblo, Tsimshian, Virgin
+    Islands) each copy keeps its own book's values and says what the other gives. The Orthodox IC
+    sheet also gets a Notes box.

@@ -202,6 +202,10 @@ export class SR3EICSheetOrthodox extends foundry.applications.sheets.ActorSheetV
           ${this._buildConditionMonitor(sys)}
           ${this._buildICOptions(actor)}
           ${this._buildRollButtons(sys)}
+          <section style="padding:6px 10px;border-top:1px solid var(--sr-border)">
+            <div style="font-size:11px;color:var(--sr-muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px">Notes</div>
+            <textarea name="system.notes" rows="4" style="width:100%;font-size:12px;resize:vertical">${sys.notes ?? ''}</textarea>
+          </section>
           ${this._buildTemplateControls(actor, isTemplate, appearsInUI)}
         </div>
       </div>`;
