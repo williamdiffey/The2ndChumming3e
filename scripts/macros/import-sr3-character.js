@@ -4,7 +4,8 @@
 //  Supports: attributes, skills, gear, weapons, armor, ammo, cyberware,
 //            bioware, spells, adept powers, contacts, drugs.
 //  Weapon mods: gas-vent recoil compensation auto-applied; all mods noted.
-//  Edges/flaws appended to actor notes. Vehicles noted but not imported.
+//  Edges/flaws appended to actor notes. Vehicles and drones are created as
+//  separate vehicle actors.
 // ════════════════════════════════════════════════════════════════════════════
 
 // ── Lookup tables ─────────────────────────────────────────────────────────────
