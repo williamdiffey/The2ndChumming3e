@@ -123,6 +123,46 @@ describe('Compendiums', () => {
     assert.deepEqual(info.johnson.etiquette, [{ name: 'Corporate', level: 4 }], 'Etiquette 4 (Corporate 8)');
   });
 
+  test('29a: Matrix Contacts — the Matrix sourcebook\'s eight contacts, usable in a Matrix Defragged world (MTX 126–128)', async () => {
+    await H.resetWorld(page);
+    const info = await page.evaluate(async () => {
+      const pack = game.packs.get('The2ndChumming3e.sr3e-matrix-contacts');
+      const docs = await pack.getDocuments();
+      const row = n => { const a = docs.find(d => d.name === n), s = a.system, t = s.attributes;
+        return `${t.body.value} ${t.quickness.value} ${t.strength.value} ${t.intelligence.value} ${t.willpower.value} ${t.charisma.value} E${t.essence.value} ${s.derived.initiative}+${s.derived.initiativeDice}D6 CP${s.derived.combatPool}`; };
+      const broker = await game.actors.importFromCompendium(pack, docs.find(d => d.name === 'Info Broker').id);
+      const sysop = docs.find(d => d.name === 'Security Sysop');
+      const otaku = docs.find(d => d.name === 'Otaku');
+      return {
+        ruleset: game.settings.get('The2ndChumming3e', 'matrixRuleset'),
+        names: docs.map(d => d.name).sort(),
+        decker: row('Decker'), deckmeister: row('Deckmeister'), pirate: row('Software Pirate'),
+        live: game.sr3e.isLiveActor(broker),
+        search: broker.items.getName('Computer')?.system.specialisations,
+        gun: broker.items.find(i => i.type === 'firearm')?.name,
+        sut: sysop.items.getName('Small Unit Tactics')?.system.skillType,
+        channels: otaku.items.filter(i => i.system.category === 'Otaku channels').map(i => `${i.name} ${i.system.rating}`).sort(),
+        coat: otaku.items.get(otaku.system.equippedArmor)?.name,
+        notes: /Karma Pool 2, Professional Rating 2/.test(broker.system.notes) && /Hacking Pool 4 \(6\)/.test(broker.system.notes),
+      };
+    });
+    assert.equal(info.ruleset, 'defragged');
+    assert.deepEqual(info.names, ['Decker', 'Deckmeister', 'Info Broker', 'Otaku', 'Researcher', 'Security Sysop', 'Software Pirate', 'Telecommuting Wage Slave']);
+    // MTX 126: Decker B3 Q5 S3 I6 (7) W5 C3 E3.9 R5 (6), INIT 5 (6) + 1D6, Combat 8.
+    assert.equal(info.decker, '3 5 3 7 5 3 E3.9 6+1D6 CP8');
+    // MTX 126: Deckmeister E 4.23 (cybereyes carry 0.5 Essence of options free, CR 61).
+    assert.equal(info.deckmeister, '4 4 3 8 5 2 E4.23 6+1D6 CP8');
+    // MTX 128: Software Pirate INIT 5 + 3D6, E 2.9.
+    assert.equal(info.pirate, '4 5 3 6 6 4 E2.9 5+3D6 CP8');
+    assert.equal(info.live, false, 'an imported contact stays out of target lists until marked live');
+    assert.deepEqual(info.search, [{ name: 'Search Operations', level: 3 }], 'Computer 4 (Search Operations 7)');
+    assert.equal(info.gun, 'Ares Predator II');
+    assert.equal(info.sut, 'active', 'Small Unit Tactics is Active (CC 104)');
+    assert.deepEqual(info.channels, ['Access 6', 'Control 6', 'Files 5', 'Index 5', 'Slave 3']);
+    assert.equal(info.coat, 'Lined coat');
+    assert.ok(info.notes, 'Karma Pool / Professional Rating and the Matrix pools are in the notes');
+  });
+
   test('the startup macros are real scripts (no leftovers from removed files)', async () => {
     const macros = await page.evaluate(() => game.macros.map(m => ({ name: m.name, html: /^\s*</.test(m.command ?? '') })));
     assert.ok(!macros.some(m => /Sample Characters/.test(m.name)), 'no sample-character macros');

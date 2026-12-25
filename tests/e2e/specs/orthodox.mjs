@@ -685,6 +685,15 @@ describe('Matrix — Orthodox (SR3 pp.207–226)', () => {
     assert.match(wp.text, /Roll 1D6 vs TN 6/);
   });
 
+  test('29b: the Matrix Contacts compendium also loads in an Orthodox world (MTX 126–128)', async () => {
+    const n = await page.evaluate(async () => {
+      const docs = await game.packs.get('The2ndChumming3e.sr3e-matrix-contacts').getDocuments();
+      const d = docs.find(x => x.name === 'Decker');
+      return { count: docs.length, ortho: game.settings.get('The2ndChumming3e', 'matrixRuleset'), init: d.system.derived.initiative };
+    });
+    assert.deepEqual(n, { count: 8, ortho: 'orthodox', init: 6 });
+  });
+
   test('28ab: cold ASIST has no Hacking Pool or Response Increase and turns lethal black IC into Stun; pure DNI and ICCM (MTX 18–21, 26)', async () => {
     await fresh();
     const setIface = f => page.evaluate(([d, f]) => game.actors.get(d).setFlag('The2ndChumming3e', 'orthoInterface', f), [decker, f]);

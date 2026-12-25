@@ -449,3 +449,9 @@ bump, new world setting, data-model change).
     modifiers; no Hacking Pool. Base time 1D6 hours / 2D6 hours / 1D6 ÷ 2 days (×2 on a cyberterminal
     with Response Increase 1 or less, ×3 in tortoise mode). The card lists every way to split the
     successes between information and time; the GM gets a whispered Wrong Party Test note.
+122. **Matrix Contacts compendium (MTX 126–128):** the Matrix sourcebook's eight contacts (Decker,
+    Deckmeister, Info Broker, Otaku, Researcher, Security Sysop, Software Pirate, Telecommuting Wage
+    Slave) as characters in a new compendium in the Characters folder, so both Matrix rulesets can use
+    them. Skills, cyberware, bioware and weapons come from the system's compendiums; Essence and
+    Combat Pools match the book (cybereyes carry 0.5 Essence of options free, CR 61). Matrix
+    Initiative, Hacking and Task Pools, decks and Karma Pool / Professional Rating are in the Notes.

@@ -450,3 +450,10 @@ persona Bod 4, Computer 5, and Attack-S 4 and Armor 2 programs, logged on to the
 - [ ] 🌐 **28ad.** IC sheet → **IC Options**: with armor, shield, expert defense 2 and a party cluster of 3, the decker's attack TN on Orange is 10 and the IC resists with 8 dice at Power − 2; the IC's own attack has 4 dice at TN 6. With **Cascading**, a missed IC attack says "Security Value is +1" and the next attack has 7 dice (Reset on the sheet clears it). With a **Trap** ("Blaster-6"), the crash card names it (MTX 85–86).
 - [ ] 🌐 **28ac.** Cybercombat with Hacking Pool equal to the utility's rating: no warning. System Test with Computer 3 and 4 Hacking Pool dice: a warning citing MTX 26.
 - [ ] **28r.** Look over the new dialogs, cards, the IC sheet's Condition Monitor and the memory lines for layout and readability.
+
+## 29. Matrix Contacts (compendium, MTX 126–128)
+Both Matrix rulesets: the compendium is in the **Characters** folder.
+
+- [ ] 🌐 **29a.** In a Matrix Defragged world, open **Matrix Contacts**: Decker, Deckmeister, Info Broker, Otaku, Researcher, Security Sysop, Software Pirate, Telecommuting Wage Slave. Drag in **Info Broker**: Computer 4 with Search Operations +3, an Ares Predator II, Notes give Karma Pool 2 / Professional Rating 2 and Hacking Pool 4 (6). **Decker** reads B3 Q5 S3 I7 W5 C3, Essence 3.9, Initiative 6 + 1D6, Combat Pool 8; **Deckmeister** Essence 4.23 (cybereyes carry 0.5 Essence of options free); **Otaku** has the five channels and wears the lined coat; **Security Sysop**'s Small Unit Tactics is Active.
+- [ ] 🌐 **29b.** In an Orthodox world the same compendium opens and the Decker still has Initiative 6 + 1D6.
+- [ ] **29c.** Skim the contacts against the book for anything that reads oddly.

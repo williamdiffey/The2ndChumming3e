@@ -219,6 +219,14 @@
       "ownership": { "PLAYER": "OBSERVER", "ASSISTANT": "OWNER" }
     },
     {
+      "name": "sr3e-matrix-contacts",
+      "label": "Matrix Contacts",
+      "path": "packs/sr3e-matrix-contacts",
+      "type": "Actor",
+      "system": "The2ndChumming3e",
+      "ownership": { "PLAYER": "OBSERVER", "ASSISTANT": "OWNER" }
+    },
+    {
       "name": "sr3e-ic",
       "label": "Intrusion Countermeasures",
       "path": "packs/sr3e-ic",
@@ -325,7 +333,7 @@
     {
       "name": "Characters",
       "sorting": "a",
-      "packs": ["sr3e-core-characters", "sr3e-mr-johnsons-contacts"]
+      "packs": ["sr3e-core-characters", "sr3e-mr-johnsons-contacts", "sr3e-matrix-contacts"]
     },
     {
       "name": "Reference",

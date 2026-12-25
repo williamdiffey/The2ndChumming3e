@@ -169,6 +169,12 @@ as data (the archetype pages are in columns that don't parse reliably). Both gen
 regenerate both macros and check the diff. Dragons are `character` actors with
 `flags.The2ndChumming3e.critter` (rolls Reaction in melee, printed Essence).
 
+### Matrix Contacts — generated, don't hand-edit
+`packs/sr3e-matrix-contacts` (MTX 126–128, both Matrix rulesets, Characters folder) is built by
+`node tools/build-matrix-contacts.mjs` (writes `scripts/macros/populate-matrix-contacts.js`; build and copy
+back the same way). It also uses `tools/lib/chargen.mjs`, adding headware names to `CYBER_NAME` at run time.
+Decks and Matrix pools stay in the Notes so neither ruleset's deck fields are set.
+
 ### VCR lookups
 Always find a rigger's VCR with `isVCRItem(item)` / `vcrItemRating(item)` from `config.js`: the
 compendium names it "Vehicle Ctrl Rig [N]" and may leave `rating` empty.
