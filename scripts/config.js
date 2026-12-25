@@ -864,6 +864,61 @@ export function orthoShutdown({ sv = 4, d6 = () => 1 + Math.floor(Math.random() 
   return { turns, warning: d6() + 2 };
 }
 
+/**
+ * Programming (MTX 76–81). Size = rating² × multiplier (a rating below 1 counts as 1); the
+ * design size uses the rating after options and sets the base time, 1 day per Mp.
+ */
+export function orthoProgramSize(rating, mult) {
+  const r = Math.max(1, rating || 0);
+  return r * r * Math.max(0, mult || 0);
+}
+
+/** Program plan (MTX 78–79): TN 4 + Program Planning Table; hours = (rating + options) × multiplier; Mp = size ÷ 10. */
+export function orthoProgramPlan({ rating = 1, options = 0, mult = 1, size = null } = {}) {
+  const rMod = rating <= 4 ? -1 : rating <= 9 ? 0 : 1;
+  const sz = size ?? orthoProgramSize(rating, mult);
+  return { tn: Math.max(2, 4 + rMod + options), hours: (rating + options) * mult, mp: Math.floor(sz / 10) };
+}
+
+/**
+ * Computer (Programming) Test (MTX 79). TN = the unmodified rating; −1 per plan success, +2 with
+ * no plan, −2 with double the memory (mainframes always count), mainframe −1/−2/−3/−4 by code.
+ */
+export const ORTHO_MAINFRAME_TN = { Blue: -1, Green: -2, Orange: -3, Red: -4 };
+export function orthoProgrammingTN({ rating = 1, plan = null, doubleMem = false, mainframe = '' } = {}) {
+  let tn = rating;
+  if (plan === null || plan === undefined) tn += 2; else tn -= plan;
+  if (doubleMem || mainframe) tn -= 2;
+  tn += ORTHO_MAINFRAME_TN[mainframe] ?? 0;
+  return Math.max(2, tn);
+}
+
+/** Upgrading (MTX 81): new base − current base, never under 25% of the new program's base time. */
+export function orthoUpgradeBase(newSize, curSize = 0) {
+  if (!curSize) return newSize;
+  return Math.max(newSize - curSize, Math.ceil(newSize / 4));
+}
+
+/**
+ * Programming result (MTX 79–80). Successes divide the base time (days of 8 hours). A team rolls
+ * its average skill and each member works at least period ÷ (members + 1) days. A failure is
+ * found out after base ÷ 2D6 days.
+ */
+export function orthoProgrammingResult({ base, successes, members = 1, flaw2d6 = 7 } = {}) {
+  if (successes > 0) {
+    const days = Math.ceil(base / successes);
+    return { ok: true, days, perMember: members > 1 ? Math.ceil(days / (members + 1)) : days };
+  }
+  return { ok: false, flawDays: Math.ceil(base / Math.max(2, flaw2d6)) };
+}
+
+/** Programming teams (MTX 80): up to ⌊highest skill ÷ 2⌋ members, ratings up to the highest skill. */
+export function orthoProgrammingTeam(skills = []) {
+  const top = Math.max(0, ...skills);
+  return { dice: skills.length ? Math.floor(skills.reduce((a, b) => a + b, 0) / skills.length) : 0,
+    maxMembers: Math.floor(top / 2), maxRating: top };
+}
+
 export function orthoPaydata({ code = 'Green', sv = 4, d6 = () => 1 + Math.floor(Math.random() * 6) } = {}) {
   const t = ORTHO_PAYDATA[code] ?? ORTHO_PAYDATA.Green;
   const points = Math.max(0, t.points(d6));

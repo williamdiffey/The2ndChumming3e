@@ -436,3 +436,10 @@ bump, new world setting, data-model change).
 119. **Host shutdown (MTX 112).** A ⏻ Shutdown button rolls the shutdown sequence, ⌈Security Value ÷ 2⌉D6
     Combat Turns with the final warning at 1D6 + 2 turns left, and whispers it to the GM with the Sensor
     Tests and what happens at shutdown.
+120. **Programming (MTX 76–81).** Two new buttons on the Orthodox Matrix tab. **📝 Program plan** rolls a
+    Program Design Knowledge skill against TN 4 plus the Program Planning Table and remembers the
+    successes. **⌨ Programming** writes or upgrades a program: TN = its unmodified rating with the
+    Programming Modifiers Table (plan, no plan, double memory, mainframe by security code), complementary
+    dice from a suite or a mainframe's Security Value (capped at the skill), Task Pool allowed. Successes
+    divide the base time (design size in days); upgrades take the difference, at least 25%; teams roll
+    their average skill; a failure is found out after base ÷ 2D6 days. The result can go to the GM only.

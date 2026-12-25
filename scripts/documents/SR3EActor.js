@@ -1,5 +1,5 @@
 import { SR3EItem } from './SR3EItem.js';
-import { isActiveSkillItem, isMartialArtSkill, isVCRItem, vcrItemRating, orthoICType, orthoFrameCheck, orthoConstructCheck, ORTHO_WORMS, orthoDeathwormMod, ORTHO_FRAME_KINDS, ORTHO_CHANNELS, orthoLivingPersona, orthoFadingTest, orthoSubmersionCost } from '../config.js';
+import { isActiveSkillItem, isMartialArtSkill, isVCRItem, vcrItemRating, orthoICType, orthoFrameCheck, orthoConstructCheck, ORTHO_WORMS, orthoDeathwormMod, ORTHO_FRAME_KINDS, ORTHO_CHANNELS, orthoLivingPersona, orthoFadingTest, orthoSubmersionCost, orthoProgramSize, orthoProgramPlan, orthoProgrammingTN, orthoUpgradeBase, orthoProgrammingResult, orthoProgrammingTeam } from '../config.js';
 
 export class SR3EActor extends Actor {
 
@@ -7762,6 +7762,238 @@ _prepareCharacter(sys, attr) {
       </div>`,
       style: CONST.CHAT_MESSAGE_STYLES.ROLL,
     });
+  }
+
+  // ── Programming (MTX 76–81) ────────────────────────────────────────────────
+
+  /** Computer (Programming) dice: Computer plus a Programming specialisation's extra dice. */
+  orthoProgrammingDice() {
+    const comp = this.items.find(i => isActiveSkillItem(i) && /^computer/i.test(i.name));
+    if (!comp) return { dice: 0, label: 'no Computer skill' };
+    const spec = SR3EItem.matchSpec(comp, 'programming');
+    const dice = (comp.system.rating ?? 0) + (spec ? spec.level : 0);
+    return { dice, label: spec ? `Computer (${spec.name}) ${dice}` : `Computer ${dice}` };
+  }
+
+  /** Program presets: the character's own programs (to upgrade), then the Orthodox program compendium. */
+  async _orthoProgramPresets() {
+    const own = this.items.filter(i => i.type === 'program')
+      .map(i => ({ name: i.name, mult: i.system.multiplier ?? 1, rating: i.system.rating ?? 0, own: true }));
+    let pack = [];
+    try {
+      const idx = await game.packs.get('The2ndChumming3e.sr3e-odm-programs')?.getIndex({ fields: ['system.multiplier'] });
+      pack = (idx ? [...idx] : []).map(e => ({ name: e.name, mult: e.system?.multiplier ?? 1, rating: 0 }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+    } catch (_e) { /* no compendium */ }
+    return [...own, ...pack];
+  }
+
+  static _orthoPresetOpts(presets) {
+    const esc = t => String(t).replace(/"/g, '&quot;');
+    return `<option value="" data-name="" data-mult="1" data-rating="0">Other (enter below)</option>` +
+      presets.map(p => `<option data-name="${esc(p.name)}" data-mult="${p.mult}" data-rating="${p.rating}">${p.own ? `Upgrade: ${p.name} (Rating ${p.rating})` : p.name} ×${p.mult}</option>`).join('');
+  }
+
+  /**
+   * Program plan (MTX 78–79): a Program Design Knowledge skill against TN 4 + the Program Planning
+   * Table. Each success is −1 TN on the Programming Test. Remembered on the character for that test.
+   */
+  async rollOrthodoxProgramPlan() {
+    const presets = await this._orthoProgramPresets();
+    const design  = this.items.filter(i => i.type === 'skill' && /design/i.test(i.name))
+      .sort((a, b) => (b.system.rating ?? 0) - (a.system.rating ?? 0))[0];
+    let hookId = Hooks.on('renderDialogV2', (_app, html) => {
+      if (!html.querySelector?.('#ppl-preview')) return;
+      Hooks.off('renderDialogV2', hookId);
+      const q = x => html.querySelector(x);
+      const upd = () => {
+        const r = parseInt(q('#ppl-rating').value) || 1, o = parseInt(q('#ppl-opts').value) || 0, m = parseFloat(q('#ppl-mult').value) || 1;
+        const pl = orthoProgramPlan({ rating: r, options: o, mult: m, size: orthoProgramSize(r + (parseInt(q('#ppl-inc').value) || 0), m) });
+        q('#ppl-tn').value = pl.tn;
+        q('#ppl-preview').textContent = `Takes ${pl.hours} hours; the plan uses ${pl.mp} Mp.`;
+      };
+      q('#ppl-preset').addEventListener('change', () => {
+        const o = q('#ppl-preset').selectedOptions[0];
+        if (o.dataset.name) { q('#ppl-name').value = o.dataset.name; q('#ppl-mult').value = o.dataset.mult; }
+        upd();
+      });
+      html.querySelectorAll('#ppl-rating,#ppl-opts,#ppl-mult,#ppl-inc').forEach(e => e.addEventListener('input', upd));
+      upd();
+    });
+    let v = null;
+    await foundry.applications.api.DialogV2.wait({
+      window: { title: `${this.name}: Program Plan` },
+      content: `<div style="display:flex;flex-direction:column;gap:6px;padding:6px 0">
+        <label>Program: <select id="ppl-preset">${SR3EActor._orthoPresetOpts(presets)}</select></label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <label>Name <input id="ppl-name" type="text" value="" style="width:120px"></label>
+          <label>Multiplier <input id="ppl-mult" type="number" value="1" min="1" style="width:50px"></label>
+          <label>Rating <input id="ppl-rating" type="number" value="4" min="1" style="width:50px"></label>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <label>Options <input id="ppl-opts" type="number" value="0" min="0" style="width:50px"></label>
+          <label>Rating change from options <input id="ppl-inc" type="number" value="0" style="width:50px"></label>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <label>Design skill dice <input id="ppl-dice" type="number" value="${design?.system?.rating ?? 0}" min="0" style="width:50px"></label>
+          <label>TN <input id="ppl-tn" type="number" value="4" min="2" style="width:50px"></label>
+        </div>
+        <p id="ppl-preview" style="margin:0;font-size:11px"></p>
+        <p style="margin:0;font-size:11px;color:var(--sr-muted)">${design ? `Using ${design.name}. ` : 'No Program Design Knowledge skill found (e.g. Combat Utility Design): enter its dice. '}
+          TN 4: rating 1–4 −1, 5–9 +0, 10+ +1, +1 per option. Each success is −1 TN on the Programming Test (MTX 78–79).</p>
+      </div>`,
+      buttons: [
+        { label: 'Roll', action: 'ok', default: true, callback: (_e, _b, dlg) => {
+          const q = x => dlg.element.querySelector(x);
+          v = { name: q('#ppl-name').value.trim() || 'Program', mult: parseFloat(q('#ppl-mult').value) || 1,
+                rating: parseInt(q('#ppl-rating').value) || 1, opts: parseInt(q('#ppl-opts').value) || 0,
+                inc: parseInt(q('#ppl-inc').value) || 0,
+                dice: Math.max(0, parseInt(q('#ppl-dice').value) || 0), tn: Math.max(2, parseInt(q('#ppl-tn').value) || 4) };
+        } },
+        { label: 'Cancel', action: 'cancel' },
+      ],
+    });
+    Hooks.off('renderDialogV2', hookId);
+    if (!v) return;
+    if (!v.dice) game.sr3e.SR3EItem.ruleWarn('A program plan needs a Program Design Knowledge skill (MTX 78).');
+    const pl  = orthoProgramPlan({ rating: v.rating, options: v.opts, mult: v.mult, size: orthoProgramSize(v.rating + v.inc, v.mult) });
+    const res = await SR3EActor.rollInteractive(this, v.dice, v.tn, `${this.name}: program plan`);
+    await this.setFlag('The2ndChumming3e', 'orthoProgramPlan', { name: v.name, rating: v.rating, successes: res.successes });
+    await ChatMessage.create({
+      speaker: ChatMessage.getSpeaker({ actor: this }),
+      content: `<div class="sr-roll-card sr-miji-card"><div class="sr-roll-header">📝 Program plan — ${v.name}-${v.rating}</div>
+        <div class="sr-miji-result-grid"><div>${v.dice} dice vs TN ${v.tn}: <strong>${res.successes} success${res.successes !== 1 ? 'es' : ''}</strong><br>${SR3EActor._orthoDiceHtml(res)}</div></div>
+        <div class="sr-staging-result">${res.successes ? `−${res.successes} TN on the Programming Test` : 'No successes: the plan gives no TN bonus'}</div>
+        <div style="font-size:11px;color:var(--sr-muted);text-align:center">Takes ${pl.hours} hours; the plan uses ${pl.mp} Mp (MTX 78).</div></div>`,
+    });
+    return res.successes;
+  }
+
+  /**
+   * Computer (Programming) Test (MTX 79–81): TN = the unmodified rating with the Programming
+   * Modifiers Table; complementary dice from a suite (its rating) or a mainframe environment (its
+   * Security Value), never more than the Computer (Programming) skill; Task Pool allowed, Hacking
+   * Pool not. Successes divide the base time; a failure is found out after base ÷ 2D6 days.
+   */
+  async rollOrthodoxProgramming() {
+    const presets = await this._orthoProgramPresets();
+    const own     = this.orthoProgrammingDice();
+    const plan    = this.getFlag('The2ndChumming3e', 'orthoProgramPlan');
+    const codes   = ['Blue', 'Green', 'Orange', 'Red'].map(c => `<option>${c}</option>`).join('');
+    let hookId = Hooks.on('renderDialogV2', (_app, html) => {
+      if (!html.querySelector?.('#prg-preview')) return;
+      Hooks.off('renderDialogV2', hookId);
+      const q = x => html.querySelector(x);
+      const num = (x, d = 0) => { const n = parseFloat(q(x).value); return Number.isFinite(n) ? n : d; };
+      const upd = () => {
+        const r = num('#prg-rating', 1), m = num('#prg-mult', 1), d = r + num('#prg-inc');
+        const size = orthoProgramSize(d, m), cur = num('#prg-cur');
+        const base = orthoUpgradeBase(size, cur ? orthoProgramSize(cur, m) : 0);
+        const pv = q('#prg-plan').value.trim();
+        q('#prg-tn').value = orthoProgrammingTN({ rating: r, plan: pv === '' ? null : parseInt(pv) || 0,
+          doubleMem: q('#prg-dbl').checked, mainframe: q('#prg-main').value });
+        q('#prg-preview').textContent = `Design size ${size} Mp → base time ${base} days${cur ? ' (upgrade)' : ''}.`;
+      };
+      q('#prg-preset').addEventListener('change', () => {
+        const o = q('#prg-preset').selectedOptions[0];
+        if (o.dataset.name) {
+          q('#prg-name').value = o.dataset.name; q('#prg-mult').value = o.dataset.mult;
+          q('#prg-cur').value = o.dataset.rating; if (+o.dataset.rating) q('#prg-rating').value = +o.dataset.rating + 1;
+          if (plan?.name === o.dataset.name) q('#prg-plan').value = plan.successes;
+        }
+        upd();
+      });
+      html.querySelectorAll('input,select').forEach(e => e.addEventListener('input', upd));
+      html.querySelectorAll('input[type=checkbox],select').forEach(e => e.addEventListener('change', upd));
+      upd();
+    });
+    let v = null;
+    await foundry.applications.api.DialogV2.wait({
+      window: { title: `${this.name}: Programming` },
+      content: `<div style="display:flex;flex-direction:column;gap:6px;padding:6px 0">
+        <label>Program: <select id="prg-preset">${SR3EActor._orthoPresetOpts(presets)}</select></label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <label>Name <input id="prg-name" type="text" value="${(plan?.name ?? '').replace(/"/g, '&quot;')}" style="width:120px"></label>
+          <label>Multiplier <input id="prg-mult" type="number" value="1" min="1" style="width:50px"></label>
+          <label>Rating <input id="prg-rating" type="number" value="${plan?.rating ?? 4}" min="1" style="width:50px"></label>
+          <label>Rating change from options <input id="prg-inc" type="number" value="0" style="width:50px"></label>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <label>Upgrading from design rating <input id="prg-cur" type="number" value="0" min="0" style="width:50px"></label>
+          <label><input id="prg-persona" type="checkbox"> Persona program</label>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <label>Plan successes <input id="prg-plan" type="text" value="${plan ? plan.successes : ''}" placeholder="no plan" style="width:60px"></label>
+          <label><input id="prg-dbl" type="checkbox"> Double the memory</label>
+          <label>Suite rating <input id="prg-suite" type="number" value="0" min="0" style="width:50px"></label>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <label>Mainframe <select id="prg-main"><option value="">none</option>${codes}</select></label>
+          <label>its Security Value <input id="prg-sv" type="number" value="0" min="0" style="width:50px"></label>
+          <label>Task Pool <input id="prg-task" type="number" value="0" min="0" style="width:50px"></label>
+        </div>
+        <label>Team: the others' Computer (Programming) <input id="prg-team" type="text" placeholder="e.g. 5, 2, 7" style="width:120px"></label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <label>TN <input id="prg-tn" type="number" value="4" min="2" style="width:50px"></label>
+          <label><input id="prg-secret" type="checkbox" checked> Result to the GM only</label>
+        </div>
+        <p id="prg-preview" style="margin:0;font-size:11px"></p>
+        <p style="margin:0;font-size:11px;color:var(--sr-muted)">${own.label}. TN = the unmodified rating: −1 per plan success, +2 with no plan,
+          −2 for double the memory, mainframe −1/−2/−3/−4 (Blue–Red, and counts as double memory). Base time = design size in days;
+          an upgrade takes the difference, at least 25% (MTX 78–81).</p>
+      </div>`,
+      buttons: [
+        { label: 'Roll', action: 'ok', default: true, callback: (_e, _b, dlg) => {
+          const q = x => dlg.element.querySelector(x);
+          const n = (x, d = 0) => { const k = parseFloat(q(x).value); return Number.isFinite(k) ? k : d; };
+          const pv = q('#prg-plan').value.trim();
+          v = { name: q('#prg-name').value.trim() || 'Program', mult: n('#prg-mult', 1), rating: Math.max(1, n('#prg-rating', 1)),
+                inc: n('#prg-inc'), cur: n('#prg-cur'), persona: q('#prg-persona').checked,
+                plan: pv === '' ? null : parseInt(pv) || 0, suite: n('#prg-suite'), main: q('#prg-main').value, sv: n('#prg-sv'),
+                task: n('#prg-task'), team: q('#prg-team').value.split(/[,\s]+/).map(Number).filter(x => x > 0),
+                tn: Math.max(2, n('#prg-tn', 2)), secret: q('#prg-secret').checked };
+        } },
+        { label: 'Cancel', action: 'cancel' },
+      ],
+    });
+    Hooks.off('renderDialogV2', hookId);
+    if (!v) return;
+
+    const warn  = t => game.sr3e.SR3EItem.ruleWarn(t);
+    const mine  = own.dice + v.task;                     // Task Pool is added to the skill (MTX 79–80)
+    const team  = v.team.length ? orthoProgrammingTeam([mine, ...v.team]) : null;
+    const top   = team ? team.maxRating : own.dice;
+    const cap   = v.persona ? Math.floor(top * 1.5) : top;
+    if (v.rating > cap) warn(`Rating ${v.rating} is over ${v.persona ? '1.5 × ' : ''}the Computer (Programming) skill (${cap}) (MTX 76${team ? ', 80' : ''}).`);
+    if (team && v.team.length + 1 > team.maxMembers) warn(`A team can have at most ${team.maxMembers} members, half the highest skill (MTX 80).`);
+    if (v.main && v.sv > own.dice * 2) warn(`A mainframe environment can't be rated over twice the Computer (Programming) skill (${own.dice * 2}) (MTX 79).`);
+    const skillDice = team ? team.dice : mine;
+    const compRaw   = v.main ? v.sv : v.suite;
+    const comp      = Math.min(compRaw, team ? team.dice : own.dice);
+    if (compRaw > comp) warn(`Complementary dice are capped at the Computer (Programming) skill: ${comp} (MTX 78).`);
+
+    const design = v.rating + v.inc;
+    const size   = orthoProgramSize(design, v.mult);
+    const base   = orthoUpgradeBase(size, v.cur ? orthoProgramSize(v.cur, v.mult) : 0);
+    const res    = await SR3EActor.rollInteractive(this, skillDice + comp, v.tn, `${this.name}: programming ${v.name}`);
+    const out    = orthoProgrammingResult({ base, successes: res.successes, members: team ? v.team.length + 1 : 1,
+      flaw2d6: SR3EActor._orthoD6() + SR3EActor._orthoD6() });
+    const result = out.ok
+      ? `<div class="sr-staging-result" style="color:var(--sr-green)">✓ Done in <strong>${out.days} day${out.days !== 1 ? 's' : ''}</strong> (${out.days * 8} hours of work: ${base} ÷ ${res.successes})</div>
+         ${team ? `<div style="font-size:11px;text-align:center">Each of the ${v.team.length + 1} team members works at least ${out.perMember} days (MTX 80).</div>` : ''}
+         <div style="font-size:11px;color:var(--sr-muted);text-align:center">The result is source code: object code copies are cooked from it (MTX 55, 81).</div>`
+      : `<div class="sr-staging-result" style="color:var(--sr-red)">✗ No successes: after <strong>${out.flawDays} day${out.flawDays !== 1 ? 's' : ''}</strong> (${base} ÷ 2D6) the programmer realizes the design is flawed and must start again (MTX 79).</div>`;
+    await ChatMessage.create({
+      speaker: ChatMessage.getSpeaker({ actor: this }),
+      whisper: v.secret ? ChatMessage.getWhisperRecipients('GM').map(u => u.id) : [],
+      content: `<div class="sr-roll-card sr-miji-card"><div class="sr-roll-header">⌨ Programming — ${v.name}-${v.rating}${v.cur ? ` (upgrade from ${v.cur})` : ''}</div>
+        <div style="font-size:11px;color:var(--sr-muted);text-align:center">Design rating ${design}, ×${v.mult}: ${size} Mp, base time ${base} days.
+          ${team ? `Team of ${v.team.length + 1}: average ${team.dice} dice.` : own.label}${v.task ? ` + ${v.task} Task Pool` : ''}${comp ? ` + ${comp} complementary` : ''} vs TN ${v.tn}.</div>
+        <div class="sr-miji-result-grid"><div>${res.successes} success${res.successes !== 1 ? 'es' : ''}<br>${SR3EActor._orthoDiceHtml(res)}</div></div>
+        ${result}</div>`,
+    });
+    if (plan && plan.name === v.name) await this.unsetFlag('The2ndChumming3e', 'orthoProgramPlan');
+    return out;
   }
 
   /**

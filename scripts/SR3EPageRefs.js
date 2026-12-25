@@ -163,6 +163,8 @@ export const PAGE_REFS = [
   { sel: A('rollPaydata'),          ref: 'MTX 50' },
   { sel: A('buildHost'),            ref: 'CR 205' },
   { sel: A('hostShutdown'),         ref: 'MTX 112' },
+  { sel: A('orthoProgramPlan'),     ref: 'MTX 78' },
+  { sel: A('orthoProgramming'),     ref: 'MTX 79' },
   { sel: A('rollOrthodoxUVJackOut'), ref: 'MTX 49' },
   { sel: A('releaseSuppressed'),    ref: 'CR 212' },
   { sel: A('toggleOrthoMatrixCM'),     ref: 'CR 226' },

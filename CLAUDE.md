@@ -1027,6 +1027,9 @@ The character sheet (`SR3EActorSheet`) renders its Matrix tab differently depend
   rolls Security Value vs TN = Slow rating and `_postOrthoSlowResult` reports actions lost (net ÷ 2).
 - Host builder: `orthoHostRatings({difficulty, d6})` (Host Rating Table, SR3 p.205) and
   `orthoShutdown({sv, d6})` (MTX 112) in config.js; host-sheet actions `buildHost` and `hostShutdown`.
+- Programming (MTX 76–81): `orthoProgramSize/Plan/ProgrammingTN/UpgradeBase/ProgrammingResult/ProgrammingTeam`
+  in config.js; `actor.rollOrthodoxProgramPlan()` (flag `orthoProgramPlan`) and `rollOrthodoxProgramming()`.
+  The book's plan example (TN 3) disagrees with its table; the table is used.
 - Orthodox program compendium: `scripts/macros/populate-odm-programs.js` is the source (book text
   paraphrased with a page per entry, ids `sr3eodmprog000NN`); rebuild it in the test Foundry and copy
   `packs/sr3e-odm-programs` back with an empty LOCK.

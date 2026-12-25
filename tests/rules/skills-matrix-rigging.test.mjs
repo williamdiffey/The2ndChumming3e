@@ -128,6 +128,27 @@ test('MTX 112: host shutdown — ⌈Security Value ÷ 2⌉ D6 turns, final warni
   assert.deepEqual(orthoShutdown({ sv: 4, d6: () => 6 }), { turns: 12, warning: 8 }, '2D6');
 });
 
+test('MTX 76–81: programming — size, plan, TN, upgrade, task period, teams', () => {
+  const { orthoProgramSize, orthoProgramPlan, orthoProgrammingTN, orthoUpgradeBase, orthoProgrammingResult, orthoProgrammingTeam } = config;
+  assert.equal(orthoProgramSize(8, 4), 256, 'Attack-S with targeting: design rating 8 × 4 = 256 Mp (MTX 79 example)');
+  assert.equal(orthoProgramSize(0, 3), 3, 'a rating below 1 counts as 1');
+  assert.deepEqual(orthoProgramPlan({ rating: 6, options: 1, mult: 4, size: 256 }), { tn: 5, hours: 28, mp: 25 },
+    'TN 4 + 0 (rating 5–9) + 1 option; (6 + 1) × 4 hours; 256 ÷ 10 Mp');
+  assert.equal(orthoProgramPlan({ rating: 3 }).tn, 3, 'rating 1–4: −1');
+  assert.equal(orthoProgramPlan({ rating: 10 }).tn, 5, 'rating 10+: +1');
+  assert.equal(orthoProgrammingTN({ rating: 6, plan: 3, doubleMem: true }), 2, 'example: 6 − 3 − 2 = 1, raised to 2');
+  assert.equal(orthoProgrammingTN({ rating: 6 }), 8, 'no plan: +2');
+  assert.equal(orthoProgrammingTN({ rating: 8, plan: 0, mainframe: 'Red' }), 2, 'mainframe Red −4 and the extra memory −2');
+  assert.equal(orthoProgrammingTN({ rating: 8, plan: 2, doubleMem: true }), 4, 'team example: 8 − 2 − 2');
+  assert.equal(orthoUpgradeBase(256, 144), 112, 'upgrade = new base − current base');
+  assert.equal(orthoUpgradeBase(256, 256), 64, 'never under 25% of the new base');
+  assert.deepEqual(orthoProgrammingResult({ base: 256, successes: 8 }), { ok: true, days: 32, perMember: 32 }, '256 ÷ 8');
+  assert.deepEqual(orthoProgrammingResult({ base: 192, successes: 6, members: 4 }), { ok: true, days: 32, perMember: 7 },
+    'team example: 32 ÷ (4 + 1), rounded up');
+  assert.deepEqual(orthoProgrammingResult({ base: 100, successes: 0, flaw2d6: 7 }), { ok: false, flawDays: 15 }, 'failure: base ÷ 2D6, rounded up');
+  assert.deepEqual(orthoProgrammingTeam([5, 2, 8, 7]), { dice: 5, maxMembers: 4, maxRating: 8 }, 'team example: average 5.5 → 5');
+});
+
 test('MTX 116: Nasty Surprises — worms roll type on the Worm Table and 1D6 + 3 rating', () => {
   const { orthoNastySurprise } = config;
   const seq = arr => { let i = 0; return () => arr[i++]; };

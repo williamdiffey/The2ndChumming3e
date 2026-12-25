@@ -107,6 +107,8 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
         releaseSuppressed:       SR3EActorSheet._onReleaseSuppressed,
         rollOrthodoxManeuver:    SR3EActorSheet._onRollOrthodoxManeuver,
         rollOrthodoxMedic:       SR3EActorSheet._onRollOrthodoxMedic,
+        orthoProgramPlan:        SR3EActorSheet._onOrthoProgramPlan,
+        orthoProgramming:        SR3EActorSheet._onOrthoProgramming,
         rollOrthodoxUVJackOut:   SR3EActorSheet._onRollOrthodoxUVJackOut,
         awardKarma:              SR3EActorSheet._onAwardKarma,
         spendKarmaCalculator:    SR3EActorSheet._onSpendKarmaCalculator,
@@ -2015,6 +2017,10 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
         <button type="button" class="btn-roll" data-action="rollOrthodoxMedic"
                 title="Run a loaded Medic utility to repair the Matrix Condition Monitor"
                 ${(actor.system.orthodoxMatrixCM?.value ?? 0) > 0 ? '' : 'disabled'}>🩹 Medic</button>
+        <button type="button" class="btn-roll" data-action="orthoProgramPlan"
+                data-tooltip="Program plan: a Program Design skill vs TN 4 + Program Planning Table; each success is −1 TN when programming">📝 Program plan</button>
+        <button type="button" class="btn-roll" data-action="orthoProgramming"
+                data-tooltip="Write or upgrade a program: Computer (Programming) vs its rating; successes divide the base time (design size in days)">⌨ Programming</button>
       </div>
       ${!currentHost ? `<div style="font-size:11px;color:var(--sr-muted);margin-bottom:8px">Log on to a host to enable matrix actions.</div>` : ''}
       ${currentHost?.getFlag('The2ndChumming3e', 'orthoUV') ? (() => {
@@ -3756,6 +3762,9 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
   static async _onRollOrthodoxMedic(_ev, _target) {
     await this.actor.rollOrthodoxMedic();
   }
+
+  static async _onOrthoProgramPlan() { await this.actor.rollOrthodoxProgramPlan(); }
+  static async _onOrthoProgramming() { await this.actor.rollOrthodoxProgramming(); }
 
   static async _onRollOrthodoxUVJackOut(_ev, _target) {
     await this.actor.rollOrthodoxUVJackOut();

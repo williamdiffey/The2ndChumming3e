@@ -625,6 +625,43 @@ describe('Matrix — Orthodox (SR3 pp.207–226)', () => {
     await page.evaluate(id => game.actors.get(id).sheet.close(), host);
   });
 
+  test('28an: 📝 Program plan then ⌨ Programming: TN, base time and task period (MTX 76–81)', async () => {
+    await fresh();
+    await page.evaluate(id => game.actors.get(id).createEmbeddedDocuments('Item', [{ name: 'Combat Utility Design', type: 'skill',
+      system: { rating: 4, skillName: 'Combat Utility Design', category: 'Background knowledge', linkedAttribute: 'intelligence' } }]), decker);
+    // Plan: rating 6, 1 option, ×4 → TN 5; 4 dice, 3 successes.
+    let before = await H.messageCount(page);
+    await H.start(page, id => game.actors.get(id).rollOrthodoxProgramPlan(), decker);
+    let d = await H.dialog(page, 'Program Plan');
+    await d.locator('#ppl-name').fill('Attack-S');
+    await d.locator('#ppl-mult').fill('4');
+    await d.locator('#ppl-rating').fill('6');
+    await d.locator('#ppl-opts').fill('1');
+    await d.locator('#ppl-inc').fill('2');
+    assert.equal(await d.locator('#ppl-tn').inputValue(), '5');
+    assert.match(await d.locator('#ppl-preview').textContent(), /28 hours; the plan uses 25 Mp/);
+    await H.rig(page, [5, 5, 5, 2]);
+    await H.press(d, 'Roll');
+    let card = await H.waitForMessage(page, /Program plan/, { after: before });
+    assert.match(card.text, /−3 TN on the Programming Test/);
+    // Programming: the plan is remembered. 6 − 3 − 2 (double memory) = 1 → TN 2. Design 8 × 4 = 256 days.
+    before = await H.messageCount(page);
+    await H.start(page, id => game.actors.get(id).rollOrthodoxProgramming(), decker);
+    d = await H.dialog(page, 'Programming');
+    assert.equal(await d.locator('#prg-name').inputValue(), 'Attack-S');
+    assert.equal(await d.locator('#prg-plan').inputValue(), '3');
+    await d.locator('#prg-mult').fill('4');
+    await d.locator('#prg-inc').fill('2');
+    await d.locator('#prg-dbl').check();
+    assert.equal(await d.locator('#prg-tn').inputValue(), '2');
+    assert.match(await d.locator('#prg-preview').textContent(), /256 Mp → base time 256 days/);
+    await H.rig(page, [3, 3, 1, 1, 1, 3, 4]);
+    await H.press(d, 'Roll');
+    card = await H.waitForMessage(page, /Programming —/, { after: before });
+    assert.match(card.text, /Done in 128 days/);
+    assert.equal(await H.actorData(page, decker, a => a.getFlag('The2ndChumming3e', 'orthoProgramPlan') ?? null), null, 'the plan is used up');
+  });
+
   test('28ab: cold ASIST has no Hacking Pool or Response Increase and turns lethal black IC into Stun; pure DNI and ICCM (MTX 18–21, 26)', async () => {
     await fresh();
     const setIface = f => page.evaluate(([d, f]) => game.actors.get(d).setFlag('The2ndChumming3e', 'orthoInterface', f), [decker, f]);
