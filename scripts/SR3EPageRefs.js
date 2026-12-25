@@ -165,6 +165,7 @@ export const PAGE_REFS = [
   { sel: A('hostShutdown'),         ref: 'MTX 112' },
   { sel: A('orthoProgramPlan'),     ref: 'MTX 78' },
   { sel: A('orthoProgramming'),     ref: 'MTX 79' },
+  { sel: A('matrixSearch'),         ref: 'MTX 130' },
   { sel: A('rollOrthodoxUVJackOut'), ref: 'MTX 49' },
   { sel: A('releaseSuppressed'),    ref: 'CR 212' },
   { sel: A('toggleOrthoMatrixCM'),     ref: 'CR 226' },

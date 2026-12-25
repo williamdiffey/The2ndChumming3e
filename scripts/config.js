@@ -1570,3 +1570,106 @@ export function orthoSubmersionCost(grade) { return Math.max(1, parseInt(grade) 
 export function orthoFadingTest(grade, age) {
   return { dice: Math.max(0, parseInt(grade) || 0) + 1, tn: 5 + Math.max(0, (parseInt(age) || 0) - 21) };
 }
+
+/* ------------------------------------------------------------------ */
+/*  Matrix data searches (MTX 129–131) — Search Test Table, MTX 131.  */
+/*  Book rules from the Matrix sourcebook; offered in both rulesets.  */
+/* ------------------------------------------------------------------ */
+
+/** Search types: base TN, base time (hours, from the dice rolled) and hourly cost. */
+export const MATRIX_SEARCH_TYPES = {
+  simple:   { label: 'Simple',   tn: 4, time: 'd1h',  timeLabel: '1D6 hours',    cost: 0 },
+  standard: { label: 'Standard', tn: 5, time: 'd2h',  timeLabel: '2D6 hours',    cost: 10 },
+  detailed: { label: 'Detailed', tn: 8, time: 'd1/2', timeLabel: '1D6 ÷ 2 days', cost: 25 },
+};
+
+/** The Sample Databases (MTX 131–132) and their search modifiers. */
+export const MATRIX_SAMPLE_DATABASES = [
+  { name: 'Federal Election Commission',         mod: -1 },
+  { name: 'Department of Motor Vehicles (state)', mod: 1 },
+  { name: 'Department of Corrections (county)',   mod: 3 },
+  { name: 'Building Permits (city)',              mod: 0 },
+  { name: 'Intel-XS (consumer records)',          mod: -1 },
+  { name: 'NewsNet Morgue (media)',               mod: 2 },
+  { name: 'Lone Star Criminal Archives',          mod: 1 },
+  { name: 'Memory Well (Matrix records)',         mod: 2 },
+  { name: 'Dun & Bradstreet\'s Index (business)', mod: 0 },
+  { name: 'Nanonet Journal Archives (science)',   mod: -1 },
+  { name: 'Business Thaumaturgy Datanet',         mod: 1 },
+];
+
+/** Search Results (MTX 131), by the successes kept for information. */
+export const MATRIX_SEARCH_RESULTS = [
+  '',
+  'General info: not quite what was wanted, but a lead for another search',
+  'The basic data wanted',
+  'More details, perhaps including a new lead',
+  'The full details, plus another lead or two',
+  'All the juicy bits wanted, plus some that weren\'t expected',
+];
+
+/**
+ * Search Test target number (MTX 131). `o` = { type, knowledge (0 | '3-5' | '6+'), lowProfile,
+ * extraSearches, computer ('deck' | 'terminal' | 'tortoise'), coldAsist, init4d6, area
+ * ('specific' | 'general'), dbMod, browse6, contact, etiquette5, grids, assist ('' | 'dumb' |
+ * 'smart' | 'agent'), assistBrowse6, assistCore6, other }. Returns { tn, mods: [[label, n]] }.
+ */
+export function matrixSearchTN(o = {}) {
+  const t = MATRIX_SEARCH_TYPES[o.type] ?? MATRIX_SEARCH_TYPES.simple;
+  const mods = [];
+  const add = (label, n) => { if (n) mods.push([label, n]); };
+  add('Knowledge skill 3–5', o.knowledge === '3-5' ? -1 : 0);
+  add('Knowledge skill 6+',  o.knowledge === '6+' ? -2 : 0);
+  add('Low profile',          o.lowProfile ? 2 : 0);
+  add('Simultaneous searches', Math.max(0, o.extraSearches ?? 0));
+  add('Tortoise (terminal) mode', o.computer === 'tortoise' ? 2 : 0);
+  add('Cold ASIST',           o.coldAsist ? 1 : 0);
+  add('Matrix Initiative +4D6 or more', o.init4d6 ? -1 : 0);
+  if (o.area === 'specific') {
+    add('Database search modifier', o.dbMod ?? 0);
+    add('Browse utility 6+', o.browse6 ? -1 : 0);
+  } else {
+    add('Database / data haven contact', o.contact ? -2 : 0);
+    add('Etiquette (Matrix) 5+', o.etiquette5 ? -1 : 0);
+    add('More than one grid', Math.max(0, (o.grids ?? 1) - 1));
+  }
+  add('Dumb frame', o.assist === 'dumb' ? -1 : 0);
+  add('Smart frame', o.assist === 'smart' ? -2 : 0);
+  add('Agent', o.assist === 'agent' ? -3 : 0);
+  if (o.assist) {
+    add('Assistant\'s browse 6+', o.assistBrowse6 ? -1 : 0);
+    add('Assistant\'s core 6+', (o.assistCore6 && o.assist !== 'dumb') ? -1 : 0);
+  }
+  add('Other', o.other ?? 0);
+  const tn = Math.max(2, t.tn + mods.reduce((s, [, n]) => s + n, 0));
+  return { tn, mods };
+}
+
+/**
+ * Search base time in hours (MTX 130–131): `dice` are the d6 faces rolled for the type
+ * (1 for simple and detailed, 2 for standard). A cyberterminal with Response Increase 1 or
+ * less doubles it; tortoise mode triples it.
+ */
+export function matrixSearchHours(type, dice, computer = 'deck') {
+  const sum = dice.reduce((s, d) => s + d, 0);
+  const base = type === 'detailed' ? sum * 12 : sum;   // 1D6 ÷ 2 days = 1D6 × 12 hours
+  return base * ({ deck: 1, terminal: 2, tortoise: 3 }[computer] ?? 1);
+}
+
+/**
+ * Ways to spend a Search Test's successes (MTX 130): each success past the first goes either to
+ * information or to dividing the time. Returns [{ result, info, divide, hours }] for every split.
+ */
+export function matrixSearchSplits(successes, hours) {
+  if (successes < 1) return [];
+  const out = [];
+  for (let k = 0; k < successes; k++) {
+    const info = successes - k;
+    out.push({ info, divide: k, hours: k ? Math.round((hours / k) * 10) / 10 : hours,
+      result: MATRIX_SEARCH_RESULTS[Math.min(5, info)] });
+  }
+  return out;
+}
+
+/** Most searches at once: half Intelligence, rounded up (MTX 130). */
+export function matrixSearchMax(int) { return Math.ceil((int ?? 0) / 2); }

@@ -1030,6 +1030,9 @@ The character sheet (`SR3EActorSheet`) renders its Matrix tab differently depend
 - Programming (MTX 76–81): `orthoProgramSize/Plan/ProgrammingTN/UpgradeBase/ProgrammingResult/ProgrammingTeam`
   in config.js; `actor.rollOrthodoxProgramPlan()` (flag `orthoProgramPlan`) and `rollOrthodoxProgramming()`.
   The book's plan example (TN 3) disagrees with its table; the table is used.
+- Data searches (MTX 129–131), **both rulesets**: `actor.rollMatrixSearch()` (🔎 on either Matrix tab);
+  `MATRIX_SEARCH_TYPES`, `MATRIX_SAMPLE_DATABASES`, `matrixSearchTN/Hours/Splits/Max` in config.js. The table says
+  terminal mode ×2 time, the text says tortoise ×3: both are offered (cyberterminal RI ≤ 1 ×2, tortoise ×3 +2 TN).
 - Orthodox program compendium: `scripts/macros/populate-odm-programs.js` is the source (book text
   paraphrased with a page per entry, ids `sr3eodmprog000NN`); rebuild it in the test Foundry and copy
   `packs/sr3e-odm-programs` back with an empty LOCK.

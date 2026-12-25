@@ -443,3 +443,9 @@ bump, new world setting, data-model change).
     dice from a suite or a mainframe's Security Value (capped at the skill), Task Pool allowed. Successes
     divide the base time (design size in days); upgrades take the difference, at least 25%; teams roll
     their average skill; a failure is found out after base ÷ 2D6 days. The result can go to the GM only.
+121. **Matrix data searches (MTX 129–131):** a 🔎 Data search button on the Matrix tab, in both the
+    Orthodox and the Matrix Defragged rulesets. Computer (Search Operations) vs the Search Test Table
+    (Simple 4, Standard 5, Detailed 8) with all its modifiers, including the Sample Databases' search
+    modifiers; no Hacking Pool. Base time 1D6 hours / 2D6 hours / 1D6 ÷ 2 days (×2 on a cyberterminal
+    with Response Increase 1 or less, ×3 in tortoise mode). The card lists every way to split the
+    successes between information and time; the GM gets a whispered Wrong Party Test note.

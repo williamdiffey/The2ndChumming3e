@@ -109,6 +109,7 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
         rollOrthodoxMedic:       SR3EActorSheet._onRollOrthodoxMedic,
         orthoProgramPlan:        SR3EActorSheet._onOrthoProgramPlan,
         orthoProgramming:        SR3EActorSheet._onOrthoProgramming,
+        matrixSearch:            SR3EActorSheet._onMatrixSearch,
         rollOrthodoxUVJackOut:   SR3EActorSheet._onRollOrthodoxUVJackOut,
         awardKarma:              SR3EActorSheet._onAwardKarma,
         spendKarmaCalculator:    SR3EActorSheet._onSpendKarmaCalculator,
@@ -1771,6 +1772,10 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
       ${modeDesc}
       ${nodeTrackingHtml}
       ${cybercombatBtn}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+        <button type="button" class="btn-roll" data-action="matrixSearch"
+                data-tooltip="Data search (Matrix legwork): Computer (Search Operations) vs the Search Test Table; no Hacking Pool">🔎 Data search</button>
+      </div>
       <h3 class="section-hdr" style="margin-top:0.8rem">Cyberdecks</h3>
       ${deckListHtml}
       ${deck ? deckStats : ''}
@@ -2021,6 +2026,8 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
                 data-tooltip="Program plan: a Program Design skill vs TN 4 + Program Planning Table; each success is −1 TN when programming">📝 Program plan</button>
         <button type="button" class="btn-roll" data-action="orthoProgramming"
                 data-tooltip="Write or upgrade a program: Computer (Programming) vs its rating; successes divide the base time (design size in days)">⌨ Programming</button>
+        <button type="button" class="btn-roll" data-action="matrixSearch"
+                data-tooltip="Data search: Computer (Search Operations) vs the Search Test Table; no Hacking Pool">🔎 Data search</button>
       </div>
       ${!currentHost ? `<div style="font-size:11px;color:var(--sr-muted);margin-bottom:8px">Log on to a host to enable matrix actions.</div>` : ''}
       ${currentHost?.getFlag('The2ndChumming3e', 'orthoUV') ? (() => {
@@ -3765,6 +3772,7 @@ export class SR3EActorSheet extends foundry.applications.sheets.ActorSheetV2 {
 
   static async _onOrthoProgramPlan() { await this.actor.rollOrthodoxProgramPlan(); }
   static async _onOrthoProgramming() { await this.actor.rollOrthodoxProgramming(); }
+  static async _onMatrixSearch() { await this.actor.rollMatrixSearch(); }
 
   static async _onRollOrthodoxUVJackOut(_ev, _target) {
     await this.actor.rollOrthodoxUVJackOut();

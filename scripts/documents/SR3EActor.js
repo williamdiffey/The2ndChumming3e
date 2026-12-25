@@ -1,5 +1,5 @@
 import { SR3EItem } from './SR3EItem.js';
-import { isActiveSkillItem, isMartialArtSkill, isVCRItem, vcrItemRating, orthoICType, orthoFrameCheck, orthoConstructCheck, ORTHO_WORMS, orthoDeathwormMod, ORTHO_FRAME_KINDS, ORTHO_CHANNELS, orthoLivingPersona, orthoFadingTest, orthoSubmersionCost, orthoProgramSize, orthoProgramPlan, orthoProgrammingTN, orthoUpgradeBase, orthoProgrammingResult, orthoProgrammingTeam } from '../config.js';
+import { isActiveSkillItem, isMartialArtSkill, isVCRItem, vcrItemRating, orthoICType, orthoFrameCheck, orthoConstructCheck, ORTHO_WORMS, orthoDeathwormMod, ORTHO_FRAME_KINDS, ORTHO_CHANNELS, orthoLivingPersona, orthoFadingTest, orthoSubmersionCost, orthoProgramSize, orthoProgramPlan, orthoProgrammingTN, orthoUpgradeBase, orthoProgrammingResult, orthoProgrammingTeam, MATRIX_SEARCH_TYPES, MATRIX_SAMPLE_DATABASES, matrixSearchTN, matrixSearchHours, matrixSearchSplits, matrixSearchMax } from '../config.js';
 
 export class SR3EActor extends Actor {
 
@@ -7994,6 +7994,155 @@ _prepareCharacter(sys, attr) {
     });
     if (plan && plan.name === v.name) await this.unsetFlag('The2ndChumming3e', 'orthoProgramPlan');
     return out;
+  }
+
+  /**
+   * Matrix data search (MTX 129–131): Computer (Search Operations) vs the Search Test Table TN.
+   * No Hacking Pool. Each success past the first buys more information or divides the base time.
+   * Offered in both Matrix rulesets (Matrix Defragged mentions Matrix legwork but gives no rules).
+   */
+  async rollMatrixSearch() {
+    const ortho = game.settings.get('The2ndChumming3e', 'matrixRuleset') === 'orthodox';
+    const sys   = this.system;
+    const comp  = this.items.find(i => isActiveSkillItem(i) && /^computer/i.test(i.name));
+    const spec  = comp ? SR3EItem.matchSpec(comp, 'search') : null;
+    const ett   = this.items.find(i => isActiveSkillItem(i) && /^etiquette/i.test(i.name));
+    const ettM  = ett ? (ett.system.rating ?? 0) + (SR3EItem.matchSpec(ett, 'matrix')?.level ?? 0) : 0;
+    const iface = ortho ? this.orthoInterface() : null;
+    const init  = ortho ? this.orthoMatrixInit() : null;
+    const browse = ortho ? Math.max(0, ...this.orthoLoadedPrograms().filter(p => /^browse/i.test(p.name)).map(p => this.orthoProgRating(p))) : 0;
+    const tortoise = !ortho && sys.matrixUserMode === 'TRM';
+    const intl  = sys.attributes?.intelligence?.value ?? 0;
+    const types = Object.entries(MATRIX_SEARCH_TYPES).map(([k, t]) => `<option value="${k}"${k === 'standard' ? ' selected' : ''}>${t.label} (TN ${t.tn}, ${t.timeLabel})</option>`).join('');
+    const dbs   = MATRIX_SAMPLE_DATABASES.map(d => `<option value="${d.mod}">${d.name} (${d.mod >= 0 ? '+' : ''}${d.mod})</option>`).join('');
+    const chk   = (id, on, label) => `<label><input id="${id}" type="checkbox"${on ? ' checked' : ''}> ${label}</label>`;
+    const read  = root => {
+      const q = x => root.querySelector(x);
+      const n = (x, d = 0) => { const k = parseInt(q(x).value); return Number.isFinite(k) ? k : d; };
+      return { topic: q('#msr-topic').value.trim(), type: q('#msr-type').value, area: q('#msr-area').value,
+        knowledge: q('#msr-know').value, lowProfile: q('#msr-low').checked, extraSearches: n('#msr-extra'),
+        computer: q('#msr-comp').value, coldAsist: q('#msr-cold').checked, init4d6: q('#msr-init').checked,
+        dbMod: n('#msr-dbmod'), browse6: q('#msr-browse').checked, contact: q('#msr-contact').checked,
+        etiquette5: q('#msr-ett').checked, grids: Math.max(1, n('#msr-grids', 1)), assist: q('#msr-assist').value,
+        assistBrowse6: q('#msr-abrowse').checked, assistCore6: q('#msr-acore').checked, other: n('#msr-other'),
+        tn: Math.max(2, n('#msr-tn', 2)) };
+    };
+    let hookId = Hooks.on('renderDialogV2', (_app, html) => {
+      if (!html.querySelector?.('#msr-tn')) return;
+      Hooks.off('renderDialogV2', hookId);
+      const q = x => html.querySelector(x);
+      const upd = () => {
+        const v = read(html);
+        const specific = v.area === 'specific';
+        q('#msr-specific').style.display = specific ? '' : 'none';
+        q('#msr-general').style.display  = specific ? 'none' : '';
+        q('#msr-tn').value = matrixSearchTN(v).tn;
+      };
+      q('#msr-db').addEventListener('change', () => { if (q('#msr-db').value !== '') q('#msr-dbmod').value = q('#msr-db').value; upd(); });
+      html.querySelectorAll('input,select').forEach(e => { if (e.id !== 'msr-tn') { e.addEventListener('input', upd); e.addEventListener('change', upd); } });
+      q('#msr-topic').addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); });
+      upd();
+    });
+    let v = null;
+    await foundry.applications.api.DialogV2.wait({
+      window: { title: `${this.name}: Data Search` },
+      content: `<div style="display:flex;flex-direction:column;gap:6px;padding:6px 0">
+        <label>Looking for <input id="msr-topic" type="text" placeholder="e.g. Mr. Johnson's real name" style="width:220px"></label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <label>Type <select id="msr-type">${types}</select></label>
+          <label>Area <select id="msr-area"><option value="general">General Matrix search</option><option value="specific">Specific database / archive</option></select></label>
+        </div>
+        <div id="msr-specific" style="display:flex;gap:8px;flex-wrap:wrap">
+          <label>Database <select id="msr-db"><option value="">Other</option>${dbs}</select></label>
+          <label>Search modifier <input id="msr-dbmod" type="number" value="0" style="width:50px"></label>
+          ${chk('msr-browse', browse >= 6, 'Browse utility 6+')}
+        </div>
+        <div id="msr-general" style="display:flex;gap:8px;flex-wrap:wrap">
+          ${chk('msr-contact', false, 'Has a database / data haven contact')}
+          ${chk('msr-ett', ettM >= 5, 'Etiquette (Matrix) 5+')}
+          <label>Grids <input id="msr-grids" type="number" value="1" min="1" style="width:45px"></label>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <label>Knowledge skill <select id="msr-know"><option value="">none / under 3</option><option value="3-5">3–5</option><option value="6+">6+</option></select></label>
+          ${chk('msr-low', false, 'Low profile')}
+          <label>Other searches running <input id="msr-extra" type="number" value="0" min="0" style="width:45px"></label>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <label>Computer <select id="msr-comp">
+            <option value="deck">Cyberdeck</option>
+            <option value="terminal">Cyberterminal, Response Increase ≤ 1 (time ×2)</option>
+            <option value="tortoise"${tortoise ? ' selected' : ''}>Tortoise (terminal) mode (+2, time ×3)</option></select></label>
+          ${chk('msr-cold', iface?.asist === 'cold', 'Cold ASIST')}
+          ${chk('msr-init', (init?.dice ?? 0) >= 4, 'Matrix Initiative +4D6 or more')}
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <label>Assistant <select id="msr-assist"><option value="">none</option><option value="dumb">Dumb frame</option><option value="smart">Smart frame</option><option value="agent">Agent</option></select></label>
+          ${chk('msr-abrowse', false, 'its browse 6+')}
+          ${chk('msr-acore', false, 'its core 6+ (smart/agent)')}
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <label>Other modifier <input id="msr-other" type="number" value="0" style="width:50px"></label>
+          <label>TN <input id="msr-tn" type="number" value="5" min="2" style="width:50px"></label>
+        </div>
+        <p style="margin:0;font-size:11px;color:var(--sr-muted)">${comp ? `${comp.name}${spec ? ` (${spec.name})` : ''} ${(comp.system.rating ?? 0) + (spec?.level ?? 0)} dice` : 'No Computer skill: you will be asked how to default'}. No Hacking Pool.
+          Simple: public records, addresses, schedules. Standard: personal details, credit, permits, corporate profiles.
+          Detailed: full dossiers, medical records, private blueprints, internal reports (MTX 129–131).</p>
+      </div>`,
+      buttons: [
+        { label: 'Search', action: 'ok', default: true, callback: (_e, _b, dlg) => { v = read(dlg.element); } },
+        { label: 'Cancel', action: 'cancel' },
+      ],
+    });
+    Hooks.off('renderDialogV2', hookId);
+    if (!v) return null;
+
+    const warn = t => game.sr3e.SR3EItem.ruleWarn(t);
+    if (v.extraSearches + 1 > matrixSearchMax(intl)) warn(`At most ${matrixSearchMax(intl)} searches at once: half Intelligence, rounded up (MTX 130).`);
+    let dice, tn = v.tn, diceLabel;
+    if (comp) {
+      dice = (comp.system.rating ?? 0) + (spec?.level ?? 0);
+      diceLabel = `${comp.name}${spec ? ` (${spec.name})` : ''} ${dice}`;
+    } else {
+      const def = await SR3EItem.promptDefaultChoice(this, {
+        linkedAttr: 'intelligence', baseTN: tn, skillName: 'Computer',
+        title: `Defaulting — ${this.name}`,
+        message: `${this.name} has no <strong>Computer</strong> skill — choose how to default:`,
+      });
+      if (!def) return null;
+      dice = def.pool; tn += def.tnMod; diceLabel = def.label;
+    }
+    const t     = MATRIX_SEARCH_TYPES[v.type];
+    const faces = Array.from({ length: v.type === 'standard' ? 2 : 1 }, () => SR3EActor._orthoD6());
+    const hours = matrixSearchHours(v.type, faces, v.computer);
+    const res   = await SR3EActor.rollInteractive(this, dice, tn, `${this.name}: data search`);
+    const fmt   = h => h >= 24 ? `${Math.round((h / 24) * 10) / 10} days (${h} h)` : `${h} hour${h !== 1 ? 's' : ''}`;
+    const splits = matrixSearchSplits(res.successes, hours);
+    const areaTxt = v.area === 'specific' ? 'specific database' : 'general Matrix search';
+    const result = splits.length
+      ? `<table style="width:100%;font-size:11px;border-collapse:collapse;margin-top:4px">
+          <tr><th style="text-align:left">Successes for info</th><th style="text-align:left">Time</th></tr>
+          ${splits.map(s => `<tr><td>${s.info}: ${s.result}</td><td>${fmt(s.hours)}${s.divide ? ` (÷ ${s.divide})` : ''}</td></tr>`).join('')}
+        </table>
+        <div style="font-size:11px;color:var(--sr-muted);text-align:center">Each success past the first buys more information or divides the time (MTX 130).</div>
+        ${v.area === 'general' && t.cost ? `<div style="font-size:11px;text-align:center">Cost: ${t.cost}¥ an hour (GM may adjust).</div>` : ''}`
+      : `<div class="sr-staging-result" style="color:var(--sr-red)">✗ Nothing found after ${fmt(hours)}.</div>`;
+    await ChatMessage.create({
+      speaker: ChatMessage.getSpeaker({ actor: this }),
+      content: `<div class="sr-roll-card sr-miji-card"><div class="sr-roll-header">🔎 Data search — ${t.label}, ${areaTxt}</div>
+        ${v.topic ? `<div style="font-size:12px;text-align:center">“${v.topic.replace(/</g, '&lt;')}”</div>` : ''}
+        <div style="font-size:11px;color:var(--sr-muted);text-align:center">${diceLabel} vs TN ${tn}. Base time ${t.timeLabel} = ${fmt(hours)}${v.computer !== 'deck' ? ` (×${v.computer === 'tortoise' ? 3 : 2})` : ''}.</div>
+        <div class="sr-miji-result-grid"><div>${res.successes} success${res.successes !== 1 ? 'es' : ''}<br>${SR3EActor._orthoDiceHtml(res)}</div></div>
+        ${result}</div>`,
+    });
+    // Wrong Party Test (MTX 130): the GM rolls it in secret.
+    await ChatMessage.create({
+      speaker: { alias: 'Data search' },
+      whisper: ChatMessage.getWhisperRecipients('GM').map(u => u.id),
+      content: `<div class="sr-roll-card"><div class="sr-roll-header">👂 Wrong Party Test — ${this.name}</div>
+        <div class="sr-staging-result">Roll ${v.area === 'specific' ? '1D6' : '3D6'} vs TN ${v.lowProfile ? 10 : 6}${v.lowProfile ? ' (low profile)' : ''}
+          to see whether word of the search gets around (MTX 130; The Walls Have Ears, SR Companion p.63).</div></div>`,
+    });
+    return { successes: res.successes, tn, hours, splits };
   }
 
   /**

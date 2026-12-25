@@ -81,4 +81,32 @@ describe('Matrix — Defragged (MD pp.26–27)', () => {
     assert.match(conv.text, /6S Stun/);
     assert.match(conv.html, /sr-soak-btn/);
   });
+
+  test('13h: 🔎 Data search — Search Test TN, tortoise time, success splits and the GM\'s Wrong Party note (MTX 129–131)', async () => {
+    await fresh('TRM');
+    await page.evaluate(id => game.actors.get(id).createEmbeddedDocuments('Item', [{ name: 'Computer', type: 'skill',
+      system: { rating: 4, category: 'Technical skills', linkedAttribute: 'intelligence' } }]), alice);
+    let before = await H.messageCount(page);
+    await H.start(page, id => game.actors.get(id).rollMatrixSearch(), alice);
+    const d = await H.dialog(page, 'Data Search');
+    assert.equal(await d.locator('#msr-comp').inputValue(), 'tortoise', 'Tortoise mode is preselected in TRM');
+    assert.equal(await d.locator('#msr-tn').inputValue(), '7', 'standard 5 + tortoise 2');
+    await d.locator('#msr-type').selectOption('simple');
+    assert.equal(await d.locator('#msr-tn').inputValue(), '6');
+    await d.locator('#msr-low').check();
+    assert.equal(await d.locator('#msr-tn').inputValue(), '8', 'low profile +2');
+    await d.locator('#msr-low').uncheck();
+    await d.locator('#msr-comp').selectOption('deck');
+    assert.equal(await d.locator('#msr-tn').inputValue(), '4');
+    await d.locator('#msr-topic').fill('Mr. Johnson');
+    await H.rig(page, [4, 5, 5, 5, 1]);   // base time 1D6 = 4 hours; 3 successes
+    await H.press(d, 'Search');
+    const card = await H.waitForMessage(page, /Data search — Simple/, { after: before });
+    assert.match(card.text, /Computer 4 vs TN 4/);
+    assert.match(card.text, /3 successes/);
+    assert.match(card.text, /3: More details/);
+    assert.match(card.text, /1: General info.*2 hours \(÷ 2\)/);
+    const wp = await H.waitForMessage(page, /Wrong Party Test/, { after: before });
+    assert.match(wp.text, /Roll 3D6 vs TN 6/);
+  });
 });

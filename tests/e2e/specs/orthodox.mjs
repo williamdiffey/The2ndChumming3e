@@ -662,6 +662,29 @@ describe('Matrix — Orthodox (SR3 pp.207–226)', () => {
     assert.equal(await H.actorData(page, decker, a => a.getFlag('The2ndChumming3e', 'orthoProgramPlan') ?? null), null, 'the plan is used up');
   });
 
+  test('28ao: 🔎 Data search in Orthodox: cold ASIST +1, a sample database modifier, specific-area Wrong Party (MTX 129–131)', async () => {
+    await fresh();
+    await page.evaluate(d => game.actors.get(d).setFlag('The2ndChumming3e', 'orthoInterface', { asist: 'cold' }), decker);
+    const before = await H.messageCount(page);
+    await H.start(page, id => game.actors.get(id).rollMatrixSearch(), decker);
+    const d = await H.dialog(page, 'Data Search');
+    assert.equal(await d.locator('#msr-cold').isChecked(), true, 'cold ASIST is read from the interface');
+    assert.equal(await d.locator('#msr-tn').inputValue(), '6');
+    await d.locator('#msr-area').selectOption('specific');
+    await d.locator('#msr-db').selectOption({ label: 'Department of Motor Vehicles (state) (+1)' });
+    assert.equal(await d.locator('#msr-dbmod').inputValue(), '1');
+    assert.equal(await d.locator('#msr-tn').inputValue(), '7');
+    await d.locator('#msr-type').selectOption('detailed');
+    assert.equal(await d.locator('#msr-tn').inputValue(), '10');
+    await d.locator('#msr-type').selectOption('standard');
+    await H.rig(page, [2, 3, 1, 1, 1, 1, 1]);   // 2D6 = 5 hours; no successes
+    await H.press(d, 'Search');
+    const card = await H.waitForMessage(page, /Data search — Standard, specific database/, { after: before });
+    assert.match(card.text, /Nothing found after 5 hours/);
+    const wp = await H.waitForMessage(page, /Wrong Party Test/, { after: before });
+    assert.match(wp.text, /Roll 1D6 vs TN 6/);
+  });
+
   test('28ab: cold ASIST has no Hacking Pool or Response Increase and turns lethal black IC into Stun; pure DNI and ICCM (MTX 18–21, 26)', async () => {
     await fresh();
     const setIface = f => page.evaluate(([d, f]) => game.actors.get(d).setFlag('The2ndChumming3e', 'orthoInterface', f), [decker, f]);

@@ -289,3 +289,29 @@ test('MTX 141–142, 145: sprites and daemons — persona points cover channels,
   assert.deepEqual([d.personaPts, d.framePts, d.size, d.hackPool], [25, 30, 250, 5]);
   assert.ok(d.warnings.some(w => /6D6 Initiative is over the 5D6 a daemon/.test(w)));
 });
+
+test('MTX 130–131: Search Test target numbers, base times and success splits', () => {
+  const { matrixSearchTN, matrixSearchHours, matrixSearchSplits, matrixSearchMax, MATRIX_SEARCH_TYPES } = config;
+  assert.deepEqual([MATRIX_SEARCH_TYPES.simple.tn, MATRIX_SEARCH_TYPES.standard.tn, MATRIX_SEARCH_TYPES.detailed.tn], [4, 5, 8]);
+  assert.equal(matrixSearchTN({ type: 'standard', area: 'general' }).tn, 5, 'plain standard search');
+  // Detailed, specific DMV (+1), knowledge 6+ (−2), low profile (+2), browse 6+ (−1), agent (−3) with core 6+ (−1).
+  assert.equal(matrixSearchTN({ type: 'detailed', area: 'specific', dbMod: 1, knowledge: '6+', lowProfile: true,
+    browse6: true, assist: 'agent', assistCore6: true }).tn, 4);
+  // General: contact −2, Etiquette (Matrix) 5+ −1, three grids +2, two other searches +2, cold ASIST +1.
+  assert.equal(matrixSearchTN({ type: 'standard', area: 'general', contact: true, etiquette5: true, grids: 3,
+    extraSearches: 2, coldAsist: true }).tn, 7);
+  assert.equal(matrixSearchTN({ type: 'standard', area: 'specific', contact: true, grids: 4 }).tn, 5,
+    'general-search modifiers do not apply to a specific database');
+  assert.equal(matrixSearchTN({ type: 'standard', assist: 'dumb', assistCore6: true }).tn, 4, 'core 6+ only for smart frames and agents');
+  assert.equal(matrixSearchTN({ type: 'simple', knowledge: '6+', init4d6: true, assist: 'agent' }).tn, 2, 'never below 2');
+  assert.equal(matrixSearchTN({ type: 'simple', computer: 'tortoise' }).tn, 6, 'tortoise +2');
+  assert.equal(matrixSearchHours('standard', [3, 4]), 7);
+  assert.equal(matrixSearchHours('detailed', [3]), 36, '1D6 ÷ 2 days: 3 → 1.5 days');
+  assert.equal(matrixSearchHours('simple', [4], 'terminal'), 8, 'cyberterminal with Response Increase ≤ 1: ×2');
+  assert.equal(matrixSearchHours('simple', [4], 'tortoise'), 12, 'tortoise: ×3');
+  const s = matrixSearchSplits(3, 12);
+  assert.deepEqual(s.map(x => [x.info, x.hours]), [[3, 12], [2, 12], [1, 6]], 'extra successes divide the time');
+  assert.match(s[1].result, /basic data/);
+  assert.deepEqual(matrixSearchSplits(0, 5), []);
+  assert.equal(matrixSearchMax(5), 3, 'half Intelligence, rounded up');
+});
