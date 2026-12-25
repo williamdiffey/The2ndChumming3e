@@ -9,7 +9,7 @@
 
 const PACK_ID = 'The2ndChumming3e.sr3e-macros';
 const BASE    = 'systems/The2ndChumming3e/scripts/macros/';
-const DEFAULT_IMG = 'systems/The2ndChumming3e/styles/textures/Shadowrun-logo.svg';
+const DEFAULT_IMG = 'icons/svg/dice-target.svg';
 
 // ── Macro manifest ────────────────────────────────────────────────────────────
 // Add an entry here for each macro you want in the compendium.

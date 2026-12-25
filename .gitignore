@@ -3,3 +3,4 @@
 rules pdfs/
 node_modules/
 tests/e2e/screenshots/
+styles/textures/Shadowrun-logo.svg
