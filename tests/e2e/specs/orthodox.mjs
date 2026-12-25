@@ -600,6 +600,31 @@ describe('Matrix — Orthodox (SR3 pp.207–226)', () => {
     await page.evaluate(id => game.actors.get(id).sheet.close(), host);
   });
 
+  test('28am: 🏗 Build rolls the host on the Host Rating Table; ⏻ Shutdown rolls the sequence (SR3 p.205, MTX 112)', async () => {
+    await fresh();
+    const hs = await H.openSheet(page, host);
+    await hs.locator('[data-action="buildHost"]').click();
+    const d = await H.dialog(page, 'Build Host');
+    await d.locator('#hb-code').selectOption('Red');
+    await d.locator('#hb-diff').selectOption('Hard');
+    await H.press(d, 'Build');
+    await page.waitForFunction(h => game.actors.get(h).system.orthodoxSecurityCode === 'Red', host);
+    const sys = await H.actorData(page, host, a => a.system);
+    assert.ok(sys.orthodoxSecurityValue >= 8 && sys.orthodoxSecurityValue <= 12, `Hard SV 2D3+6: ${sys.orthodoxSecurityValue}`);
+    for (const k of ['access', 'control', 'index', 'files', 'slave'])
+      assert.ok(sys.orthodoxSubsystems[k] >= 13 && sys.orthodoxSubsystems[k] <= 18, `Hard ${k} 1D6+12: ${sys.orthodoxSubsystems[k]}`);
+    assert.ok(sys.triggerSteps.length > 0, 'a sheaf was rolled');
+    const before = await H.messageCount(page);
+    await hs.locator('[data-action="hostShutdown"]').waitFor();
+    await hs.locator('[data-action="hostShutdown"]').click();
+    const sd = await H.waitForMessage(page, /shutdown sequence/, { after: before });
+    const turns = +/end of (\d+) Combat Turn/.exec(sd.text)[1];
+    const n = Math.ceil(sys.orthodoxSecurityValue / 2);
+    assert.ok(turns >= n && turns <= n * 6, `${n}D6: ${turns}`);
+    assert.match(sd.text, /final warning goes to every user when [3-8] turns?/);
+    await page.evaluate(id => game.actors.get(id).sheet.close(), host);
+  });
+
   test('28ab: cold ASIST has no Hacking Pool or Response Increase and turns lethal black IC into Stun; pure DNI and ICCM (MTX 18–21, 26)', async () => {
     await fresh();
     const setIface = f => page.evaluate(([d, f]) => game.actors.get(d).setFlag('The2ndChumming3e', 'orthoInterface', f), [decker, f]);

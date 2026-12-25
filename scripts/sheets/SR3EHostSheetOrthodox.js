@@ -3,7 +3,7 @@
 
 // Security Codes (SR3 p.203): Blue, Green, Orange, Red. 'Black' isn't in the books; older
 // hosts set to it show a warning until another code is picked.
-import { orthoGenerateSheaf, orthoNastySurprise, orthoPaydata, ORTHO_TRIGGER_MOD } from '../config.js';
+import { orthoGenerateSheaf, orthoNastySurprise, orthoPaydata, ORTHO_TRIGGER_MOD, orthoHostRatings, orthoShutdown, ORTHO_HOST_RATINGS } from '../config.js';
 
 const SEC_CODES  = ['Blue', 'Green', 'Orange', 'Red'];
 const SEC_COLORS = {
@@ -67,6 +67,8 @@ export class SR3EHostSheetOrthodox extends foundry.applications.sheets.ActorShee
       hostReset:          SR3EHostSheetOrthodox._onHostReset,
       toggleUV:           SR3EHostSheetOrthodox._onToggleUV,
       rollPaydata:        SR3EHostSheetOrthodox._onRollPaydata,
+      buildHost:          SR3EHostSheetOrthodox._onBuildHost,
+      hostShutdown:       SR3EHostSheetOrthodox._onHostShutdown,
     },
   };
 
@@ -157,6 +159,10 @@ export class SR3EHostSheetOrthodox extends foundry.applications.sheets.ActorShee
               style="padding:2px 8px;border-radius:3px;font-size:11px;cursor:pointer;
                 background:${uv ? '#7a3fc2' : 'var(--sr-surface)'};color:${uv ? '#fff' : 'var(--sr-muted)'};
                 border:1px solid ${uv ? '#7a3fc2' : 'var(--sr-border)'};">UV</button>
+            <button type="button" data-action="buildHost"
+              data-tooltip="Build this host: roll its Security Value and subsystem ratings by Intrusion Difficulty (SR3 p.205), optionally its sheaf and paydata"
+              style="padding:2px 8px;border-radius:3px;font-size:11px;cursor:pointer;
+                background:var(--sr-surface);color:var(--sr-accent);border:1px solid var(--sr-accent);">🏗 Build</button>
             <span style="font-size:11px;color:var(--sr-muted);margin-left:8px;margin-right:2px;">Alert:</span>
             ${alertBtns}
           </div>
@@ -356,6 +362,11 @@ export class SR3EHostSheetOrthodox extends foundry.applications.sheets.ActorShee
             style="padding:3px 10px;font-size:12px;background:var(--sr-surface);
                    color:var(--sr-accent);border:1px solid var(--sr-accent);
                    border-radius:3px;cursor:pointer;">💾 Paydata</button>
+          <button type="button" data-action="hostShutdown"
+            data-tooltip="Start a host shutdown sequence: roll how many Combat Turns it lasts and when the final warning sounds (MTX 112)"
+            style="padding:3px 10px;font-size:12px;background:var(--sr-surface);
+                   color:var(--sr-accent);border:1px solid var(--sr-accent);
+                   border-radius:3px;cursor:pointer;">⏻ Shutdown</button>
           <button type="button" data-action="nastySurprise"
             data-tooltip="Roll a nasty surprise for a tough system and whisper it to the GM (MTX 116)"
             style="padding:3px 10px;font-size:12px;background:var(--sr-surface);
@@ -516,6 +527,72 @@ export class SR3EHostSheetOrthodox extends foundry.applications.sheets.ActorShee
     }
     const steps = orthoGenerateSheaf({ code, sv: sys.orthodoxSecurityValue ?? 4, count: 8 });
     await this.actor.update({ 'system.triggerSteps': steps });
+  }
+
+  /**
+   * Host builder (SR3 p.205): the GM picks the security code and Intrusion Difficulty; the
+   * Security Value and each subsystem are rolled on the Host Rating Table. Optionally rolls a
+   * sheaf (SR3 p.211, MTX 113–116) and paydata (MTX 50). Everything stays editable.
+   */
+  static async _onBuildHost() {
+    const sys  = this.actor.system;
+    const cur  = sys.orthodoxSecurityCode ?? 'Green';
+    const codes = ['Blue', 'Green', 'Orange', 'Red'].map(c => `<option ${c === cur ? 'selected' : ''}>${c}</option>`).join('');
+    const diffs = Object.keys(ORTHO_HOST_RATINGS).map(d => `<option ${d === 'Average' ? 'selected' : ''}>${d}</option>`).join('');
+    let opts = null;
+    await foundry.applications.api.DialogV2.wait({
+      window: { title: `${this.actor.name}: Build Host` },
+      content: `<div style="display:flex;flex-direction:column;gap:8px;padding:6px 0">
+        <label>Security code: <select id="hb-code">${codes}</select></label>
+        <label>Intrusion Difficulty: <select id="hb-diff">${diffs}</select></label>
+        <label><input type="checkbox" id="hb-sheaf" checked> Roll a security sheaf (8 steps)</label>
+        <label><input type="checkbox" id="hb-pay"> Roll paydata (whispered to the GM)</label>
+        <p style="margin:0;font-size:11px;color:var(--sr-muted)">
+          Easy: Security Value 1D3+3, subsystems 1D3+7. Average: 1D3+6, 2D3+9. Hard: 2D3+6, 1D6+12. Each subsystem is
+          rolled separately. The code reflects how sensitive the data is: Blue public, Green average, Orange confidential,
+          Red top secret (SR3 p.205). This replaces the host's Security Value, subsystems and, if ticked, its sheaf.</p>
+      </div>`,
+      buttons: [
+        { label: 'Build', action: 'ok', default: true, callback: (_e, _b, dlg) => {
+          const q = s => dlg.element.querySelector(s);
+          opts = { code: q('#hb-code').value, diff: q('#hb-diff').value, sheaf: q('#hb-sheaf').checked, pay: q('#hb-pay').checked };
+        } },
+        { label: 'Cancel', action: 'cancel' },
+      ],
+    });
+    if (!opts) return;
+    const r = orthoHostRatings({ difficulty: opts.diff });
+    const upd = {
+      'system.orthodoxSecurityCode':  opts.code,
+      'system.orthodoxSecurityValue': r.sv,
+      'system.orthodoxSubsystems':    r.subsystems,
+    };
+    if (opts.sheaf) upd['system.triggerSteps'] = orthoGenerateSheaf({ code: opts.code, sv: r.sv, count: 8 });
+    await this.actor.update(upd);
+    const s = r.subsystems;
+    ui.notifications.info(`${this.actor.name}: ${opts.code}-${r.sv}/${s.access}/${s.control}/${s.index}/${s.files}/${s.slave} (${opts.diff}, SR3 p.205).`);
+    if (opts.pay) await SR3EHostSheetOrthodox._onRollPaydata.call(this);
+  }
+
+  /**
+   * Host shutdown (MTX 112), whispered to the GM: the sequence length, the final-warning turn,
+   * and what happens at each turn and at the end.
+   */
+  static async _onHostShutdown() {
+    const sv = this.actor.system.orthodoxSecurityValue ?? 0;
+    const { turns, warning } = orthoShutdown({ sv });
+    await ChatMessage.create({
+      speaker: { alias: this.actor.name },
+      whisper: ChatMessage.getWhisperRecipients('GM').map(u => u.id),
+      content: `<div class="sr-roll-card sr-miji-card"><div class="sr-roll-header">⏻ ${this.actor.name}: shutdown sequence</div>
+        <div style="font-size:12px">The host shuts down at the end of <strong>${turns} Combat Turn${turns !== 1 ? 's' : ''}</strong>
+          (${Math.ceil(sv / 2)}D6). The final warning goes to every user when <strong>${warning} turn${warning !== 1 ? 's' : ''}</strong>
+          remain${warning >= turns ? ', so straight away' : ''}.
+          <div style="color:var(--sr-muted);margin-top:4px">At the end of each Combat Turn make a secret Sensor Test for each
+          user against the number of turns left; once one succeeds that user knows a shutdown is coming but not when.
+          At shutdown everyone online is dumped and suffers dumpshock (SR3 p.227); programs, frames, agents and IC crash,
+          and ongoing and monitored operations end (MTX 112).</div></div></div>`,
+    });
   }
 
   /** The UV host rules (MTX 48–49), shown on a host marked Ultraviolet. */

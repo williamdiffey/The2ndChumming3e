@@ -107,6 +107,27 @@ test('MTX 50: random paydata — points and file sizes by security code, defense
   assert.deepEqual(green, { points: 0, files: [] }, 'Green: 2D6 − 2 can be 0');
 });
 
+test('SR3 p.205: Host Rating Table — Security Value and each subsystem by Intrusion Difficulty', () => {
+  const { orthoHostRatings } = config;
+  const always = n => () => n;
+  // 1D3 = ⌈1D6 ÷ 2⌉: a 1 is 1, a 6 is 3.
+  assert.deepEqual(orthoHostRatings({ difficulty: 'Easy', d6: always(1) }),
+    { sv: 4, subsystems: { access: 8, control: 8, index: 8, files: 8, slave: 8 } }, 'Easy 1D3+3, 1D3+7');
+  assert.deepEqual(orthoHostRatings({ difficulty: 'Average', d6: always(6) }),
+    { sv: 9, subsystems: { access: 15, control: 15, index: 15, files: 15, slave: 15 } }, 'Average 1D3+6, 2D3+9');
+  assert.deepEqual(orthoHostRatings({ difficulty: 'Hard', d6: always(6) }),
+    { sv: 12, subsystems: { access: 18, control: 18, index: 18, files: 18, slave: 18 } }, 'Hard 2D3+6, 1D6+12');
+  const seq = [1, 2, 3, 4, 5, 6]; let i = 0;
+  const each = orthoHostRatings({ difficulty: 'Hard', d6: () => seq[i++ % 6] });
+  assert.equal(new Set(Object.values(each.subsystems)).size > 1, true, 'each subsystem is rolled separately');
+});
+
+test('MTX 112: host shutdown — ⌈Security Value ÷ 2⌉ D6 turns, final warning at 1D6 + 2 left', () => {
+  const { orthoShutdown } = config;
+  assert.deepEqual(orthoShutdown({ sv: 7, d6: () => 3 }), { turns: 12, warning: 5 }, '4D6 at 3 each; 3 + 2');
+  assert.deepEqual(orthoShutdown({ sv: 4, d6: () => 6 }), { turns: 12, warning: 8 }, '2D6');
+});
+
 test('MTX 116: Nasty Surprises — worms roll type on the Worm Table and 1D6 + 3 rating', () => {
   const { orthoNastySurprise } = config;
   const seq = arr => { let i = 0; return () => arr[i++]; };

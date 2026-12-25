@@ -836,6 +836,34 @@ export const ORTHO_PAYDATA = {
   Orange: { points: d6 => d6() + d6(),      mult: 10, def: [0, 'S', 'S', 'B', 'B', 'W'] },
   Red:    { points: d6 => d6() + d6() + 2,  mult: 5,  def: ['S', 'S', 'B', 'B', 'W', 'W'] },
 };
+/**
+ * Host Rating Table (SR3 p.205): Security Value and subsystem ratings by Intrusion Difficulty.
+ * The security code is the GM's choice, from how sensitive the host's data is (p.205). Each
+ * subsystem is rolled on its own. 1D3 = ⌈1D6 ÷ 2⌉.
+ */
+export const ORTHO_HOST_RATINGS = {
+  Easy:    { sv: d => d(3) + 3,        sub: d => d(3) + 7 },
+  Average: { sv: d => d(3) + 6,        sub: d => d(3) + d(3) + 9 },
+  Hard:    { sv: d => d(3) + d(3) + 6, sub: d => d(6) + 12 },
+};
+export const ORTHO_SUBSYSTEMS = ['access', 'control', 'index', 'files', 'slave'];
+
+export function orthoHostRatings({ difficulty = 'Average', d6 = () => 1 + Math.floor(Math.random() * 6) } = {}) {
+  const t = ORTHO_HOST_RATINGS[difficulty] ?? ORTHO_HOST_RATINGS.Average;
+  const d = n => n === 3 ? Math.ceil(d6() / 2) : d6();
+  return { sv: t.sv(d), subsystems: Object.fromEntries(ORTHO_SUBSYSTEMS.map(k => [k, t.sub(d)])) };
+}
+
+/**
+ * Host shutdown (MTX 112): the sequence lasts the total of ⌈Security Value ÷ 2⌉ D6 Combat Turns;
+ * the final warning sounds when 1D6 + 2 turns remain.
+ */
+export function orthoShutdown({ sv = 4, d6 = () => 1 + Math.floor(Math.random() * 6) } = {}) {
+  let turns = 0;
+  for (let i = 0; i < Math.ceil(Math.max(0, sv) / 2); i++) turns += d6();
+  return { turns, warning: d6() + 2 };
+}
+
 export function orthoPaydata({ code = 'Green', sv = 4, d6 = () => 1 + Math.floor(Math.random() * 6) } = {}) {
   const t = ORTHO_PAYDATA[code] ?? ORTHO_PAYDATA.Green;
   const points = Math.max(0, t.points(d6));

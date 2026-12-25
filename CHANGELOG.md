@@ -430,3 +430,9 @@ bump, new world setting, data-model change).
     Slow rating the way IC resist any utility. Every 2 net successes cost the IC 1 action that turn; with
     none left it hangs. The result card offers to suppress it (1 Detection Factor). Reactive IC warn that
     they're immune; trace IC note they're only vulnerable while hunting (MTX 75).
+118. **Host builder (SR3 p.205).** A 🏗 Build button on the Orthodox host sheet: pick the security code
+    and Intrusion Difficulty (Easy, Average, Hard) and it rolls the Security Value and each subsystem on
+    the Host Rating Table, optionally with a security sheaf and paydata. Everything stays editable.
+119. **Host shutdown (MTX 112).** A ⏻ Shutdown button rolls the shutdown sequence, ⌈Security Value ÷ 2⌉D6
+    Combat Turns with the final warning at 1D6 + 2 turns left, and whispers it to the GM with the Sensor
+    Tests and what happens at shutdown.
