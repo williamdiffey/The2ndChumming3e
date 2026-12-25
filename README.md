@@ -2,7 +2,7 @@
 
 An unofficial **Foundry VTT v14** system for **Shadowrun, Third Edition**, built to the books.
 
-Every rule it runs has been checked against the rulebooks, and every button shows the page it comes from. It handles the arithmetic: target numbers, dice pools, staging, drain, recoil, range, initiative passes. You and your players still make every call that matters.
+Every rule it runs has been checked against the rulebooks, and every button shows the page it comes from. It handles the arithmetic: target numbers, dice pools, staging, drain, recoil, range, initiative passes. You and your players still make every call that matters, with a full [rules reference](#the-rules-reference) one click away.
 
 ---
 
@@ -29,15 +29,37 @@ Every rule it runs has been checked against the rulebooks, and every button show
 
 ---
 
-## Rules reference at the table
+## The Rules Reference
 
-- **Page references everywhere.** Hover over any button, on sheets, chat cards, GM tools or the combat tracker, to see its book page, e.g. "📖 CR 109".
-  - **CR:** Core Rules
-  - **CC:** Cannon Companion
-  - **MD:** Matrix Defragged
-  - **MTX:** Matrix
-  - **R3:** Rigger 3
-- **Rules Reference window.** The 📖 button in a character sheet's title bar opens a searchable rules summary inside Foundry, with page references for every section.
+A complete SR3 reference built into the system. Open it with the **📖 button** in any character sheet's title bar, and it sits in its own window beside the game. One search box finds rules, gear, spells and book pages at once.
+
+- **43 rules summaries** in plain language, each with its book pages:
+  - dice and tests;
+  - character creation, Karma and skills;
+  - combat: ranged, melee, ammunition, grenades, damage and armour;
+  - magic: traditions, spellcasting, conjuring, foci and initiation;
+  - rigging, drones and ECM;
+  - both Matrix rulesets, with 20 sections for the Orthodox Matrix alone;
+  - running the shadows: perception and security, money and lifestyle, contacts and legwork, and planning a run.
+- **Lookup tables** you can filter and search, about 1,800 entries in all:
+  - weapons and ammunition, armour, gear, cyberware and bioware, spells, adept powers, totems, vehicles and drones;
+  - for the Matrix: prompts, utilities, IC agents, cyberdecks and regional grids.
+- **Tools:**
+  - a GM screen with the most-used tables on one page;
+  - an initiative tracker;
+  - a host builder and a deck builder;
+  - a character planner for priorities, attributes, pools and budget;
+  - a book page finder covering nearly 3,000 topics across seven books.
+
+### Page references everywhere
+
+Hover over any button, on sheets, chat cards, GM tools or the combat tracker, to see the book page its rule comes from, e.g. "📖 CR 109".
+
+- **CR:** Core Rules
+- **CC:** Cannon Companion
+- **MD:** Matrix Defragged
+- **MTX:** Matrix
+- **R3:** Rigger 3
 
 ---
 
